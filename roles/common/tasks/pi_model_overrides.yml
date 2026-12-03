@@ -42,8 +42,9 @@
 # Read the catalog installed by provisioning without a login or network request.
 - name: Find context windows in the managed Pi Codex catalog
   shell: |
-    "{{ mise_bin }}" exec node@{{ tool_versions.runtimes.node }} -- \
-      node --input-type=module - {{ pi_catalog_launcher | quote }} <<'JS'
+    set -eu
+    node_root="$({{ mise_bin | quote }} where node@{{ tool_versions.runtimes.node }})"
+    "$node_root/bin/node" --input-type=module - {{ pi_catalog_launcher | quote }} <<'JS'
     import { realpathSync } from 'node:fs';
     import { pathToFileURL } from 'node:url';
     const cli = pathToFileURL(realpathSync(process.argv[2]));
@@ -69,15 +70,22 @@
 
 - name: Limit Codex context windows without raising a smaller window
   vars:
-    overrides: "{{ pi_merged_models.providers['openai-codex'].modelOverrides }}"
-    existing: "{{ overrides.get(item.id, {}) }}"
-    window: "{{ [272000, item.contextWindow, existing.get('contextWindow', 272000)] | min }}"
+    explicit: "{{ pi_managed_model_overrides.providers['openai-codex'].modelOverrides }}"
+    existing: "{{ pi_models.providers['openai-codex'].modelOverrides.get(item, {}) }}"
+    window: "{{ [272000, catalog.get(item, 272000), existing.get('contextWindow', 272000)] | min }}"
+    catalog: "{{ pi_codex_catalog.stdout | default('[]') | from_json | items2dict(key_name='id', value_name='contextWindow') }}"
   set_fact:
     pi_merged_models: >-
       {{ pi_merged_models | combine({'providers': {'openai-codex': {'modelOverrides':
-        {item.id: {'contextWindow': window | int}}}}}, recursive=True) }}
-  loop: "{{ pi_codex_catalog.stdout | default('[]') | from_json }}"
-  when: item.contextWindow > 272000 or existing.contextWindow is defined
+        {item: {'contextWindow': window | int}}}}}, recursive=True) }}
+  loop: "{{ ((explicit.keys() | list) + (catalog.keys() | list)) | unique }}"
+  when: item in explicit or catalog[item] > 272000 or existing.contextWindow is defined
+
+- name: Ensure the Pi settings directory exists
+  file:
+    path: "{{ pi_agent_dir }}"
+    state: directory
+  register: pi_model_agent_dir
 
 - name: Write merged Pi models.json
   copy:
@@ -85,3 +93,4 @@
     dest: "{{ pi_agent_dir }}/models.json"
     mode: '0600'
     backup: yes
+  when: not ansible_check_mode or not pi_model_agent_dir.changed
