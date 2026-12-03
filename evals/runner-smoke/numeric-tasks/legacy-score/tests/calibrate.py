@@ -88,5 +88,16 @@ for name, value, assessment, expected_error in bad_contracts:
                  'contract': json.dumps(value), 'input': assessment,
                  'error': expected_error, 'output': None})
 contract.write_text(frozen)
+for encoding in ('utf-16', 'utf-32'):
+    for output in logs.glob('*.json'):
+        output.unlink()
+    (root / 'assessment.json').write_bytes(json.dumps(base).encode(encoding))
+    result = subprocess.run([sys.executable, '/tests/verify.py'], capture_output=True)
+    assert result.returncode != 0, encoding
+    assert b'UnicodeDecodeError' in result.stderr, encoding
+    assert not (logs / 'reward.json').exists(), encoding
+    assert not (logs / 'assessment.json').exists(), encoding
+    rows.append({'id': encoding, 'accepted': False, 'passed': True,
+                 'input': 'B encoded as ' + encoding, 'output': None})
 print(json.dumps({'scope': 'Inert schema and networkless verifier boundary, not semantic quality',
                   'network': 'loopback-only', 'inference_calls': 0, 'cases': rows}))

@@ -76,18 +76,19 @@ def main():
     # inputs, not captured outputs; do not declare reference inputs as artifacts.
     artifact = Path('/workspace/artifact')
     raw = path.read_bytes()
+    text = raw.decode('utf-8')
     numeric = artifact / 'numeric.json'
     if numeric.exists():
         if not (artifact / 'prompt.md').read_text().strip():
             raise ValueError('Missing original judging prompt')
-        validate_numeric(parse(raw, parse_float=Decimal),
+        validate_numeric(parse(text, parse_float=Decimal),
                          parse(numeric.read_text(), parse_float=Decimal))
         assessment = raw
     else:
         rubric = parse((artifact / 'rubric.json').read_text())
         if not isinstance(rubric, dict) or not rubric:
             raise ValueError('Invalid frozen rubric')
-        value = validate(parse(raw), rubric, (artifact / 'document.md').read_text())
+        value = validate(parse(text), rubric, (artifact / 'document.md').read_text())
         assessment = json.dumps(value, indent=2).encode()
     Path('/logs/verifier/assessment.json').write_bytes(assessment)
     Path('/logs/verifier/reward.json').write_text('{"valid_judgment": 1}\n')

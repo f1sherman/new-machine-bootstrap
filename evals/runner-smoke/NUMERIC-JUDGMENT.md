@@ -13,8 +13,8 @@ credential was used. No guidance benefit, token saving, production recovery or
 completed consumer migration is established. The original rubric still needs
 semantic calibration before a package uses this adapter for paid judgments.
 
-One networkless container run completed all 27 schema cases below. Six valid
-assessments kept their exact JSON text unchanged. Fifteen invalid assessments
+One networkless container run completed all 29 schema cases below. Six valid
+assessments kept their exact UTF-8 JSON bytes unchanged. Seventeen invalid assessments
 and six invalid contracts produced no assessment or reward. The existing nine shared
 runner unit tests also passed, including the criterion/excerpt verifier checks.
 
@@ -100,6 +100,8 @@ retained as zero, not converted into a passing behavioral score.
 | empty-rationale | B.rationale = " " | no | absent |
 | duplicate-score | Append a second `"score": 0` member to B | no | absent |
 | malformed | Replace B with the single character `{` | no | absent |
+| utf-16 | Encode B as UTF-16 with a byte-order mark | no | absent |
+| utf-32 | Encode B as UTF-32 with a byte-order mark | no | absent |
 | unknown-contract-field | Add C.round = true | no | absent |
 | reversed-bounds | C.score = {"minimum":5,"maximum":0}; C.booleans = [] | no | absent |
 | boolean-bound | C.score = {"minimum":false,"maximum":5}; C.booleans = [] | no | absent |
@@ -139,9 +141,12 @@ score of `5.0000000000000001` down to `5.0` and accept it against a maximum of
 parsing now uses exact decimals for validation and copies the validated JSON
 text unchanged. `numeric-calibration-4` added in-range and out-of-range
 high-precision constructions. A later review found that text-mode reads could
-still normalize CRLF whitespace. The final `numeric-calibration-5` run added
-a CRLF construction and checked output bytes after the adapter switched to
-binary reads and writes. Earlier evidence is retained, not replaced. A separate initial unit-test invocation used the system Python,
+still normalize CRLF whitespace. `numeric-calibration-5` added a CRLF
+construction and checked output bytes after the adapter switched to binary
+reads and writes. Review then identified that the JSON decoder could accept
+UTF-16/32 bytes that UTF-8 consumers cannot read. The final
+`numeric-calibration-6` run checks their rejection after explicit UTF-8
+decoding. Earlier evidence is retained, not replaced. A separate initial unit-test invocation used the system Python,
 which lacked `toml` and collected no tests. Running with the existing pinned
 Harbor environment completed all nine tests.
 
@@ -159,9 +164,9 @@ Successful calibration image identities, all `amd64`:
 
 | Image | SHA-256 |
 | --- | --- |
-| Runtime, Pi 1.7.0 installed but not started | `2bebcdf2250036d9cca7328fe38f58d70b3653f795e50e4a10eebf37c933367a` |
-| Frozen task | `ba4e921a1ab6ded064935f89071ab53adea1ae39e6560a2ca2f72ad42b052960` |
-| Networkless calibration verifier | `3597ab263fe575fda7d9b0a42a0771a282fb2257e9c60b2b2244b2b2314a41e3` |
+| Runtime, Pi 1.7.0 installed but not started | `939d61946626687de0b9cd67cfaea302a90a0c689ee77ef905fff451d5ff971c` |
+| Frozen task | `910c243f866afbf7ef36cbcf77b99366c658600c437e5b9e937e20e7143671dc` |
+| Networkless calibration verifier | `e502ba6fa9e2869500be076dea4b9c5133d1e787e855acd7538e116d93b8aad2` |
 
 Input SHA-256 values:
 
@@ -170,8 +175,8 @@ Input SHA-256 values:
 | Baseline criterion verifier | `6917495c7b6d2c699881dea0184bd665455cd61d215bc341948691cd6ecfc4e7` |
 | numeric.json | `3a07a9fcb99ea192d8ab504e4820e92a9370aa5aa34b85787c46ac4a2b4a8f6e` |
 | prompt.md | `c73506df5437c80f77a77dd5910e2ac2a7f31f233975232189807ede567634a1` |
-| Extended verifier | `6c704810463931780982baac88d30013805dc9613943423134f2d9f5e074e6c6` |
-| Calibration constructions | `403037a86c5564b67abfec1d5ee998456d1d95b97b1f9f501f5a82ac4693fe55` |
+| Extended verifier | `1afc7d9df64c58ea4ca0ef78d87b0a5108cdc1c64b2426bd134073ed2379ab93` |
+| Calibration constructions | `2360df6771c123067bb39de972c119d06e9be801b7b22144d339073cc1f62525` |
 
 Private build logs, frozen inputs, original failed attempt and per-case raw
 observations remain under this worktree's ignored `tmp/` through review. They
