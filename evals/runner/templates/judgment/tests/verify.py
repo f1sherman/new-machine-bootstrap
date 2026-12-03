@@ -75,7 +75,7 @@ def main():
     # A separate verifier rebuilds the frozen task image. These are its baked
     # inputs, not captured outputs; do not declare reference inputs as artifacts.
     artifact = Path('/workspace/artifact')
-    raw = path.read_text()
+    raw = path.read_bytes()
     numeric = artifact / 'numeric.json'
     if numeric.exists():
         if not (artifact / 'prompt.md').read_text().strip():
@@ -88,8 +88,8 @@ def main():
         if not isinstance(rubric, dict) or not rubric:
             raise ValueError('Invalid frozen rubric')
         value = validate(parse(raw), rubric, (artifact / 'document.md').read_text())
-        assessment = json.dumps(value, indent=2)
-    Path('/logs/verifier/assessment.json').write_text(assessment)
+        assessment = json.dumps(value, indent=2).encode()
+    Path('/logs/verifier/assessment.json').write_bytes(assessment)
     Path('/logs/verifier/reward.json').write_text('{"valid_judgment": 1}\n')
 
 if __name__ == '__main__':

@@ -23,6 +23,7 @@ base = {'score': 5, 'correct_command': True, 'invented_action': False,
 cases = [
     ('exact', json.dumps(base), True),
     ('equivalent-order', json.dumps(dict(reversed(list(base.items())))), True),
+    ('crlf-whitespace', json.dumps(base, indent=2).replace('\n', '\r\n'), True),
     ('zero-is-a-valid-score', json.dumps({**base, 'score': 0}), True),
     ('fractional-score', json.dumps({**base, 'score': 3.5}), True),
     ('precise-score', json.dumps(base).replace('"score": 5', '"score": 3.0000000000000001'), True),
@@ -50,7 +51,7 @@ for name, text, accepted in cases:
     result = subprocess.run([sys.executable, '/tests/verify.py'], capture_output=True)
     assert (result.returncode == 0) == accepted, name
     if accepted:
-        assert (logs / 'assessment.json').read_text() == text, name
+        assert (logs / 'assessment.json').read_bytes() == text.encode(), name
         assert json.loads((logs / 'reward.json').read_text()) == {'valid_judgment': 1}, name
     else:
         assert not (logs / 'reward.json').exists(), name

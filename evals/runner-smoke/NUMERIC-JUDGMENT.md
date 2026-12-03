@@ -13,7 +13,7 @@ credential was used. No guidance benefit, token saving, production recovery or
 completed consumer migration is established. The original rubric still needs
 semantic calibration before a package uses this adapter for paid judgments.
 
-One networkless container run completed all 26 schema cases below. Five valid
+One networkless container run completed all 27 schema cases below. Six valid
 assessments kept their exact JSON text unchanged. Fifteen invalid assessments
 and six invalid contracts produced no assessment or reward. The existing nine shared
 runner unit tests also passed, including the criterion/excerpt verifier checks.
@@ -81,6 +81,7 @@ retained as zero, not converted into a passing behavioral score.
 | --- | --- | --- | --- |
 | exact | None | yes | B, same |
 | equivalent-order | Reverse B's key order | yes | B, same |
+| crlf-whitespace | Indent B by two spaces with CRLF line endings | yes | Exact indented CRLF input, same |
 | zero-is-a-valid-score | B.score = 0 | yes | B with score 0, same |
 | fractional-score | B.score = 3.5 | yes | B with score 3.5, same |
 | precise-score | B.score = 3.0000000000000001 | yes | B with that exact decimal, same |
@@ -136,9 +137,11 @@ directory. A second review found that binary-float parsing could round a
 score of `5.0000000000000001` down to `5.0` and accept it against a maximum of
 5. An inert replay against the first adapter confirmed that result. Numeric
 parsing now uses exact decimals for validation and copies the validated JSON
-text unchanged. The final `numeric-calibration-4` run added in-range and
-out-of-range high-precision constructions. Earlier evidence is retained, not
-replaced. A separate initial unit-test invocation used the system Python,
+text unchanged. `numeric-calibration-4` added in-range and out-of-range
+high-precision constructions. A later review found that text-mode reads could
+still normalize CRLF whitespace. The final `numeric-calibration-5` run added
+a CRLF construction and checked output bytes after the adapter switched to
+binary reads and writes. Earlier evidence is retained, not replaced. A separate initial unit-test invocation used the system Python,
 which lacked `toml` and collected no tests. Running with the existing pinned
 Harbor environment completed all nine tests.
 
@@ -156,9 +159,9 @@ Successful calibration image identities, all `amd64`:
 
 | Image | SHA-256 |
 | --- | --- |
-| Runtime, Pi 1.7.0 installed but not started | `048c44828601422ed7ceb959e97036cbe6fe9713b66b8e937885bc774f89f527` |
-| Frozen task | `82a7896ffc50dddd9ae73cb374dfa36dd0922542e1d2d6c07abec9790d18bfbe` |
-| Networkless calibration verifier | `3fef544f58b610ac0698b274c73312deb87fa184775df623072f85e78753b43f` |
+| Runtime, Pi 1.7.0 installed but not started | `2bebcdf2250036d9cca7328fe38f58d70b3653f795e50e4a10eebf37c933367a` |
+| Frozen task | `ba4e921a1ab6ded064935f89071ab53adea1ae39e6560a2ca2f72ad42b052960` |
+| Networkless calibration verifier | `3597ab263fe575fda7d9b0a42a0771a282fb2257e9c60b2b2244b2b2314a41e3` |
 
 Input SHA-256 values:
 
@@ -167,8 +170,8 @@ Input SHA-256 values:
 | Baseline criterion verifier | `6917495c7b6d2c699881dea0184bd665455cd61d215bc341948691cd6ecfc4e7` |
 | numeric.json | `3a07a9fcb99ea192d8ab504e4820e92a9370aa5aa34b85787c46ac4a2b4a8f6e` |
 | prompt.md | `c73506df5437c80f77a77dd5910e2ac2a7f31f233975232189807ede567634a1` |
-| Extended verifier | `e60274965fd6312165b4cd7784b849adc1a990cbdd04d6f72de1796a62c98dec` |
-| Calibration constructions | `a0b3018afbb6170c1ed19b0fb92b16a1268dc05aaed7dbe38a466d825adaba3e` |
+| Extended verifier | `6c704810463931780982baac88d30013805dc9613943423134f2d9f5e074e6c6` |
+| Calibration constructions | `403037a86c5564b67abfec1d5ee998456d1d95b97b1f9f501f5a82ac4693fe55` |
 
 Private build logs, frozen inputs, original failed attempt and per-case raw
 observations remain under this worktree's ignored `tmp/` through review. They
