@@ -633,8 +633,10 @@
         end
 
         -- Bind the hotkeys for Apple Music
-        local likeHotkeyObjects = bindAppleMusicHotkey({"cmd"}, "L", favoriteCurrentSong)
-        local dislikeHotkeyObjects = bindAppleMusicHotkey({"cmd"}, "D", suggestLessAndSkip)
+        -- Globals: locals are garbage collected after init.lua finishes,
+        -- which silently stops the watcher and unbinds the hotkeys.
+        likeHotkeyObjects = bindAppleMusicHotkey({"cmd"}, "L", favoriteCurrentSong)
+        dislikeHotkeyObjects = bindAppleMusicHotkey({"cmd"}, "D", suggestLessAndSkip)
 
         -- Plugin hook: source ~/.hammerspoon/init.local.lua if it exists.
         -- Personal/per-host extensions (timers, hotkeys, watchers) belong
