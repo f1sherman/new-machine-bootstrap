@@ -88,15 +88,15 @@
     codex: "{{ pi_models.providers['openai-codex'] }}"
     existing: "{{ codex.modelOverrides.get(item.id, {}) }}"
     local_models: "{{ codex.get('models', []) | selectattr('id', 'equalto', item.id) | list }}"
-    window: >-
-      {{ [272000, item.contextWindow, existing.get('contextWindow', 272000),
-        (local_models[0].get('contextWindow', 128000) if local_models else 272000)] | min }}
+    local_window: "{{ local_models[0].get('contextWindow', 128000) if local_models else item.contextWindow }}"
+    effective_window: "{{ existing.get('contextWindow', local_window) }}"
+    window: "{{ [272000, item.contextWindow, effective_window] | min }}"
   set_fact:
     pi_merged_models: >-
       {{ pi_merged_models | combine({'providers': {'openai-codex': {'modelOverrides':
         {item.id: {'contextWindow': window | int}}}}}, recursive=True) }}
   loop: "{{ (pi_codex_catalog.stdout if pi_codex_catalog.rc | default(1) == 0 else '[]') | from_json }}"
-  when: item.contextWindow > 272000 or existing.contextWindow is defined
+  when: effective_window != window
 
 - name: Ensure the Pi settings directory exists
   file:

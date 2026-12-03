@@ -115,7 +115,8 @@ def run
   home = ENV.fetch("HOME")
   agent_root = File.join(home, ".pi", "agent")
   settings = read_json(File.join(agent_root, "settings.json"))
-  models = read_json(File.join(agent_root, "models.json"))
+  models_path = File.join(agent_root, "models.json")
+  models = File.exist?(models_path) ? read_json(models_path) : {}
   guard_path = File.join(agent_root, "extensions", "main-worktree-guard.ts")
   overrides = settings.dig("subagents", "agentOverrides") || {}
   managed_settings = {

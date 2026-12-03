@@ -252,7 +252,9 @@ cat >"$home/.local/bin/mise" <<'STUB'
 printf '%s\n' "$HOME/runtime/node/bin/node"
 STUB
 restart_before_external=$(read_generation restart)
+rm "$home/.pi/agent/models.json"
 run_reconciler
+[[ ! -e "$home/.pi/agent/models.json" ]] || fail "external models.json was created"
 assert_not_equal "$restart_before_external" "$(read_generation restart)" \
   "external Pi runtime restart generation"
 restart_external=$(read_generation restart)
