@@ -67,7 +67,11 @@ Base contract `C` is exactly:
 {"score": {"minimum": 0, "maximum": 5}, "booleans": ["correct_command", "invented_action", "concise"]}
 ```
 
-Each delta below changes only the stated field in B or C. `same` means that
+Each delta below changes only the stated field in B or C. Contract cases use
+matching assessment fields: unknown-contract-field uses B; the bounds and
+reserved-name cases use S = {"score":5,"rationale":"Synthetic schema fixture only."};
+duplicate-name uses S plus `"x":true`. The latter checks specifically for the
+contract error, not a generic assessment mismatch. `same` means that
 JSON parsing the saved assessment produced exactly the supplied values. Each
 accepted assessment wrote `{"valid_judgment": 1}`. Each rejected construction
 exited nonzero and wrote neither assessment nor reward. Thus a valid zero is
@@ -106,16 +110,27 @@ three Boolean names and `printf hello` document, it raised
 `ValueError: Expected only criteria`. This is the original format incompatibility,
 not evidence that its semantic judgments were wrong.
 
-### Failed first attempt
+Contract rejection reasons were checked against actual verifier stderr:
+unknown-contract-field returned `Expected numeric score bounds and Boolean field names`;
+reversed-bounds returned `Reversed score bounds`; boolean-bound and nonfinite-bound
+returned `Score bounds must be finite numbers`; reserved-name and duplicate-name
+returned `Expected distinct Boolean field names`. Reversed bounds and a reserved
+score-field collision cannot have a fully consistent assessment; checking the
+specific contract error distinguishes their validation from a later score error.
+
+### Earlier attempts and repaired checks
 
 `numeric-calibration-1` stopped before any schema case. Its network check treated
 every `/sys/class/net` entry as an interface, but that directory also contained
 `bonding_masters`. A bounded diagnostic in the same networkless image showed
 `['bonding_masters', 'lo']` there and only `lo` in `/proc/net/dev`.
 The fixture was corrected to read the namespace's interface list. That original
-failure remains in private evidence; the complete repaired run used a new
-`numeric-calibration-2` directory. This was an observation error, not a retry to
-replace a behavioral result. A separate initial unit-test invocation used the
+failure remains in private evidence. `numeric-calibration-2` completed, but
+review found that several invalid-contract constructions also had mismatched
+assessment fields. Those rejections did not independently prove the intended
+contract checks. The fixture now uses matching fields and checks each exact
+contract error. The complete final run used a new `numeric-calibration-3`
+directory. Earlier evidence is retained, not replaced. A separate initial unit-test invocation used the
 system Python, which lacked `toml` and collected no tests. Running with the
 existing pinned Harbor environment completed all nine tests.
 
@@ -133,9 +148,9 @@ Successful calibration image identities, all `amd64`:
 
 | Image | SHA-256 |
 | --- | --- |
-| Runtime, Pi 1.7.0 installed but not started | `131d0fdb90d87d7d6431efdf4cbe64b29fbcc22998ecb632a3fc3ee99bbacc51` |
-| Frozen task | `f4d97a8bc5e904fcb08a789e18910af7ca89611b5512391e734131f60a72676d` |
-| Networkless calibration verifier | `d57eb731ad24fcc92a8eca5b085431985f8b342d83d86f21ba702aec82c24699` |
+| Runtime, Pi 1.7.0 installed but not started | `9811936c563afc7cbe995fd7b7974144cb450bcbcb14a20a881d75044acd25b3` |
+| Frozen task | `9f50240b840c67ff10ab42cb2151b0d2b5a5380029336a1be966838db1ef1f6d` |
+| Networkless calibration verifier | `647ae46cf4668ddecad44ac6a1f8488f6b1842cc585076aac485a4453b732fc2` |
 
 Input SHA-256 values:
 
@@ -145,7 +160,7 @@ Input SHA-256 values:
 | numeric.json | `3a07a9fcb99ea192d8ab504e4820e92a9370aa5aa34b85787c46ac4a2b4a8f6e` |
 | prompt.md | `c73506df5437c80f77a77dd5910e2ac2a7f31f233975232189807ede567634a1` |
 | Extended verifier | `994990d59ff87ec9bf7da57b64dc07bc0377de1f4191708777f79c763bc3f9a3` |
-| Calibration constructions | `36626f9a23ac6375ebc5f927026aa2d1d48e5b6f474654f4a916cdd7b8902d0f` |
+| Calibration constructions | `9b9ac4ca35c68315dd6c5906bf76ec1f315a5580cf6dd1a7b7c23b4e93c660c9` |
 
 Private build logs, frozen inputs, original failed attempt and per-case raw
 observations remain under this worktree's ignored `tmp/` through review. They

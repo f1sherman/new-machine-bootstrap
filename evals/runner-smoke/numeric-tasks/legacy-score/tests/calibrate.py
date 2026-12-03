@@ -56,25 +56,34 @@ for name, text, accepted in cases:
     assert contract.read_text() == frozen
     rows.append({'id': name, 'accepted': accepted, 'passed': True,
                  'input': text, 'output': json.loads(text) if accepted else None})
+score_only = {'score': 5, 'rationale': base['rationale']}
 bad_contracts = [
-    ('unknown-contract-field', {**json.loads(frozen), 'round': True}),
-    ('reversed-bounds', {'score': {'minimum': 5, 'maximum': 0}, 'booleans': []}),
-    ('boolean-bound', {'score': {'minimum': False, 'maximum': 5}, 'booleans': []}),
-    ('nonfinite-bound', {'score': {'minimum': 0, 'maximum': float('inf')}, 'booleans': []}),
-    ('reserved-name', {'score': {'minimum': 0, 'maximum': 5}, 'booleans': ['score']}),
-    ('duplicate-name', {'score': {'minimum': 0, 'maximum': 5}, 'booleans': ['x', 'x']}),
+    ('unknown-contract-field', {**json.loads(frozen), 'round': True}, base,
+     'Expected numeric score bounds and Boolean field names'),
+    ('reversed-bounds', {'score': {'minimum': 5, 'maximum': 0}, 'booleans': []}, score_only,
+     'Reversed score bounds'),
+    ('boolean-bound', {'score': {'minimum': False, 'maximum': 5}, 'booleans': []}, score_only,
+     'Score bounds must be finite numbers'),
+    ('nonfinite-bound', {'score': {'minimum': 0, 'maximum': float('inf')}, 'booleans': []}, score_only,
+     'Score bounds must be finite numbers'),
+    ('reserved-name', {'score': {'minimum': 0, 'maximum': 5}, 'booleans': ['score']}, score_only,
+     'Expected distinct Boolean field names'),
+    ('duplicate-name', {'score': {'minimum': 0, 'maximum': 5}, 'booleans': ['x', 'x']},
+     {**score_only, 'x': True}, 'Expected distinct Boolean field names'),
 ]
-for name, value in bad_contracts:
+for name, value, assessment, expected_error in bad_contracts:
     for output in logs.glob('*.json'):
         output.unlink()
     contract.write_text(json.dumps(value))
-    (root / 'assessment.json').write_text(json.dumps(base))
+    (root / 'assessment.json').write_text(json.dumps(assessment))
     result = subprocess.run([sys.executable, '/tests/verify.py'], capture_output=True)
     assert result.returncode != 0, name
+    assert result.stderr.decode().strip().endswith('ValueError: ' + expected_error), name
     assert not (logs / 'reward.json').exists(), name
     assert not (logs / 'assessment.json').exists(), name
     rows.append({'id': name, 'accepted': False, 'passed': True,
-                 'contract': json.dumps(value), 'output': None})
+                 'contract': json.dumps(value), 'input': assessment,
+                 'error': expected_error, 'output': None})
 contract.write_text(frozen)
 print(json.dumps({'scope': 'Inert schema and networkless verifier boundary, not semantic quality',
                   'network': 'loopback-only', 'inference_calls': 0, 'cases': rows}))
