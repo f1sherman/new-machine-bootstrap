@@ -321,8 +321,10 @@ including the captured response, byte-for-byte in `prompt.md`. For example:
 
 `numeric.json` declares the output contract, not a new rubric. The assessment
 must contain exactly `score`, `rationale`, and the declared Boolean fields.
-The verifier preserves fractional scores, zero scores and Boolean values; it
-never rounds, adds a bonus, applies a threshold or converts them to statuses.
+The verifier validates scores and bounds as exact decimals and saves the
+validated JSON text unchanged. It preserves fractional scores, zero scores and
+Boolean values; it never rounds, adds a bonus, applies a threshold or converts
+them to statuses.
 A valid zero still receives `valid_judgment: 1`, which means only that the
 measurement has a valid shape. Package-owned scoring still decides behavioral
 success. Missing fields, extra fields, duplicate keys, nonfinite/out-of-range

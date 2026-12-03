@@ -1,10 +1,10 @@
 """Validate semantic-judge output; schema validity is not semantic correctness."""
+from decimal import Decimal
 import json
-import math
 from pathlib import Path
 
 
-def parse(text):
+def parse(text, *, parse_float=float):
     def unique_object(pairs):
         result = {}
         for key, value in pairs:
@@ -12,7 +12,7 @@ def parse(text):
                 raise ValueError('Duplicate judgment key')
             result[key] = value
         return result
-    return json.loads(text, object_pairs_hook=unique_object)
+    return json.loads(text, object_pairs_hook=unique_object, parse_float=parse_float)
 
 
 def validate(value, criteria, document):
@@ -35,13 +35,17 @@ def validate(value, criteria, document):
     return value
 
 
+def finite_number(value):
+    return type(value) is int or (type(value) is Decimal and value.is_finite())
+
+
 def validate_numeric(value, contract):
     if not isinstance(contract, dict) or set(contract) != {'score', 'booleans'}:
         raise ValueError('Expected numeric score bounds and Boolean field names')
     bounds, booleans = contract['score'], contract['booleans']
     if not isinstance(bounds, dict) or set(bounds) != {'minimum', 'maximum'}:
         raise ValueError('Expected numeric score bounds')
-    if any(type(n) not in (int, float) or not math.isfinite(n) for n in bounds.values()):
+    if any(not finite_number(n) for n in bounds.values()):
         raise ValueError('Score bounds must be finite numbers')
     if bounds['minimum'] > bounds['maximum']:
         raise ValueError('Reversed score bounds')
@@ -53,8 +57,7 @@ def validate_numeric(value, contract):
     if not isinstance(value, dict) or set(value) != {'score', 'rationale', *booleans}:
         raise ValueError('Missing or unsupported numeric judgment fields')
     score = value['score']
-    if (type(score) not in (int, float) or not math.isfinite(score)
-            or not bounds['minimum'] <= score <= bounds['maximum']):
+    if not finite_number(score) or not bounds['minimum'] <= score <= bounds['maximum']:
         raise ValueError('Score must be a finite number within frozen bounds')
     if any(type(value[key]) is not bool for key in booleans):
         raise ValueError('Expected Boolean judgment values')
@@ -72,18 +75,21 @@ def main():
     # A separate verifier rebuilds the frozen task image. These are its baked
     # inputs, not captured outputs; do not declare reference inputs as artifacts.
     artifact = Path('/workspace/artifact')
-    value = parse(path.read_text())
+    raw = path.read_text()
     numeric = artifact / 'numeric.json'
     if numeric.exists():
         if not (artifact / 'prompt.md').read_text().strip():
             raise ValueError('Missing original judging prompt')
-        value = validate_numeric(value, parse(numeric.read_text()))
+        validate_numeric(parse(raw, parse_float=Decimal),
+                         parse(numeric.read_text(), parse_float=Decimal))
+        assessment = raw
     else:
         rubric = parse((artifact / 'rubric.json').read_text())
         if not isinstance(rubric, dict) or not rubric:
             raise ValueError('Invalid frozen rubric')
-        value = validate(value, rubric, (artifact / 'document.md').read_text())
-    Path('/logs/verifier/assessment.json').write_text(json.dumps(value, indent=2))
+        value = validate(parse(raw), rubric, (artifact / 'document.md').read_text())
+        assessment = json.dumps(value, indent=2)
+    Path('/logs/verifier/assessment.json').write_text(assessment)
     Path('/logs/verifier/reward.json').write_text('{"valid_judgment": 1}\n')
 
 if __name__ == '__main__':

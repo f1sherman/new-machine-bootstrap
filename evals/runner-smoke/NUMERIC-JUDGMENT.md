@@ -13,9 +13,9 @@ credential was used. No guidance benefit, token saving, production recovery or
 completed consumer migration is established. The original rubric still needs
 semantic calibration before a package uses this adapter for paid judgments.
 
-One networkless container run completed all 24 schema cases below. Four valid
-assessments kept their values unchanged. Fourteen invalid assessments and six
-invalid contracts produced no assessment or reward. The existing nine shared
+One networkless container run completed all 26 schema cases below. Five valid
+assessments kept their exact JSON text unchanged. Fifteen invalid assessments
+and six invalid contracts produced no assessment or reward. The existing nine shared
 runner unit tests also passed, including the criterion/excerpt verifier checks.
 
 ## Runnable fixture
@@ -72,7 +72,7 @@ matching assessment fields: unknown-contract-field uses B; the bounds and
 reserved-name cases use S = {"score":5,"rationale":"Synthetic schema fixture only."};
 duplicate-name uses S plus `"x":true`. The latter checks specifically for the
 contract error, not a generic assessment mismatch. `same` means that
-JSON parsing the saved assessment produced exactly the supplied values. Each
+the saved assessment text was byte-for-byte equal to the supplied JSON. Each
 accepted assessment wrote `{"valid_judgment": 1}`. Each rejected construction
 exited nonzero and wrote neither assessment nor reward. Thus a valid zero is
 retained as zero, not converted into a passing behavioral score.
@@ -83,6 +83,8 @@ retained as zero, not converted into a passing behavioral score.
 | equivalent-order | Reverse B's key order | yes | B, same |
 | zero-is-a-valid-score | B.score = 0 | yes | B with score 0, same |
 | fractional-score | B.score = 3.5 | yes | B with score 3.5, same |
+| precise-score | B.score = 3.0000000000000001 | yes | B with that exact decimal, same |
+| precise-overflow | B.score = 5.0000000000000001 | no | absent |
 | boolean-score | B.score = true | no | absent |
 | numeric-boolean | B.concise = 1 | no | absent |
 | string-boolean | B.concise = "true" | no | absent |
@@ -130,9 +132,15 @@ review found that several invalid-contract constructions also had mismatched
 assessment fields. Those rejections did not independently prove the intended
 contract checks. The fixture now uses matching fields and checks each exact
 contract error. The complete final run used a new `numeric-calibration-3`
-directory. Earlier evidence is retained, not replaced. A separate initial unit-test invocation used the
-system Python, which lacked `toml` and collected no tests. Running with the
-existing pinned Harbor environment completed all nine tests.
+directory. A second review found that binary-float parsing could round a
+score of `5.0000000000000001` down to `5.0` and accept it against a maximum of
+5. An inert replay against the first adapter confirmed that result. Numeric
+parsing now uses exact decimals for validation and copies the validated JSON
+text unchanged. The final `numeric-calibration-4` run added in-range and
+out-of-range high-precision constructions. Earlier evidence is retained, not
+replaced. A separate initial unit-test invocation used the system Python,
+which lacked `toml` and collected no tests. Running with the existing pinned
+Harbor environment completed all nine tests.
 
 ### Settings and source identity
 
@@ -148,9 +156,9 @@ Successful calibration image identities, all `amd64`:
 
 | Image | SHA-256 |
 | --- | --- |
-| Runtime, Pi 1.7.0 installed but not started | `9811936c563afc7cbe995fd7b7974144cb450bcbcb14a20a881d75044acd25b3` |
-| Frozen task | `9f50240b840c67ff10ab42cb2151b0d2b5a5380029336a1be966838db1ef1f6d` |
-| Networkless calibration verifier | `647ae46cf4668ddecad44ac6a1f8488f6b1842cc585076aac485a4453b732fc2` |
+| Runtime, Pi 1.7.0 installed but not started | `048c44828601422ed7ceb959e97036cbe6fe9713b66b8e937885bc774f89f527` |
+| Frozen task | `82a7896ffc50dddd9ae73cb374dfa36dd0922542e1d2d6c07abec9790d18bfbe` |
+| Networkless calibration verifier | `3fef544f58b610ac0698b274c73312deb87fa184775df623072f85e78753b43f` |
 
 Input SHA-256 values:
 
@@ -159,8 +167,8 @@ Input SHA-256 values:
 | Baseline criterion verifier | `6917495c7b6d2c699881dea0184bd665455cd61d215bc341948691cd6ecfc4e7` |
 | numeric.json | `3a07a9fcb99ea192d8ab504e4820e92a9370aa5aa34b85787c46ac4a2b4a8f6e` |
 | prompt.md | `c73506df5437c80f77a77dd5910e2ac2a7f31f233975232189807ede567634a1` |
-| Extended verifier | `994990d59ff87ec9bf7da57b64dc07bc0377de1f4191708777f79c763bc3f9a3` |
-| Calibration constructions | `9b9ac4ca35c68315dd6c5906bf76ec1f315a5580cf6dd1a7b7c23b4e93c660c9` |
+| Extended verifier | `e60274965fd6312165b4cd7784b849adc1a990cbdd04d6f72de1796a62c98dec` |
+| Calibration constructions | `a0b3018afbb6170c1ed19b0fb92b16a1268dc05aaed7dbe38a466d825adaba3e` |
 
 Private build logs, frozen inputs, original failed attempt and per-case raw
 observations remain under this worktree's ignored `tmp/` through review. They

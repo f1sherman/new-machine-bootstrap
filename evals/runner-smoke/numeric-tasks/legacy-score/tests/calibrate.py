@@ -25,6 +25,8 @@ cases = [
     ('equivalent-order', json.dumps(dict(reversed(list(base.items())))), True),
     ('zero-is-a-valid-score', json.dumps({**base, 'score': 0}), True),
     ('fractional-score', json.dumps({**base, 'score': 3.5}), True),
+    ('precise-score', json.dumps(base).replace('"score": 5', '"score": 3.0000000000000001'), True),
+    ('precise-overflow', json.dumps(base).replace('"score": 5', '"score": 5.0000000000000001'), False),
     ('boolean-score', json.dumps({**base, 'score': True}), False),
     ('numeric-boolean', json.dumps({**base, 'concise': 1}), False),
     ('string-boolean', json.dumps({**base, 'concise': 'true'}), False),
@@ -48,14 +50,14 @@ for name, text, accepted in cases:
     result = subprocess.run([sys.executable, '/tests/verify.py'], capture_output=True)
     assert (result.returncode == 0) == accepted, name
     if accepted:
-        assert json.loads((logs / 'assessment.json').read_text()) == json.loads(text), name
+        assert (logs / 'assessment.json').read_text() == text, name
         assert json.loads((logs / 'reward.json').read_text()) == {'valid_judgment': 1}, name
     else:
         assert not (logs / 'reward.json').exists(), name
         assert not (logs / 'assessment.json').exists(), name
     assert contract.read_text() == frozen
     rows.append({'id': name, 'accepted': accepted, 'passed': True,
-                 'input': text, 'output': json.loads(text) if accepted else None})
+                 'input': text, 'output': text if accepted else None})
 score_only = {'score': 5, 'rationale': base['rationale']}
 bad_contracts = [
     ('unknown-contract-field', {**json.loads(frozen), 'round': True}, base,
