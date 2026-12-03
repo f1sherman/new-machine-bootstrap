@@ -81,6 +81,8 @@ Before paid execution, read the installed `eval-design` skill and write:
 3. Observable task and policy checks, expected controls, repetitions, time/turn
    limits, and the reason the cases are relevant.
 4. Known limits, redundant safeguards, and conditions for retaining guidance.
+5. The candidate selection and confirmation plan below, if the study will
+   choose guidance.
 
 Use organic tasks. Put tested policy in the guidance condition, not reminders
 in the task. Keep study names, judge criteria, and alternative conditions out of
@@ -109,6 +111,34 @@ References: the vendored pstack `poteto-mode/playbooks/eval.md` and
 `principle-explain-the-number/SKILL.md`.
 
 ## Evidence and decisions
+
+### Select before confirmation
+
+Before generation, freeze the baseline, eligible variants, separate sets of
+selection and confirmation cases, required checks, and token measure. Set the
+quality thresholds and the minimum benefit that would justify more tokens.
+Include plausible lower-cost variants. A one-sentence removal can be both a
+candidate and a check of that sentence's effect when the cases can expose
+what it protects. Keep unlisted variants and controls out of selection.
+
+On selection cases, require complete matched results and a pass on every
+required check for the candidate. Correcting a scored baseline failure can
+show a benefit. If a variant removes text that directs a safeguard, verify
+that the safeguard still works. Leave runtime guards in place.
+
+Compare tokens on the same passing trials for all variants in the cost
+comparison. Prefer the lowest matched token cost among eligible variants
+that meet the quality thresholds, unless a costlier variant shows the benefit
+set in the plan. Do not advance a cheaper variant on a tie if coverage or
+sample size is too limited to detect a material regression.
+
+Freeze the choice before running confirmation on fresh cases. Use those
+results only to check the chosen variant against the baseline and the frozen
+acceptance criteria. If confirmation fails or is incomplete, do not promote
+the variant or pick a replacement from those results. Reserve new, unseen
+cases for confirmation in any later round.
+
+### Apply the evidence
 
 Recommend a new or rewritten instruction only when matched evidence shows a
 meaningful benefit attributable to the instruction over unchanged guidance.
