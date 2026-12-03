@@ -1773,6 +1773,7 @@
   vars:
     pi_agent_dir: "{{ ansible_facts['user_dir'] }}/.pi/agent"
     pi_catalog_launcher: "{{ ansible_facts['user_dir'] }}/.local/bin/pi"
+  when: common_manage_pi_runtime
 
 - name: Set Codex CLI reasoning defaults in ~/.codex/config.toml
   shell: |
