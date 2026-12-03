@@ -14,9 +14,10 @@ completed consumer migration is established. The original rubric still needs
 semantic calibration before a package uses this adapter for paid judgments.
 
 One networkless container run completed all 29 schema cases below. Six valid
-assessments kept their exact UTF-8 JSON bytes unchanged. Seventeen invalid assessments
-and six invalid contracts produced no assessment or reward. The existing nine shared
-runner unit tests also passed, including the criterion/excerpt verifier checks.
+assessments kept their exact UTF-8 JSON bytes unchanged. Seventeen invalid
+assessments and six invalid contracts produced no assessment or reward. The
+existing nine shared runner unit tests also passed, including the
+criterion/excerpt verifier checks.
 
 ## Runnable fixture
 
@@ -70,7 +71,7 @@ Base contract `C` is exactly:
 Each delta below changes only the stated field in B or C. Contract cases use
 matching assessment fields: unknown-contract-field uses B; the bounds and
 reserved-name cases use S = {"score":5,"rationale":"Synthetic schema fixture only."};
-duplicate-name uses S plus `"x":true`. The latter checks specifically for the
+duplicate-name uses S plus `"x":true`. These cases check specifically for the
 contract error, not a generic assessment mismatch. `same` means that
 the saved assessment text was byte-for-byte equal to the supplied JSON. Each
 accepted assessment wrote `{"valid_judgment": 1}`. Each rejected construction
@@ -134,7 +135,7 @@ failure remains in private evidence. `numeric-calibration-2` completed, but
 review found that several invalid-contract constructions also had mismatched
 assessment fields. Those rejections did not independently prove the intended
 contract checks. The fixture now uses matching fields and checks each exact
-contract error. The complete final run used a new `numeric-calibration-3`
+contract error. The revised checks ran in a new `numeric-calibration-3`
 directory. A second review found that binary-float parsing could round a
 score of `5.0000000000000001` down to `5.0` and accept it against a maximum of
 5. An inert replay against the first adapter confirmed that result. Numeric
@@ -146,8 +147,9 @@ construction and checked output bytes after the adapter switched to binary
 reads and writes. Review then identified that the JSON decoder could accept
 UTF-16/32 bytes that UTF-8 consumers cannot read. The final
 `numeric-calibration-6` run checks their rejection after explicit UTF-8
-decoding. Earlier evidence is retained, not replaced. A separate initial unit-test invocation used the system Python,
-which lacked `toml` and collected no tests. Running with the existing pinned
+decoding. Earlier evidence is retained, not replaced. A separate initial
+unit-test invocation used the system Python, which lacked `toml` and collected
+no tests. Running with the existing pinned
 Harbor environment completed all nine tests.
 
 ### Settings and source identity
