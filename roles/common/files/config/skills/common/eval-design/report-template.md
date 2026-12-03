@@ -62,4 +62,8 @@ Use the headings below. Replace the bracketed text with findings from the study.
 
 #### Results
 
-[Table of results by round and variant. Link actual outputs, original scores, and reasons if stored separately.]
+[Table of results by round and variant. Keep this table visible.]
+
+#### Run outputs and grades
+
+[In HTML, use one collapsed `<details>` section under each case. Inside, group runs by round, variant, and repeat. Include the actual user-visible output for each run beside its original grade and grading reasons. If a run was regraded, show both grades and why they differ. Mark missing outputs, unfinished runs, and redactions explicitly. Exclude secrets, private data, and provider reasoning. Where collapse is unavailable, put the same material under the case or link directly to its run records.]
