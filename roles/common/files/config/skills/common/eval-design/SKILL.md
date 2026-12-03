@@ -136,8 +136,9 @@ Document commands to run fresh comparisons against the current production
 artifact. Freeze generated fixtures before model calls and retain safety controls.
 
 For every PR containing or relying on evals, attach a readable case-by-case
-report and link it from the description. Start with the question, tested scope,
-coverage gaps and findings. Define shared base cases and settings once. Give
+report and link it from the description. For guidance wording studies, use the
+[report template](report-template.md). Start with the question and tested scope;
+include coverage gaps and findings. Define shared base cases and settings once. Give
 each variant a stable ID and an exact change from its named base; verify that
 applying the changes reconstructs every frozen input. Identify policy, model,
 effort, tools and limits separately from task changes.
