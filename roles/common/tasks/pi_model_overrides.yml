@@ -40,9 +40,14 @@
   when: common_manage_pi_runtime and ansible_check_mode
 
 - name: Locate the installed Node runtime for Pi catalog discovery
-  command: "{{ mise_bin | quote }} which node"
-  args:
-    chdir: "{{ ansible_facts['user_dir'] }}"
+  shell: |
+    set -eu
+    mise_bin={{ mise_bin | quote }}
+    if ! node_root="$("$mise_bin" where node@{{ tool_versions.runtimes.node }} 2>/dev/null)"; then
+      version="$("$mise_bin" latest --installed node)"
+      node_root="$("$mise_bin" where "node@$version")"
+    fi
+    printf '%s\n' "$node_root/bin/node"
   register: pi_catalog_node
   check_mode: false
   changed_when: false
