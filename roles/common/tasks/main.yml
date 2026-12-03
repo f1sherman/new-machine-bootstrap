@@ -568,8 +568,8 @@
   include_tasks:
     file: '{{ playbook_dir }}/roles/common/tasks/resolve_mise_binary.yml'
     apply:
-      tags: agent-session-recovery
-  tags: agent-session-recovery
+      tags: [agent-session-recovery, pi-model-overrides]
+  tags: [agent-session-recovery, pi-model-overrides]
   when: mise_bin is not defined
 
 - name: Get current mise trusted_config_paths
@@ -1634,11 +1634,6 @@
         "tui.input.newLine": ["shift+enter", "ctrl+n"]
       }
 
-- name: Configure managed pi-coding-agent model overrides
-  include_tasks: pi_model_overrides.yml
-  vars:
-    pi_agent_dir: "{{ ansible_facts['user_dir'] }}/.pi/agent"
-
 - name: Install managed pi-coding-agent hooks
   tags: [pi-managed-hooks, pi-guidance]
   copy:
@@ -1768,6 +1763,17 @@
     executable: /bin/bash
   changed_when: false
   when: ansible_facts["os_family"] in ["Debian", "Darwin"]
+
+- name: Configure managed pi-coding-agent model overrides
+  include_tasks:
+    file: pi_model_overrides.yml
+    apply:
+      tags: pi-model-overrides
+  tags: pi-model-overrides
+  vars:
+    pi_agent_dir: "{{ ansible_facts['user_dir'] }}/.pi/agent"
+    pi_catalog_launcher: "{{ ansible_facts['user_dir'] }}/.local/bin/pi"
+  when: common_manage_pi_runtime
 
 - name: Set Codex CLI reasoning defaults in ~/.codex/config.toml
   shell: |

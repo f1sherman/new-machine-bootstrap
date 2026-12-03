@@ -230,6 +230,16 @@ assert_not_equal "$reload_baseline" "$(read_generation reload)" \
 assert_equal "$restart_baseline" "$(read_generation restart)" \
   "assembled instructions restart generation"
 
+reload_before_models=$(read_generation reload)
+printf '%s\n' \
+  '{"providers":{"openai-codex":{"modelOverrides":{"gpt-future":{"contextWindow":272000}}}}}' \
+  >"$home/.pi/agent/models.json"
+run_reconciler
+assert_equal "$reload_before_models" "$(read_generation reload)" \
+  "new Codex model window reload generation"
+assert_not_equal "$restart_baseline" "$(read_generation restart)" \
+  "new Codex model window restart generation"
+
 external_root="$home/runtime/external-pi"
 mkdir -p "$external_root" "$home/.config/new-machine-bootstrap"
 printf '{"name":"@earendil-works/pi-coding-agent","version":"1.0.2"}\n' \
@@ -242,7 +252,9 @@ cat >"$home/.local/bin/mise" <<'STUB'
 printf '%s\n' "$HOME/runtime/node/bin/node"
 STUB
 restart_before_external=$(read_generation restart)
+rm "$home/.pi/agent/models.json"
 run_reconciler
+[[ ! -e "$home/.pi/agent/models.json" ]] || fail "external models.json was created"
 assert_not_equal "$restart_before_external" "$(read_generation restart)" \
   "external Pi runtime restart generation"
 restart_external=$(read_generation restart)
