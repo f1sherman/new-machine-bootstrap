@@ -70,7 +70,15 @@
   register: pi_codex_catalog
   changed_when: false
   check_mode: false
+  failed_when: not ansible_check_mode and pi_codex_catalog.rc != 0
   when: pi_catalog_node.rc | default(1) == 0
+
+- name: Report an unavailable Codex catalog in check mode
+  debug:
+    msg: "The installed Pi catalog could not be read. Previewing explicit overrides only."
+  when:
+    - ansible_check_mode and common_manage_pi_runtime
+    - pi_codex_catalog.rc | default(1) != 0
 
 - name: Merge existing and explicit Pi model overrides
   set_fact:
@@ -79,11 +87,16 @@
 - name: Limit Codex context windows without raising a smaller window
   vars:
     explicit: "{{ pi_managed_model_overrides.providers['openai-codex'].modelOverrides }}"
-    existing: "{{ pi_models.providers['openai-codex'].modelOverrides.get(item, {}) }}"
+    codex: "{{ pi_models.providers['openai-codex'] }}"
+    existing: "{{ codex.modelOverrides.get(item, {}) }}"
+    local_models: "{{ codex.get('models', []) | selectattr('id', 'equalto', item) | list }}"
     window: >-
       {{ [272000, catalog.get(item, 272000), existing.get('contextWindow', 272000),
-        explicit.get(item, {}).get('contextWindow', 272000)] | min }}
-    catalog: "{{ pi_codex_catalog.stdout | default('[]') | from_json | items2dict(key_name='id', value_name='contextWindow') }}"
+        explicit.get(item, {}).get('contextWindow', 272000),
+        (local_models[0].get('contextWindow', 128000) if local_models else 272000)] | min }}
+    catalog: >-
+      {{ (pi_codex_catalog.stdout if pi_codex_catalog.rc | default(1) == 0 else '[]')
+        | from_json | items2dict(key_name='id', value_name='contextWindow') }}
   set_fact:
     pi_merged_models: >-
       {{ pi_merged_models | combine({'providers': {'openai-codex': {'modelOverrides':
