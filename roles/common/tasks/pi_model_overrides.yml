@@ -32,9 +32,15 @@
         })
       }) }}
 
-# Discover models after the managed Pi install, rather than tracking OpenAI
-# release names separately. Read Pi's bundled catalog without login or network.
-- name: Find wide-context models in the managed Pi Codex catalog
+- name: Check for the managed Pi launcher before previewing model overrides
+  stat:
+    path: "{{ pi_catalog_launcher }}"
+    follow: true
+  register: pi_catalog_launcher_stat
+  when: common_manage_pi_runtime and ansible_check_mode
+
+# Read the catalog installed by provisioning without a login or network request.
+- name: Find context windows in the managed Pi Codex catalog
   shell: |
     "{{ mise_bin }}" exec node@{{ tool_versions.runtimes.node }} -- \
       node --input-type=module - {{ pi_catalog_launcher | quote }} <<'JS'
@@ -42,23 +48,36 @@
     import { pathToFileURL } from 'node:url';
     const cli = pathToFileURL(realpathSync(process.argv[2]));
     const { ModelRuntime } = await import(new URL('index.js', cli));
-    const runtime = await ModelRuntime.create({ modelsPath: null, refreshOnCreate: false });
+    const { AuthStorage } = await import(new URL('core/auth-storage.js', cli));
+    const runtime = await ModelRuntime.create({
+      credentials: AuthStorage.inMemory(), modelsPath: null, refreshOnCreate: false,
+    });
     const models = runtime.getAllModels('openai-codex');
     if (!models.length) throw new Error('Pi Codex catalog is empty');
-    const overrides = Object.fromEntries(models
-      .filter(model => model.contextWindow > 272000)
-      .map(model => [model.id, { contextWindow: 272000 }]));
-    console.log(JSON.stringify({ providers: { 'openai-codex': { modelOverrides: overrides } } }));
+    console.log(JSON.stringify(models.map(({ id, contextWindow }) => ({ id, contextWindow }))));
     JS
-  register: pi_discovered_model_overrides
+  register: pi_codex_catalog
   changed_when: false
-  when: common_manage_pi_runtime and not ansible_check_mode
+  check_mode: false
+  when:
+    - common_manage_pi_runtime
+    - not ansible_check_mode or pi_catalog_launcher_stat.stat.exists
 
-- name: Merge managed Pi model overrides
+- name: Merge existing and explicit Pi model overrides
+  set_fact:
+    pi_merged_models: "{{ pi_models | combine(pi_managed_model_overrides, recursive=True) }}"
+
+- name: Limit Codex context windows without raising a smaller window
+  vars:
+    overrides: "{{ pi_merged_models.providers['openai-codex'].modelOverrides }}"
+    existing: "{{ overrides.get(item.id, {}) }}"
+    window: "{{ [272000, item.contextWindow, existing.get('contextWindow', 272000)] | min }}"
   set_fact:
     pi_merged_models: >-
-      {{ pi_models | combine(pi_managed_model_overrides,
-        pi_discovered_model_overrides.stdout | default('{}') | from_json, recursive=True) }}
+      {{ pi_merged_models | combine({'providers': {'openai-codex': {'modelOverrides':
+        {item.id: {'contextWindow': window | int}}}}}, recursive=True) }}
+  loop: "{{ pi_codex_catalog.stdout | default('[]') | from_json }}"
+  when: item.contextWindow > 272000 or existing.contextWindow is defined
 
 - name: Write merged Pi models.json
   copy:

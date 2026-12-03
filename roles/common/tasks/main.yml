@@ -568,8 +568,8 @@
   include_tasks:
     file: '{{ playbook_dir }}/roles/common/tasks/resolve_mise_binary.yml'
     apply:
-      tags: agent-session-recovery
-  tags: agent-session-recovery
+      tags: [agent-session-recovery, pi-model-overrides]
+  tags: [agent-session-recovery, pi-model-overrides]
   when: mise_bin is not defined
 
 - name: Get current mise trusted_config_paths
@@ -1765,7 +1765,11 @@
   when: ansible_facts["os_family"] in ["Debian", "Darwin"]
 
 - name: Configure managed pi-coding-agent model overrides
-  include_tasks: pi_model_overrides.yml
+  include_tasks:
+    file: pi_model_overrides.yml
+    apply:
+      tags: pi-model-overrides
+  tags: pi-model-overrides
   vars:
     pi_agent_dir: "{{ ansible_facts['user_dir'] }}/.pi/agent"
     pi_catalog_launcher: "{{ ansible_facts['user_dir'] }}/.local/bin/pi"
