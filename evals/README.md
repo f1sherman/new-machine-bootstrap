@@ -116,24 +116,24 @@ References: the vendored pstack `poteto-mode/playbooks/eval.md` and
 
 Before generation, freeze the baseline, eligible variants, separate sets of
 selection and confirmation cases, required checks, and token measure. Set the
-quality thresholds and the minimum benefit that would justify more tokens. Include
-plausible lower-cost variants. A one-sentence removal can be both a candidate
-and a check of that sentence's effect when the selection cases can expose what
-it protects. Other removals and controls can remain diagnostic only.
+quality thresholds and the minimum benefit that would justify more tokens.
+Include plausible lower-cost variants. A one-sentence removal can be both a
+candidate and a check of that sentence's effect when the cases can expose
+what it protects. Keep unlisted variants and controls out of selection.
 
 On selection cases, require complete matched passes on required checks. If a
 variant removes text that directs a safeguard, verify that the safeguard still
 works. Leave runtime guards in place. Prefer the lowest matched token cost
 among eligible variants that meet the quality thresholds, unless a costlier
-variant shows the benefit set in the plan. A cheap result cannot offset a
-failed check. Treat a tie as inconclusive if coverage or sample size is too
-limited to detect a material regression.
+variant shows the benefit set in the plan. Do not advance a cheaper variant
+on a tie if coverage or sample size is too limited to detect a material
+regression.
 
-Freeze the choice before opening fresh confirmation results. Use those results
-only to check the chosen variant against the baseline and the frozen acceptance
-criteria. If confirmation fails or is incomplete, do not promote the variant or
-pick a replacement from those results. Reserve new, unseen cases for confirmation
-in any later round.
+Freeze the choice before running confirmation on fresh cases. Use those
+results only to check the chosen variant against the baseline and the frozen
+acceptance criteria. If confirmation fails or is incomplete, do not promote
+the variant or pick a replacement from those results. Reserve new, unseen
+cases for confirmation in any later round.
 
 ### Apply the evidence
 
