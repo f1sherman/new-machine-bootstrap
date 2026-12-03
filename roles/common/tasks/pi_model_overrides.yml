@@ -40,7 +40,9 @@
   when: common_manage_pi_runtime and ansible_check_mode
 
 - name: Locate the installed Node runtime for Pi catalog discovery
-  command: "{{ mise_bin | quote }} where node@{{ tool_versions.runtimes.node }}"
+  command: "{{ mise_bin | quote }} which node"
+  args:
+    chdir: "{{ ansible_facts['user_dir'] }}"
   register: pi_catalog_node
   check_mode: false
   changed_when: false
@@ -52,7 +54,7 @@
 # Read the catalog installed by provisioning without a login or network request.
 - name: Find context windows in the managed Pi Codex catalog
   shell: |
-    {{ (pi_catalog_node.stdout ~ '/bin/node') | quote }} --input-type=module - {{ pi_catalog_launcher | quote }} <<'JS'
+    {{ pi_catalog_node.stdout | quote }} --input-type=module - {{ pi_catalog_launcher | quote }} <<'JS'
     import { realpathSync } from 'node:fs';
     import { pathToFileURL } from 'node:url';
     const cli = pathToFileURL(realpathSync(process.argv[2]));

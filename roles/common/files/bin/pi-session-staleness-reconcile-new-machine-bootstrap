@@ -127,15 +127,7 @@ def run
       [role, extensions.is_a?(Array) && extensions.include?(guard_path)]
     end,
   }
-  provider = models.dig("providers", "openai-codex") || {}
-  overrides = provider["modelOverrides"] || {}
-  managed_models = {
-    "providers" => {
-      "openai-codex" => {
-        "modelOverrides" => overrides,
-      },
-    },
-  }
+  codex_overrides = models.dig("providers", "openai-codex", "modelOverrides") || {}
 
   reload_paths = %w[
     keybindings.json
@@ -154,7 +146,6 @@ def run
     reload_inputs << path_input("skill-#{skill}", agent_root, "skills/#{skill}")
   end
   reload_inputs << value_input("managed-settings", sorted_json(managed_settings))
-  reload_inputs << value_input("managed-model-overrides", sorted_json(managed_models))
 
   mise = resolve_mise(home)
   pi_package_root = resolve_pi_package_root(mise, home)
@@ -175,6 +166,7 @@ def run
     path_input("node-executable", File.dirname(node_executable), File.basename(node_executable)),
     value_input("pi-package-version", pi_version),
     value_input("node-version", node_version),
+    value_input("codex-model-overrides", sorted_json(codex_overrides)),
   ]
 
   publisher = File.expand_path("pi-session-staleness-publish", __dir__)
