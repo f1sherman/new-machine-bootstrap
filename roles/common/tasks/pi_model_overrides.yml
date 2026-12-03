@@ -93,13 +93,13 @@
     local_models: "{{ codex.get('models', []) | selectattr('id', 'equalto', item.id) | list }}"
     local_window: "{{ local_models[-1].get('contextWindow', 128000) if local_models else item.contextWindow }}"
     effective_window: "{{ existing.get('contextWindow', local_window) }}"
-    window: "{{ [272000, item.contextWindow, effective_window] | min }}"
+    window: "{{ [272000, item.contextWindow | int, effective_window | int] | min }}"
   set_fact:
     pi_merged_models: >-
       {{ pi_merged_models | combine({'providers': {'openai-codex': {'modelOverrides':
         {item.id: {'contextWindow': window | int}}}}}, recursive=True) }}
   loop: "{{ (pi_codex_catalog.stdout if pi_codex_catalog.rc | default(1) == 0 else '[]') | from_json }}"
-  when: effective_window != window
+  when: (effective_window | int) != (window | int)
 
 - name: Ensure the Pi settings directory exists
   file:
@@ -113,4 +113,6 @@
     dest: "{{ pi_agent_dir }}/models.json"
     mode: '0600'
     backup: yes
-  when: not ansible_check_mode or not pi_model_agent_dir.changed
+  when:
+    - pi_models_stat.stat.exists or pi_merged_models | length > 0
+    - not ansible_check_mode or not pi_model_agent_dir.changed
