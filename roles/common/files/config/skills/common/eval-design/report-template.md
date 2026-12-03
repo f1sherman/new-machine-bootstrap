@@ -1,4 +1,4 @@
-Use the headings below. Replace the bracketed text with findings from the study. Write for Brian: explain study-specific terms when they first appear, but do not define “LLM” or “tokens.” Use the recorded rules, settings, and scores. Mark missing evidence instead of guessing.
+Use these headings for every eval report. Replace the bracketed text with findings from the study. Omit sections that do not apply. Write for Brian: explain study-specific terms when they first appear, but do not define “LLM” or “tokens.” Use the recorded rules, settings, and scores. Mark missing evidence instead of guessing.
 
 # [Study title]
 
@@ -22,15 +22,15 @@ Use the headings below. Replace the bracketed text with findings from the study.
 
 ##### [Round name or number]
 
-[Purpose, cases, and result of each round. Explain which rounds chose wording and which checked that choice, if applicable.]
+[Purpose, cases, and result of each round. If one round picked a variant and another checked it, explain the difference.]
 
 ### Grading
 
 [What evidence was graded, what counted as a pass or earned points, and which checks used code, an LLM, or human review. For LLM judges, give the effective model and thinking level separately from the runner. Note any regrades and preserve the original scores.]
 
-### Wording
+### What changed
 
-[Exact prior and revised wording. Name the base and exact change for each variant.]
+[Name the baseline and the exact change for each variant. For a wording change, quote the prior and revised wording. For other changes, identify the code, artifact, or setting tested.]
 
 ### Cost
 
@@ -38,7 +38,7 @@ Use the headings below. Replace the bracketed text with findings from the study.
 
 ### Results
 
-[Table of case outcomes and eligible input/output tokens by round, variant, and repeat. Separate scores from pass or fail decisions. List unfinished runs separately. Name any cases where the wording failed, got worse, or tied, and what happened.]
+[Table of case outcomes and eligible input/output tokens by round, variant, and repeat. Separate scores from pass or fail decisions. List unfinished runs separately. Name any cases where the change failed, got worse, or tied, and what happened.]
 
 ### Decision
 
@@ -66,4 +66,4 @@ Use the headings below. Replace the bracketed text with findings from the study.
 
 #### Run outputs and grades
 
-[In HTML, use one collapsed `<details>` section under each case. Inside, group runs by round, variant, and repeat. Include the actual user-visible output for each run beside its original grade and grading reasons. If a run was regraded, show both grades and why they differ. Mark missing outputs, unfinished runs, and redactions explicitly. Exclude secrets, private data, and provider reasoning. Where collapse is unavailable, put the same material under the case or link directly to its run records.]
+[In HTML, use one collapsed `<details>` section under each case. Inside, group runs by round, variant, and repeat. Include the actual output or observed behavior for each run beside its original grade and grading reasons. If a run was regraded, show both grades and why they differ. Mark missing outputs, unfinished runs, and redactions explicitly. Exclude secrets, private data, and provider reasoning. Where collapse is unavailable, put the same material under the case or link directly to its run records.]
