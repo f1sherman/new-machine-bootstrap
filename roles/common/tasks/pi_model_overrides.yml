@@ -15,18 +15,21 @@
     pi_models: "{{ (pi_models_content.content | b64decode | from_json) if pi_models_stat.stat.exists else {} }}"
 
 - name: Remove retired Pi model overrides
+  vars:
+    codex: "{{ pi_models.get('providers', {}).get('openai-codex', {}) }}"
+    overrides: "{{ codex.get('modelOverrides', {}) }}"
+    retained: >-
+      {{ overrides | dict2items
+        | rejectattr('key', 'in', ['gpt-5.6-terra', 'gpt-5.6-sol', 'gpt-5.6-luna'])
+        | items2dict }}
+    provider_settings: "{{ codex | dict2items | rejectattr('key', 'equalto', 'modelOverrides') | items2dict }}"
+    other_providers: "{{ pi_models.providers | dict2items | rejectattr('key', 'equalto', 'openai-codex') | items2dict }}"
+    updated_codex: "{{ provider_settings | combine({'modelOverrides': retained} if retained else {}) }}"
   set_fact:
     pi_models: >-
-      {{ pi_models | combine({
-        "providers": pi_models.get("providers", {}) | combine({
-          "openai-codex": pi_models.get("providers", {}).get("openai-codex", {}) | combine({
-            "modelOverrides": pi_models.get("providers", {}).get("openai-codex", {}).get("modelOverrides", {})
-              | dict2items
-              | rejectattr("key", "in", ["gpt-5.6-terra", "gpt-5.6-sol", "gpt-5.6-luna"])
-              | items2dict
-          })
-        })
-      }) }}
+      {{ pi_models | combine({'providers': other_providers |
+        combine({'openai-codex': updated_codex} if updated_codex else {})}) }}
+  when: retained != overrides
 
 - name: Check for the managed Pi launcher before previewing model overrides
   stat:
@@ -85,10 +88,10 @@
 
 - name: Limit Codex context windows without raising a smaller window
   vars:
-    codex: "{{ pi_models.providers['openai-codex'] }}"
-    existing: "{{ codex.modelOverrides.get(item.id, {}) }}"
+    codex: "{{ pi_models.get('providers', {}).get('openai-codex', {}) }}"
+    existing: "{{ codex.get('modelOverrides', {}).get(item.id, {}) }}"
     local_models: "{{ codex.get('models', []) | selectattr('id', 'equalto', item.id) | list }}"
-    local_window: "{{ local_models[0].get('contextWindow', 128000) if local_models else item.contextWindow }}"
+    local_window: "{{ local_models[-1].get('contextWindow', 128000) if local_models else item.contextWindow }}"
     effective_window: "{{ existing.get('contextWindow', local_window) }}"
     window: "{{ [272000, item.contextWindow, effective_window] | min }}"
   set_fact:
