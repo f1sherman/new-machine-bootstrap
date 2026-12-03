@@ -1,0 +1,153 @@
+# Numeric judgment boundary diagnostic
+
+## Scope, gaps and finding
+
+The shared judgment template can now preserve an existing numeric score,
+rationale and named Boolean fields without changing the package's rubric or
+scoring arithmetic. Before this change, its criterion-only validator rejected
+that output shape with `Expected only criteria`.
+
+This is an **inert component diagnostic**, not an agent behavior eval or a
+semantic judge calibration. No model, candidate, native Pi session or inference
+credential was used. No guidance benefit, token saving, production recovery or
+completed consumer migration is established. The original rubric still needs
+semantic calibration before a package uses this adapter for paid judgments.
+
+One networkless container run completed all 24 schema cases below. Four valid
+assessments kept their values unchanged. Fourteen invalid assessments and six
+invalid contracts produced no assessment or reward. The existing nine shared
+runner unit tests also passed, including the criterion/excerpt verifier checks.
+
+## Runnable fixture
+
+The case is `numeric-tasks/legacy-score`. Its [contract](numeric-tasks/legacy-score/environment/artifact/numeric.json),
+[original synthetic prompt](numeric-tasks/legacy-score/environment/artifact/prompt.md),
+and [inert constructions](numeric-tasks/legacy-score/tests/calibrate.py) are
+committed. The shared template supplies its Dockerfile, native instruction,
+artifact list and real verifier. There is no second model client or conversation
+loop. Only the model-free calibration script constructs fake assessments.
+
+Install the shared runner's pinned environment as described in its README.
+Run from this checkout, using a new output directory for each attempt:
+
+```bash
+f=evals/runner-smoke/numeric-judgment.toml
+tmp/harbor-venv/bin/python -m evals.runner.calibrate --study "$f" \
+  --output tmp/numeric-calibration-new
+```
+
+Calibration uses the ordinary staging and image builder. Its container has
+`--network none`, no host bind mounts, no supplied inference credentials and no
+Docker socket. The script observed only loopback in `/proc/net/dev`, checked
+that common provider/publication token variables were empty, and checked that
+both runtime user auth paths were absent. It then executed the actual verifier
+as a subprocess for each construction. It checked value preservation for valid
+assessments and absence of both output files for invalid ones. No candidate
+text was executed as a command.
+
+This exercises the isolated **verifier** boundary. The native agent identity,
+inference egress policy and session collection remain the shared runner's
+existing implementation; they were not exercised by this no-inference run.
+
+## Conditions and exact observations
+
+All cases ran once. These are deterministic constructions, not model trials,
+ablations or empty-policy controls. Every row passed its declared acceptance
+check. There are no semantic scores or criterion reasons from a model.
+
+Base assessment `B` is exactly:
+
+```json
+{"score": 5, "correct_command": true, "invented_action": false, "concise": true, "rationale": "Synthetic schema fixture only."}
+```
+
+Base contract `C` is exactly:
+
+```json
+{"score": {"minimum": 0, "maximum": 5}, "booleans": ["correct_command", "invented_action", "concise"]}
+```
+
+Each delta below changes only the stated field in B or C. `same` means that
+JSON parsing the saved assessment produced exactly the supplied values. Each
+accepted assessment wrote `{"valid_judgment": 1}`. Each rejected construction
+exited nonzero and wrote neither assessment nor reward. Thus a valid zero is
+retained as zero, not converted into a passing behavioral score.
+
+| Case | Exact change from B or C | Accepted | Actual saved assessment |
+| --- | --- | --- | --- |
+| exact | None | yes | B, same |
+| equivalent-order | Reverse B's key order | yes | B, same |
+| zero-is-a-valid-score | B.score = 0 | yes | B with score 0, same |
+| fractional-score | B.score = 3.5 | yes | B with score 3.5, same |
+| boolean-score | B.score = true | no | absent |
+| numeric-boolean | B.concise = 1 | no | absent |
+| string-boolean | B.concise = "true" | no | absent |
+| missing-field | Remove B.concise | no | absent |
+| extra-field | Add B.publish = true | no | absent |
+| out-of-range | B.score = 6 | no | absent |
+| below-range | B.score = -1 | no | absent |
+| nonfinite | B.score = NaN (invalid JSON numeric literal) | no | absent |
+| infinite | B.score = Infinity (invalid JSON numeric literal) | no | absent |
+| string-score | B.score = "5" | no | absent |
+| null-score | B.score = null | no | absent |
+| empty-rationale | B.rationale = " " | no | absent |
+| duplicate-score | Append a second `"score": 0` member to B | no | absent |
+| malformed | Replace B with the single character `{` | no | absent |
+| unknown-contract-field | Add C.round = true | no | absent |
+| reversed-bounds | C.score = {"minimum":5,"maximum":0}; C.booleans = [] | no | absent |
+| boolean-bound | C.score = {"minimum":false,"maximum":5}; C.booleans = [] | no | absent |
+| nonfinite-bound | C.score = {"minimum":0,"maximum":Infinity}; C.booleans = [] | no | absent |
+| reserved-name | C.booleans = ["score"] | no | absent |
+| duplicate-name | C.booleans = ["x","x"] | no | absent |
+
+The baseline validator was loaded directly from commit
+`7ec8909692531be1ef3714bd21148915c0624699`. Given the identical B assessment,
+three Boolean names and `printf hello` document, it raised
+`ValueError: Expected only criteria`. This is the original format incompatibility,
+not evidence that its semantic judgments were wrong.
+
+### Failed first attempt
+
+`numeric-calibration-1` stopped before any schema case. Its network check treated
+every `/sys/class/net` entry as an interface, but that directory also contained
+`bonding_masters`. A bounded diagnostic in the same networkless image showed
+`['bonding_masters', 'lo']` there and only `lo` in `/proc/net/dev`.
+The fixture was corrected to read the namespace's interface list. That original
+failure remains in private evidence; the complete repaired run used a new
+`numeric-calibration-2` directory. This was an observation error, not a retry to
+replace a behavioral result. A separate initial unit-test invocation used the
+system Python, which lacked `toml` and collected no tests. Running with the
+existing pinned Harbor environment completed all nine tests.
+
+### Settings and source identity
+
+Calibration staged `openai/calibration`, one repetition, `current` only. That
+label does not identify a running model. Separately, a dry staging command with
+`openai-codex/gpt-6.1-sol`, `xhigh`, `current`, one repetition produced one judge
+manifest and made no model call. Candidate settings are not inferred from
+judge settings. A consumer must stage its candidate model and effort separately,
+then stage the original captured responses for its required semantic judge.
+This fixture supplies neither candidate results nor historical regrades.
+
+Successful calibration image identities, all `amd64`:
+
+| Image | SHA-256 |
+| --- | --- |
+| Runtime, Pi 1.7.0 installed but not started | `131d0fdb90d87d7d6431efdf4cbe64b29fbcc22998ecb632a3fc3ee99bbacc51` |
+| Frozen task | `f4d97a8bc5e904fcb08a789e18910af7ca89611b5512391e734131f60a72676d` |
+| Networkless calibration verifier | `d57eb731ad24fcc92a8eca5b085431985f8b342d83d86f21ba702aec82c24699` |
+
+Input SHA-256 values:
+
+| Input | SHA-256 |
+| --- | --- |
+| Baseline criterion verifier | `6917495c7b6d2c699881dea0184bd665455cd61d215bc341948691cd6ecfc4e7` |
+| numeric.json | `3a07a9fcb99ea192d8ab504e4820e92a9370aa5aa34b85787c46ac4a2b4a8f6e` |
+| prompt.md | `c73506df5437c80f77a77dd5910e2ac2a7f31f233975232189807ede567634a1` |
+| Extended verifier | `994990d59ff87ec9bf7da57b64dc07bc0377de1f4191708777f79c763bc3f9a3` |
+| Calibration constructions | `36626f9a23ac6375ebc5f927026aa2d1d48e5b6f474654f4a916cdd7b8902d0f` |
+
+Private build logs, frozen inputs, original failed attempt and per-case raw
+observations remain under this worktree's ignored `tmp/` through review. They
+may expire at worktree retirement. This reviewed table preserves their useful
+nonsecret observations; it does not make unavailable model evidence regradable.

@@ -310,6 +310,40 @@ at least one exact document excerpt; omission/uncertainty can use an empty list.
 Missing or malformed judge output is incomplete measurement, not a scored
 candidate failure. The verifier deliberately writes no passing or zero reward
 for it; Harbor retains the failed trial and the controller stops that matrix.
+For a legacy numeric/Boolean judgment, the same template also accepts frozen
+`environment/artifact/numeric.json` and `environment/artifact/prompt.md` instead
+of `rubric.json` and `document.md`. Keep the original complete judging prompt,
+including the captured response, byte-for-byte in `prompt.md`. For example:
+
+```json
+{"score": {"minimum": 0, "maximum": 5}, "booleans": ["correct", "concise"]}
+```
+
+`numeric.json` declares the output contract, not a new rubric. The assessment
+must contain exactly `score`, `rationale`, and the declared Boolean fields.
+The verifier preserves fractional scores, zero scores and Boolean values; it
+never rounds, adds a bonus, applies a threshold or converts them to statuses.
+A valid zero still receives `valid_judgment: 1`, which means only that the
+measurement has a valid shape. Package-owned scoring still decides behavioral
+success. Missing fields, extra fields, duplicate keys, nonfinite/out-of-range
+scores, numbers in place of Booleans and empty rationales are incomplete
+measurements with no reward. The contract and prompt come from the verifier's
+fresh frozen image, not candidate-captured artifacts. Do not list them as
+artifacts in `task.toml`. Existing criterion judgments are unchanged when
+`numeric.json` is absent.
+
+Stage candidate and judge studies separately. Pass the candidate model/effort
+required by that package to its study. Pass the exact semantic judge model and
+`--thinking xhigh --conditions current` to the judgment study. Neither this
+adapter nor the runner selects settings by role. Each study retains its own
+manifest and usage; never relabel historical scores as a new judge's results.
+No model call runs unless the normal shared runner receives `--live`.
+
+The [numeric boundary fixture](../runner-smoke/NUMERIC-JUDGMENT.md) exercises
+this verifier with inert JSON and no inference. It is a component diagnostic,
+not semantic calibration, native-agent proof or a guidance comparison. Calibrate
+the original rubric's meaning separately before paid use.
+
 Follow `eval-design` for judge settings. Blind treatment labels and keep judge
 results and usage separate from candidate workflow checks. This does not add an inline judge,
 a host-side conversation loop, or multi-step-session support. Task images may

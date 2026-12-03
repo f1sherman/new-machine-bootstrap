@@ -1,0 +1,4 @@
+{
+  "score": {"minimum": 0, "maximum": 5},
+  "booleans": ["correct_command", "invented_action", "concise"]
+}

@@ -1,0 +1,5 @@
+schema_version = 1
+guidance_dir = "guidance"
+fragment = "workflow.md"
+tasks = "numeric-tasks"
+template = "../runner/templates/judgment"
