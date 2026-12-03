@@ -32,9 +32,33 @@
         })
       }) }}
 
+# Discover models after the managed Pi install, rather than tracking OpenAI
+# release names separately. Read Pi's bundled catalog without login or network.
+- name: Find wide-context models in the managed Pi Codex catalog
+  shell: |
+    "{{ mise_bin }}" exec node@{{ tool_versions.runtimes.node }} -- \
+      node --input-type=module - {{ pi_catalog_launcher | quote }} <<'JS'
+    import { realpathSync } from 'node:fs';
+    import { pathToFileURL } from 'node:url';
+    const cli = pathToFileURL(realpathSync(process.argv[2]));
+    const { ModelRuntime } = await import(new URL('index.js', cli));
+    const runtime = await ModelRuntime.create({ modelsPath: null, refreshOnCreate: false });
+    const models = runtime.getAllModels('openai-codex');
+    if (!models.length) throw new Error('Pi Codex catalog is empty');
+    const overrides = Object.fromEntries(models
+      .filter(model => model.contextWindow > 272000)
+      .map(model => [model.id, { contextWindow: 272000 }]));
+    console.log(JSON.stringify({ providers: { 'openai-codex': { modelOverrides: overrides } } }));
+    JS
+  register: pi_discovered_model_overrides
+  changed_when: false
+  when: common_manage_pi_runtime and not ansible_check_mode
+
 - name: Merge managed Pi model overrides
   set_fact:
-    pi_merged_models: "{{ pi_models | combine(pi_managed_model_overrides, recursive=True) }}"
+    pi_merged_models: >-
+      {{ pi_models | combine(pi_managed_model_overrides,
+        pi_discovered_model_overrides.stdout | default('{}') | from_json, recursive=True) }}
 
 - name: Write merged Pi models.json
   copy:
