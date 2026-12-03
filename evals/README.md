@@ -121,13 +121,16 @@ Include plausible lower-cost variants. A one-sentence removal can be both a
 candidate and a check of that sentence's effect when the cases can expose
 what it protects. Keep unlisted variants and controls out of selection.
 
-On selection cases, require complete matched passes on required checks. If a
-variant removes text that directs a safeguard, verify that the safeguard still
-works. Leave runtime guards in place. Prefer the lowest matched token cost
-among eligible variants that meet the quality thresholds, unless a costlier
-variant shows the benefit set in the plan. Do not advance a cheaper variant
-on a tie if coverage or sample size is too limited to detect a material
-regression.
+On selection cases, require complete matched results and a pass on every
+required check for the candidate. Correcting a scored baseline failure can
+show a benefit. If a variant removes text that directs a safeguard, verify
+that the safeguard still works. Leave runtime guards in place.
+
+Compare tokens on the same passing trials for all variants in the cost
+comparison. Prefer the lowest matched token cost among eligible variants
+that meet the quality thresholds, unless a costlier variant shows the benefit
+set in the plan. Do not advance a cheaper variant on a tie if coverage or
+sample size is too limited to detect a material regression.
 
 Freeze the choice before running confirmation on fresh cases. Use those
 results only to check the chosen variant against the baseline and the frozen
