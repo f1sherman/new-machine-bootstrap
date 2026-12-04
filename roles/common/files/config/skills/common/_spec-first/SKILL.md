@@ -167,6 +167,8 @@ After self-review:
 Wait for the user's response.
 
 If they request changes, update the spec and self-review again. If they approve,
-write the implementation plan. List the files to change, ordered tasks, and
-verification commands with expected results. Follow repo instructions for
-where to save the plan.
+write the plan as a checklist of ordered tasks, files to change, and verification
+commands with expected results. Follow repo instructions for where to save it.
+If no path is specified, use `docs/superpowers/plans/YYYY-MM-DD-<topic>.md`.
+Check the actual path with `git check-ignore`; keep ignored plans local.
+Report the path to the saved plan.

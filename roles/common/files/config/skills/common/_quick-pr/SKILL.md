@@ -175,9 +175,10 @@ the spec as self-approved in your working notes or final spec status.
 
 ## Plan And Execution Gate
 
-Write the implementation plan in the current session. List the files to change,
-ordered tasks, and verification commands with expected results. Follow repo
-instructions for where to save the plan.
+Write the plan as a checklist of ordered tasks, files to change, and verification
+commands with expected results. Follow repo instructions for where to save it.
+If no path is specified, use `docs/superpowers/plans/YYYY-MM-DD-<topic>.md`.
+Check the actual path with `git check-ignore`; keep ignored plans local.
 
 ### Self-Approve The Plan
 
