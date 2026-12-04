@@ -166,7 +166,7 @@ async function syncTmuxSubjectFromSession(pi, ctx) {
 }
 
 async function bindPaneSessionFile(pi, ctx) {
-  // Nested / non-interactive pi invocations (subagent children, `pi -p`)
+  // Nested / non-interactive pi invocations (such as `pi -p`)
   // inherit TMUX_PANE but run without a TTY; they must not clobber the
   // pane's session binding used by `pir`.
   if (!ownsTmuxPane()) return;
@@ -1192,7 +1192,7 @@ function subjectChildFailureDetails(value) {
   };
 }
 
-async function setSubjectFromSubagent(pi, prompt, cwd, signal) {
+async function setSubjectFromChild(pi, prompt, cwd, signal) {
   const framedPrompt = `Task: ${prompt}`;
   const model = managedChildModel();
   let result;
@@ -1676,7 +1676,7 @@ Before naming cited work, inspect accessible references. Use shortest recognizab
         notes.push("You are on main. Before changing files, run `repo-start <branch>` and continue from the created worktree.");
       }
 
-      if (!isBbSession && await needsSubjectReminder(pi) && !await setSubjectFromSubagent(pi, event.prompt, cwd, ctx.signal)) {
+      if (!isBbSession && await needsSubjectReminder(pi) && !await setSubjectFromChild(pi, event.prompt, cwd, ctx.signal)) {
         notes.push("Choose a concise task subject, then run `tmux-agent-subject set \"<short subject>\"` before continuing. The provisional label will be replaced by the feature branch.");
       }
 

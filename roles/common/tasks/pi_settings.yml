@@ -1,0 +1,62 @@
+---
+- name: Check if Pi settings.json exists
+  stat:
+    path: "{{ pi_agent_dir }}/settings.json"
+  register: pi_settings_stat
+
+- name: Read existing Pi settings.json if it exists
+  slurp:
+    src: "{{ pi_agent_dir }}/settings.json"
+  register: pi_settings_content
+  when: pi_settings_stat.stat.exists
+
+- name: Parse existing Pi settings or use empty object
+  set_fact:
+    pi_settings: "{{ (pi_settings_content.content | b64decode | from_json) if pi_settings_stat.stat.exists else {} }}"
+
+- name: Initialize preserved Pi package entries
+  set_fact:
+    pi_preserved_packages: []
+
+- name: Preserve Pi packages other than retired compaction extension
+  set_fact:
+    pi_preserved_packages: "{{ pi_preserved_packages + [managed_package] }}"
+  vars:
+    package_source: "{{ item.source if item is mapping else item }}"
+    managed_package: >-
+      {{ ((item if item is mapping else {'source': item}) |
+      combine({'extensions': []}))
+      if package_source is match('^npm:pi-session-manager(@|$)')
+      else item }}
+  loop: "{{ pi_settings.get('packages', []) }}"
+  when: >-
+    ((item.source if item is mapping else item) |
+    regex_search('^git:github\.com/algal/pi-openai-server-compaction(@[^@]+)?$')) is none
+
+- name: Resolve Neovim executable for Pi external editor
+  shell: command -v nvim
+  environment:
+    PATH: "{{ ansible_facts['user_dir'] }}/.local/bin:{{ ansible_facts['env']['PATH'] }}"
+  register: pi_external_editor
+  changed_when: false
+  check_mode: false
+
+- name: Merge managed Pi settings
+  set_fact:
+    pi_merged_settings: >-
+      {{ pi_settings | dict2items | rejectattr('key', 'equalto', 'subagents') | items2dict | combine({
+        'hideThinkingBlock': true,
+        'quietStartup': true,
+        'collapseChangelog': true,
+        'externalEditor': pi_external_editor.stdout,
+        'defaultTools': ['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls'],
+        'showCacheMissNotices': true,
+        'packages': pi_preserved_packages
+      }, recursive=True) }}
+
+- name: Write merged Pi settings.json
+  copy:
+    content: "{{ pi_merged_settings | to_nice_json }}"
+    dest: "{{ pi_agent_dir }}/settings.json"
+    mode: '0600'
+    backup: yes

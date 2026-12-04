@@ -78,14 +78,8 @@ Before choosing an approach, answer likely clarifying questions internally. Cove
 purpose, users, constraints, success criteria, data ownership, risks, rollout,
 testing, and what should be explicitly out of scope.
 
-If subagents are available, dispatch one read-only design reviewer with the
-request, relevant context, and this instruction: answer likely clarifying
-questions internally, identify assumptions, compare plausible approaches, and
-challenge whether the design is coherent. Use that output as input, but keep
-ownership of the final spec in the main agent.
-
-If subagents are unavailable, run the same pass yourself. Record important
-answers as assumptions in the spec.
+Compare plausible approaches and check whether the design fits the constraints.
+Record important answers as assumptions in the spec.
 
 ### Compare Approaches
 

@@ -1,7 +1,0 @@
-{
-  "artifactDir": "session",
-  "scheduledRuns": {
-    "enabled": true,
-    "storeRoot": "~/.local/share/pi-subagents/schedules"
-  }
-}

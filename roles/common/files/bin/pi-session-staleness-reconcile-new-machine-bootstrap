@@ -9,12 +9,9 @@ PREFIX = "pi-session-staleness-reconcile-new-machine-bootstrap"
 PRODUCER = "new-machine-bootstrap"
 RELOAD_REASON = "Managed Pi resources changed"
 RESTART_REASON = "Managed Pi runtime changed"
-GUARD_ROLES = %w[
-  worker reviewer delegate planner oracle scout context-builder researcher
-].freeze
 MANAGED_SKILLS = %w[
   z-approve-spec z-catchup z-convert-skill-from-claude
-  z-convert-skill-from-codex z-create-handoff z-create-ics z-deep-research
+  z-convert-skill-from-codex z-create-handoff z-create-ics
   z-done z-fix z-generate-codex-auth z-humanizer z-macos-keychain-secrets
   z-quick-pr z-recover-agent-sessions z-resume-claude-session
   z-resume-codex-session z-resume-handoff z-spec-first z-stop-skill
@@ -117,16 +114,10 @@ def run
   settings = read_json(File.join(agent_root, "settings.json"))
   models_path = File.join(agent_root, "models.json")
   models = File.exist?(models_path) ? read_json(models_path) : {}
-  guard_path = File.join(agent_root, "extensions", "main-worktree-guard.ts")
-  overrides = settings.dig("subagents", "agentOverrides") || {}
   managed_settings = {
     "hideThinkingBlock" => settings["hideThinkingBlock"],
     "quietStartup" => settings["quietStartup"],
     "collapseChangelog" => settings["collapseChangelog"],
-    "mainWorktreeGuardRoles" => GUARD_ROLES.to_h do |role|
-      extensions = overrides.dig(role, "subagentOnlyExtensions")
-      [role, extensions.is_a?(Array) && extensions.include?(guard_path)]
-    end,
   }
   codex_overrides = models.dig("providers", "openai-codex", "modelOverrides") || {}
 
@@ -137,7 +128,6 @@ def run
     extensions/main-worktree-guard.ts
     extensions/pi-attention-bell.ts
     extensions/spec-shortcut.ts
-    extensions/subagent/config.json
     npm/node_modules/pi-session-manager
   ]
   reload_inputs = reload_paths.map do |path|

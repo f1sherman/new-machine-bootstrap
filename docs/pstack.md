@@ -7,50 +7,25 @@ It does not replace Superpowers or change the default delivery workflow.
 
 ## Use it
 
-Start a fresh session after provisioning, or run `/reload` in native Pi.
-No pstack-specific API keys or Cursor plugin are needed. Pi uses the existing
-pi-subagents package. Claude Code uses its built-in agents. Before setup, roles
-inherit the current session model. Run setup to select models per role.
+Start a fresh Claude Code or Codex session after provisioning. The pstack entry
+points are no longer installed for Pi. Pi still gets the standalone `deslop`
+and `control-cli` skills; neither needs delegation.
 
 | Harness | Direct workflow | Skill router |
 | --- | --- | --- |
-| Pi | `/skill:poteto-mode <task>` | `/skill:pstack <skill> <task>` |
 | Claude Code | `/poteto-mode <task>` | `/pstack <skill> <task>` |
 | Codex | `$poteto-mode <task>` | `$pstack <skill> <task>` |
 
-Use `poteto-mode` for a task. It passes the whole request to the upstream
-workflow, including a first word that matches another skill name. Native Pi
-uses the `/skill:` prefix, not a bare `/poteto-mode` command.
-
-Use `pstack` to select a leaf skill by its exact upstream directory name. Without
-a matching name, it selects poteto-mode. Both entries open poteto-help without
-arguments. Examples in Pi:
-
-```text
-/skill:pstack how does link-managed-skill-tree work?
-/skill:pstack why was this retry boundary designed this way?
-/skill:pstack benchmark-checklist assess these before/after results
-/skill:pstack blast-radius inspect this small change
-/skill:pstack add pagination to this endpoint
-```
-
-The last example enters poteto-mode. You can also write
-`/skill:poteto-mode add pagination to this endpoint`. Both entries read the same
-local adapter before upstream instructions. Individual pstack leaf skills
-are not registered as separate commands. The required `deslop` cleanup skill
-from `cursor-team-kit` is installed separately for all three harnesses. It
-removes unnecessary code from the branch diff before commits; it is not the
-prose-only cleanup provided by `unslop`. The `control-cli` skill from the same
-package is also installed. It guides local CLI/TUI reproduction and verification
-with an existing test harness, tmux, or a PTY script. It is a skill, not a
-`control-cli` executable, and it does not require a Cursor service.
+Use `poteto-mode` to pass the whole task to the upstream workflow. Use `pstack`
+to select a leaf skill by its exact upstream directory name. Without a matching
+name, it selects poteto-mode. Both entries open help without arguments. The
+local adapter maps upstream instructions to the current harness. Individual
+leaf skills are not registered as separate commands.
 
 ## Model setup on each machine
 
-Run `/skill:setup-pstack` in Pi or `/setup-pstack` in Claude Code. The existing
-router also accepts `/skill:pstack setup-pstack` or `/pstack setup-pstack`.
-Repeat setup separately for each machine and harness you use. Persistent setup
-is currently supported for Pi and Claude Code, not Codex or a BB-level model map.
+Run `/setup-pstack` or `/pstack setup-pstack` in Claude Code. Repeat setup on
+each machine. Codex uses its native tools without a saved role profile.
 
 Setup discovers the choices exposed by the current session's delegation tools,
 asks for a budget, recommends a model for every pstack role, and asks you to
@@ -61,22 +36,13 @@ service denial needs a new choice, not a silent fallback.
 
 The budgets are unlimited (max), large (xhigh), medium (high), and small (medium).
 These are targets: setup uses only reasoning controls the current model and
-harness actually support. Claude's delegate tool does not expose Pi's thinking
-suffix. There, budget guides model choice without claiming a per-delegate
-reasoning setting. Inheritance aliases retain the parent model and omit effort
+harness actually support. The budget guides model choice without setting per-delegate reasoning in Claude Code. Inheritance aliases retain the parent model and omit effort
 overrides; native agent reasoning defaults can still apply.
 
-Confirmed choices are private user-owned runtime state:
-
-- Pi: `~/.local/state/pstack/models/pi.json`
-- Claude Code: `~/.local/state/pstack/models/claude-code.json`
-
-These files are not provisioned, committed, or synchronized. Each contains the
-local hostname and harness; a copied-host profile is rejected. Provisioning
-updates the shared helper and skills without resetting these choices. Run setup
-again to change them. A profile update applies to subsequent pstack tasks without
-a session restart; a newly installed skill entry can still need `/reload` or a
-fresh session.
+Confirmed choices are stored in `~/.local/state/pstack/models/claude-code.json`.
+This private file is not provisioned or synchronized. A copied-host profile is
+rejected. Run setup again to change choices. The new profile applies to the next
+task without a restart.
 
 ## Native agents and models
 
@@ -89,8 +55,7 @@ not change. Separate contexts on one model are not multi-model consensus. An
 explicit request for model diversity still requires distinct available models.
 
 `how` uses one read-only explainer for a narrow question. Larger questions use
-explorers followed by an explainer. Pi maps these responsibilities to discovered
-native agents, such as the read-only reviewer. Claude Code and Codex use their
+explorers followed by an explainer. Claude Code and Codex use their
 current native delegation interfaces. Existing session authorization and
 orchestration rules apply. Delegates execute assigned roles directly rather
 than recursively re-running the router.

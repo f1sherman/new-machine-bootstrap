@@ -1576,17 +1576,33 @@
     state: directory
     mode: '0755'
 
-- name: Create Pi subagent configuration directory
-  file:
-    path: "{{ ansible_facts['user_dir'] }}/.pi/agent/extensions/subagent"
-    state: directory
-    mode: '0755'
+- name: Uninstall retired Pi subagents packages
+  shell: |
+    set -euo pipefail
+    installed_packages="$({{ mise_bin }} exec node@{{ tool_versions.runtimes.node }} -- pi list)"
+    if grep -Eq "^[[:space:]]*$PACKAGE_PATTERN(@[^[:space:]]+)?([[:space:]]|$)" <<< "$installed_packages"; then
+      {{ mise_bin }} exec node@{{ tool_versions.runtimes.node }} -- pi remove "$PACKAGE_SOURCE"
+      echo changed
+    fi
+  args:
+    executable: /bin/bash
+  environment:
+    PATH: "{{ ansible_facts['user_dir'] }}/.local/bin:{{ ansible_facts['env']['PATH'] }}"
+    PACKAGE_SOURCE: "{{ item.source }}"
+    PACKAGE_PATTERN: "{{ item.pattern }}"
+  loop:
+    - source: npm:pi-subagents
+      pattern: npm:pi-subagents
+    - source: git:github.com/nicobailon/pi-subagents
+      pattern: 'git:github\.com/nicobailon/pi-subagents'
+  register: pi_retired_subagents
+  changed_when: "'changed' in pi_retired_subagents.stdout_lines"
+  when: ansible_facts['os_family'] in ['Darwin', 'Debian']
 
-- name: Install Pi subagent configuration
-  copy:
-    src: pi/extensions/subagent/config.json
-    dest: "{{ ansible_facts['user_dir'] }}/.pi/agent/extensions/subagent/config.json"
-    mode: '0644'
+- name: Remove retired managed Pi subagent extension configuration
+  file:
+    path: "{{ ansible_facts['user_dir'] }}/.pi/agent/extensions/subagent/config.json"
+    state: absent
 
 - name: Create pi-coding-agent global AGENTS fragment directory
   tags: agent-guidance
@@ -1670,8 +1686,8 @@
     dest: "{{ ansible_facts['user_dir'] }}/.pi/agent/extensions/spec-shortcut.ts"
     mode: '0644'
 
-- name: Configure Pi subagent main worktree guard
-  include_tasks: pi_main_worktree_guard_settings.yml
+- name: Configure managed Pi settings
+  include_tasks: pi_settings.yml
   vars:
     pi_agent_dir: "{{ ansible_facts['user_dir'] }}/.pi/agent"
 
@@ -2616,10 +2632,15 @@
     - _spec-to-pr
 
 - name: Remove deleted managed Pi skills
+  tags: managed-skills
   file:
     path: '{{ ansible_facts["user_dir"] }}/.pi/agent/skills/{{ item }}'
     state: absent
   loop:
+    - z-deep-research
+    - pstack
+    - poteto-mode
+    - setup-pstack
     - validate-plan
     - create-plan
     - implement-plan
@@ -2780,7 +2801,7 @@
   register: ai_hero_skill_links
   changed_when: ai_hero_skill_links.stdout == 'changed'
 
-- name: Link explicit pstack entries to all harnesses
+- name: Link explicit pstack entries for Claude Code and Codex
   tags: managed-skills
   command:
     argv:
@@ -2788,7 +2809,6 @@
       - '{{ managed_skill_root }}/pstack'
       - '{{ ansible_facts["user_dir"] }}/.claude/skills'
       - '{{ ansible_facts["user_dir"] }}/.codex/skills'
-      - '{{ ansible_facts["user_dir"] }}/.pi/agent/skills'
   register: pstack_skill_links
   changed_when: pstack_skill_links.stdout == 'changed'
 
