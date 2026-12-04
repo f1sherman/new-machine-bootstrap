@@ -732,8 +732,10 @@ function configuredGitCommandBlockReason(command) {
     throw new Error(`Invalid Git command guard: ${configPath}`);
   }
   const blocked = new RegExp(`${GIT_PREAMBLE}${subcommand}([\\s;&|()]|$)`);
-  return splitCommandSegments(command).some((segment) => blocked.test(normalizeShellCommand(segment)))
-    ? reason : "";
+  for (const segment of splitCommandSegments(command)) {
+    if (blocked.test(normalizeShellCommand(segment))) return reason;
+  }
+  return "";
 }
 
 function changedDirectoryOperand(segment) {
