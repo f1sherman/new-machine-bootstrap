@@ -19,10 +19,12 @@ fi
 
 cat >"$TMPROOT/check.mjs" <<'NODE'
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 const extensionPath = process.argv[2];
+process.env.HOME = process.env.PI_HOOK_TEST_HOME;
 const worktreeRoot = process.env.PI_HOOK_TEST_WORKTREE;
 const asrCommand = path.join(process.env.HOME, ".local", "bin", "asr");
 const handlers = new Map();
@@ -772,30 +774,41 @@ assert.equal(staleContextReads, 0,
   "automatic naming does not read a stale context after shutdown");
 
 branch = "main";
+const guardPath = path.join(process.env.HOME, ".pi/agent/git-command-guard.json");
+const tagCall = { toolName: "bash", input: { command: "git tag example" } };
+assert.equal(await handlers.get("tool_call")(tagCall, ctx), undefined);
+fs.mkdirSync(path.dirname(guardPath), { recursive: true });
+fs.writeFileSync(guardPath, "{");
+assert.equal(await handlers.get("tool_call")(tagCall, ctx), undefined);
+assert.match(warnings.at(-1)[0], /cannot load Git command guard/);
+assert.equal((await handlers.get("tool_call")({
+  toolName: "bash", input: { command: "git worktree add ../x" },
+}, ctx))?.block, true);
+fs.writeFileSync(guardPath, JSON.stringify({ subcommand: "tag", reason: "Use the tag workflow." }));
+assert.equal((await handlers.get("tool_call")(tagCall, ctx))?.reason, "Use the tag workflow.");
 const destructiveCases = [
   "git worktree add ../x",
   "command git -C /repo worktree remove ../x",
   'git -C "/repo with spaces" worktree add ../x',
   "git switch -c new-branch",
   "env X=1 git -C /repo branch -m old new",
-  "git commit -m test",
-  "git -c advice.detachedHead=false commit -m test",
-  'git -c user.name="A B" commit -m test',
-  "git -C /repo\\ x commit -m test",
-  'git -C $(pwd) commit -m test',
-  'git -C $(dirname $(pwd)) commit -m test',
-  'git -C `dirname "$PWD"` commit -m test',
-  "git --git-dir /repo/.git commit -m test",
-  'git --git-dir="/repo with spaces/.git" commit -m test',
-  "git --no-pager commit -m test",
-  "sudo -E git commit -m test",
-  "bash -lc 'git commit -m test'",
-  "echo ok; git commit -m test",
-  "echo $(git commit -m nested)",
-  "echo `git commit -m nested-backtick`",
-  "echo \"<<'EOF'\"\necho $(git commit -m after-quoted-marker)",
-  "cat <<EOF\n$(git commit -m expanded)\nEOF",
-  "cat <<ONE <<'TWO'\n$(git commit -m expanded-first)\nONE\nliteral second body\nTWO",
+  "git -c advice.detachedHead=false tag example",
+  'git -c user.name="A B" tag example',
+  "git -C /repo\\ x tag example",
+  'git -C $(pwd) tag example',
+  'git -C $(dirname $(pwd)) tag example',
+  'git -C `dirname "$PWD"` tag example',
+  "git --git-dir /repo/.git tag example",
+  'git --git-dir="/repo with spaces/.git" tag example',
+  "git --no-pager tag example",
+  "sudo -E git tag example",
+  "bash -lc 'git tag example'",
+  "echo ok; git tag example",
+  "echo $(git tag nested)",
+  "echo `git tag nested-backtick`",
+  "echo \"<<'EOF'\"\necho $(git tag after-quoted-marker)",
+  "cat <<EOF\n$(git tag expanded)\nEOF",
+  "cat <<ONE <<'TWO'\n$(git tag expanded-first)\nONE\nliteral second body\nTWO",
   "git push origin HEAD:main",
   "git push origin :main",
   "git push origin :",
@@ -957,18 +970,17 @@ assert.equal(result?.block, true, "fails closed when the selected branch cannot 
 const safeMainCases = [
   "git branch --list feature",
   "git grep branch README.md",
-  "git grep commit README.md",
+  "git grep tag README.md",
   "git grep worktree README.md",
-  "bash ~/.local/share/skills/_commit/commit.sh message",
   "git push --tags",
   "git push --dry-run",
   "git push origin feature",
   "git add docs/superpowers/specs/design.md",
   "cat <<'EOF'\ngit branch example\nEOF",
-  "cat <<'EOF'\n$(git commit -m literal)\nEOF",
-  "cat <<'ONE' <<'TWO'\n$(git commit -m literal-one)\nONE\n$(git commit -m literal-two)\nTWO",
-  "cat <<E\"OF\"\n$(git commit -m literal-mixed-quote)\nEOF",
-  "cat <<E\"\\Q\"\nEQ\n$(git commit -m literal-backslash)\nE\\Q",
+  "cat <<'EOF'\n$(git tag literal)\nEOF",
+  "cat <<'ONE' <<'TWO'\n$(git tag literal-one)\nONE\n$(git tag literal-two)\nTWO",
+  "cat <<E\"OF\"\n$(git tag literal-mixed-quote)\nEOF",
+  "cat <<E\"\\Q\"\nEQ\n$(git tag literal-backslash)\nE\\Q",
   `git -C ${worktreeRoot} push`,
   `cd ./${path.relative("/repo", worktreeRoot)} && git push`,
 ];
@@ -1023,5 +1035,6 @@ assert.equal(result, undefined, "allows implicit push from a verified feature br
 console.log("pi managed hook race and Git parsing checks complete");
 NODE
 
-PI_HOOK_TEST_WORKTREE="$TMPROOT/worktree" \
+env -u BB_THREAD_ID PI_HOOK_TEST_HOME="$TMPROOT/home" \
+  PI_HOOK_TEST_WORKTREE="$TMPROOT/worktree" \
   "${node_cmd[@]}" "$TMPROOT/check.mjs" "$TMPROOT/managed-hooks.mjs"
