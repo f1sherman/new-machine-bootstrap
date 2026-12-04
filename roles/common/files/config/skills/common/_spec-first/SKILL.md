@@ -29,6 +29,10 @@ write it and get approval.
 
 ## Checklist
 
+Before writing files, confirm the current checkout is the isolated workspace
+for this task. If it is not, follow repo setup instructions. When using
+`repo-start`, continue in the path it returns.
+
 Create a task for each item and complete them in order:
 
 1. **Explore project context** - check files, docs, recent commits, and existing patterns.
