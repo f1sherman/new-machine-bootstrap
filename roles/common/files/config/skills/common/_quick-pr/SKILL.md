@@ -40,9 +40,9 @@ Create a task for each item and complete them in order:
 8. **Self-review spec** - fix placeholders, contradictions, ambiguous requirements, and scope drift inline.
 9. **Commit design spec** - commit the spec unless repo instructions say to keep it local.
 10. **Self-approve spec** - mark the spec approved internally.
-11. **Write implementation plan** - invoke `writing-plans` immediately.
+11. **Write implementation plan** - list the implementation and verification steps.
 12. **Self-approve plan** - review the plan internally and mark it approved.
-13. **Execute plan** - use Native execution (`executing-plans`) by default.
+13. **Execute plan** - work in the current session by default.
 14. **Verify and commit** - run required verification and commit completed work.
 15. **Create pull request** - invoke the pull request creation skill.
 
@@ -171,16 +171,13 @@ internally:
 - No blockers require user input.
 
 If any item fails, revise the spec and repeat self-review. When all pass, mark
-the spec as self-approved in your working notes or final spec status, then
-invoke `writing-plans` immediately.
+the spec as self-approved in your working notes or final spec status.
 
 ## Plan And Execution Gate
 
-Invoke `writing-plans` with this explicit continuation rule:
-
-> Do not offer the execution choice from `writing-plans`. After the plan is
-> written and self-reviewed, return directly to `_quick-pr` so it can
-> self-approve the plan and continue execution.
+Write the implementation plan in the current session. List the files to change,
+ordered tasks, and verification commands with expected results. Follow repo
+instructions for where to save the plan.
 
 ### Self-Approve The Plan
 
@@ -203,15 +200,12 @@ the plan approved internally.
 Do not ask for implementation approval. Do not ask whether to use subagent or
 sequential execution.
 
-Use Native execution (`executing-plans`) in the current session by default,
-even when subagents are available. This saves tokens by reusing the implementer's
-context instead of starting an implementer and reviewers for every task. Use
-`subagent-driven-development` only when the user explicitly requests that mode.
+Execute in the current session. Delegate implementation only when the user
+explicitly requests it.
 
-Follow the selected execution skill until implementation is complete. Respect
-repo test policy and TDD, keep plan checkboxes current, run verification, and
-commit completed work. Keep Native execution's one final fresh-context branch
-review when delegation is authorized and available. Run it before you create or
+Respect repo test policy and TDD, keep plan checkboxes current, run verification,
+and commit completed work. Keep one final fresh-context branch review when
+delegation is authorized and available. Run it before you create or
 update the pull request; do not rely on the pull request creation skill to review
 the branch. Resolve material findings and verify fixes before PR creation. If
 delegation is unavailable or unauthorized, disclose the self-review limit.

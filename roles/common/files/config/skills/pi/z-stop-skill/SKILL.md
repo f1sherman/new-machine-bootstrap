@@ -6,13 +6,8 @@ disable-model-invocation: true
 
 # Stop a Skill Workflow
 
-Default skill: `brainstorming`
-
-Select one skill:
-
-- If command arguments were supplied, use the full argument as the skill name.
-- If no argument was supplied, use the default skill above.
-- If the argument is unclear or identifies multiple skills, ask the user to select one skill. Do not guess.
+Use the command argument as the skill name. If the argument is missing,
+unclear, or names multiple skills, ask the user to select one skill.
 
 If the selected skill is `z-stop-skill`, finish this invocation before excluding later invocations of it.
 

@@ -41,10 +41,9 @@ Create a task for each item and complete them in order:
 8. **Self-review spec** - fix placeholders, contradictions, ambiguous requirements, and scope drift inline.
 9. **Commit design spec** - commit the spec unless repo instructions say to keep it local.
 10. **User reviews written spec** - ask the user to review the file and approve or request changes.
-11. **Transition to implementation planning** - after approval, invoke `writing-plans`.
+11. **Write the implementation plan** - after approval, list the implementation and verification steps.
 
-The terminal state is invoking `writing-plans`. Do not invoke implementation
-skills directly from this skill.
+Stop after writing the plan. Do not start implementation from this skill.
 
 ## Process
 
@@ -168,5 +167,6 @@ After self-review:
 Wait for the user's response.
 
 If they request changes, update the spec and self-review again. If they approve,
-invoke `writing-plans`. Do not invoke implementation skills before
-`writing-plans`.
+write the implementation plan. List the files to change, ordered tasks, and
+verification commands with expected results. Follow repo instructions for
+where to save the plan.

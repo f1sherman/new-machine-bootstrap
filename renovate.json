@@ -52,13 +52,6 @@
       "minimumReleaseAge": "1 day"
     },
     {
-      "description": "Keep superpowers updates explicit and easy to spot",
-      "matchManagers": ["custom.regex"],
-      "matchPackageNames": ["obra/superpowers"],
-      "commitMessageTopic": "superpowers",
-      "addLabels": ["superpowers"]
-    },
-    {
       "description": "Regenerate vendored AI Hero skills after tagged updates",
       "matchManagers": ["custom.regex"],
       "matchPackageNames": ["mattpocock/skills"],
