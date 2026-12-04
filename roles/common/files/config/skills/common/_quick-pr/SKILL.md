@@ -194,7 +194,8 @@ Review the written plan internally:
 - No blockers require user input.
 
 If any item fails, revise the plan and repeat self-review. When all pass, mark
-the plan approved internally.
+the plan approved internally. Commit it unless Git ignores the path or repo
+instructions say to keep it local.
 
 ### Execute Automatically
 

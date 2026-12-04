@@ -168,7 +168,9 @@ Wait for the user's response.
 
 If they request changes, update the spec and self-review again. If they approve,
 write the plan as a checklist of ordered tasks, files to change, and verification
-commands with expected results. Follow repo instructions for where to save it.
+commands with expected results. Check that the plan covers every approved spec
+requirement and that its tasks and checks are concrete. Fix gaps before saving.
+Follow repo instructions for where to save it.
 If no path is specified, use `docs/superpowers/plans/YYYY-MM-DD-<topic>.md`.
 Check the actual path with `git check-ignore`. Keep ignored plans local.
 Otherwise, commit the plan unless repo instructions say to keep it local.
