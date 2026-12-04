@@ -2594,6 +2594,7 @@
     mode: '0755'
 
 - name: Remove deleted managed Claude skills
+  tags: managed-skills
   file:
     path: '{{ ansible_facts["user_dir"] }}/.claude/skills/{{ item }}'
     state: absent
@@ -2607,6 +2608,7 @@
     - _quick-pr
 
 - name: Remove deleted managed Codex skills
+  tags: managed-skills
   file:
     path: '{{ ansible_facts["user_dir"] }}/.codex/skills/{{ item }}'
     state: absent
@@ -2620,6 +2622,7 @@
     - _quick-pr
 
 - name: Remove deleted managed Pi skills
+  tags: [managed-skills, pi-guidance]
   file:
     path: '{{ ansible_facts["user_dir"] }}/.pi/agent/skills/{{ item }}'
     state: absent
