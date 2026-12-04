@@ -2603,6 +2603,8 @@
     - _implement-plan
     - _research-codebase
     - _spec-to-pr
+    - _spec-first
+    - _quick-pr
 
 - name: Remove deleted managed Codex skills
   file:
@@ -2614,6 +2616,8 @@
     - _implement-plan
     - _research-codebase
     - _spec-to-pr
+    - _spec-first
+    - _quick-pr
 
 - name: Remove deleted managed Pi skills
   file:
@@ -2645,6 +2649,8 @@
     - z-session-done
     - z-mark-done
     - z-spec-to-pr
+    - z-spec-first
+    - z-quick-pr
 
 - name: Define managed skill deployment paths
   tags: [managed-skills, pi-guidance]
