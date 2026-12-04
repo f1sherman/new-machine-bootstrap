@@ -231,5 +231,7 @@ if __name__ == "__main__":
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         if isinstance(error, subprocess.CalledProcessError):
             detail = (error.stderr or error.stdout or b"").decode().strip()
-            sys.exit(f"update-pstack: {detail}" if detail else error.returncode)
+            if not detail:
+                detail = f"Git command exited with status {error.returncode}"
+            sys.exit(f"update-pstack: {detail}")
         sys.exit(f"update-pstack: {error}")
