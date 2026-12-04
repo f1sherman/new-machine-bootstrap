@@ -27,10 +27,8 @@ REQUIRED = {
 }
 
 
-def git(root, *args):
-    return subprocess.check_output(
-        ["git", "-C", str(root), *args], stderr=subprocess.PIPE
-    )
+def git(root, *args, stderr=subprocess.PIPE):
+    return subprocess.check_output(["git", "-C", str(root), *args], stderr=stderr)
 
 
 def pinned_commit(root):
@@ -209,7 +207,10 @@ def main():
         stage.mkdir()
         git(checkout, "init", "--quiet")
         git(checkout, "remote", "add", "origin", args.source)
-        git(checkout, "fetch", "--quiet", "--depth=1", "origin", commit)
+        # Git 2.54+ counts the initial request in http.maxRetries.
+        git(checkout, "-c", "http.maxRetries=2", "-c", "http.retryAfter=60",
+            "-c", "http.maxRetryTime=120", "fetch", "--quiet", "--depth=1", "origin", commit,
+            stderr=None)  # Show Git's warning before it waits.
         actual = git(checkout, "rev-parse", "FETCH_HEAD^{commit}").decode().strip()
         if actual != commit:
             raise ValueError(f"Fetched commit differs from pinned SHA: {actual}")
@@ -228,5 +229,9 @@ if __name__ == "__main__":
     try:
         main()
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
-        detail = (error.stderr or error.stdout or b"").decode().strip() if isinstance(error, subprocess.CalledProcessError) else str(error)
-        sys.exit(f"update-pstack: {detail}")
+        if isinstance(error, subprocess.CalledProcessError):
+            detail = (error.stderr or error.stdout or b"").decode().strip()
+            if not detail:
+                detail = f"Git command exited with status {error.returncode}"
+            sys.exit(f"update-pstack: {detail}")
+        sys.exit(f"update-pstack: {error}")
