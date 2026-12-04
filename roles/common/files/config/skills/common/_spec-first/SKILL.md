@@ -29,6 +29,10 @@ write it and get approval.
 
 ## Checklist
 
+Before writing files, confirm the current checkout is the isolated workspace
+for this task. If it is not, follow repo setup instructions. When using
+`repo-start`, continue in the path it returns.
+
 Create a task for each item and complete them in order:
 
 1. **Explore project context** - check files, docs, recent commits, and existing patterns.
@@ -41,10 +45,9 @@ Create a task for each item and complete them in order:
 8. **Self-review spec** - fix placeholders, contradictions, ambiguous requirements, and scope drift inline.
 9. **Commit design spec** - commit the spec unless repo instructions say to keep it local.
 10. **User reviews written spec** - ask the user to review the file and approve or request changes.
-11. **Transition to implementation planning** - after approval, invoke `writing-plans`.
+11. **Write the implementation plan** - after approval, list the implementation and verification steps.
 
-The terminal state is invoking `writing-plans`. Do not invoke implementation
-skills directly from this skill.
+Stop after saving the plan unless the user also asked you to implement it.
 
 ## Process
 
@@ -168,5 +171,12 @@ After self-review:
 Wait for the user's response.
 
 If they request changes, update the spec and self-review again. If they approve,
-invoke `writing-plans`. Do not invoke implementation skills before
-`writing-plans`.
+write the plan as a checklist of ordered tasks, files to change, and verification
+commands with expected results. Check that the plan covers every approved spec
+requirement and that its tasks and checks are concrete. Fix gaps before saving.
+Follow repo instructions for where to save it.
+If no path is specified, use `docs/superpowers/plans/YYYY-MM-DD-<topic>.md`.
+Check the actual path with `git check-ignore`. Keep ignored plans local.
+Otherwise, commit the plan unless repo instructions say to keep it local.
+Report the saved path. If the user also asked you to implement the plan,
+continue without asking for approval again.
