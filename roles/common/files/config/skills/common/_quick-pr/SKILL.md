@@ -209,8 +209,10 @@ sequential execution.
 Execute in the current session. Delegate implementation only when the user
 explicitly requests it.
 
-Respect repo test policy and TDD, keep plan checkboxes current, run verification,
-and commit completed work. Keep one final fresh-context branch review when
+Respect repo test policy and TDD. Run each task's checks before marking it
+complete or starting work that depends on it. Fix unexpected failures before
+continuing with dependent tasks. Run final verification and commit completed
+work. Keep one final fresh-context branch review when
 delegation is authorized and available. Run it before you create or
 update the pull request; do not rely on the pull request creation skill to review
 the branch. Resolve material findings and verify fixes before PR creation. If
