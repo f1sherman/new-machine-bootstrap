@@ -24,6 +24,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 const extensionPath = process.argv[2];
+process.env.HOME = process.env.PI_HOOK_TEST_HOME;
 const worktreeRoot = process.env.PI_HOOK_TEST_WORKTREE;
 const asrCommand = path.join(process.env.HOME, ".local", "bin", "asr");
 const handlers = new Map();
@@ -777,6 +778,12 @@ const guardPath = path.join(process.env.HOME, ".pi/agent/git-command-guard.json"
 const tagCall = { toolName: "bash", input: { command: "git tag example" } };
 assert.equal(await handlers.get("tool_call")(tagCall, ctx), undefined);
 fs.mkdirSync(path.dirname(guardPath), { recursive: true });
+fs.writeFileSync(guardPath, "{");
+assert.equal(await handlers.get("tool_call")(tagCall, ctx), undefined);
+assert.match(warnings.at(-1)[0], /cannot load Git command guard/);
+assert.equal((await handlers.get("tool_call")({
+  toolName: "bash", input: { command: "git worktree add ../x" },
+}, ctx))?.block, true);
 fs.writeFileSync(guardPath, JSON.stringify({ subcommand: "tag", reason: "Use the tag workflow." }));
 assert.equal((await handlers.get("tool_call")(tagCall, ctx))?.reason, "Use the tag workflow.");
 const destructiveCases = [
@@ -1028,5 +1035,6 @@ assert.equal(result, undefined, "allows implicit push from a verified feature br
 console.log("pi managed hook race and Git parsing checks complete");
 NODE
 
-HOME="$TMPROOT/home" PI_HOOK_TEST_WORKTREE="$TMPROOT/worktree" \
+env -u BB_THREAD_ID PI_HOOK_TEST_HOME="$TMPROOT/home" \
+  PI_HOOK_TEST_WORKTREE="$TMPROOT/worktree" \
   "${node_cmd[@]}" "$TMPROOT/check.mjs" "$TMPROOT/managed-hooks.mjs"
