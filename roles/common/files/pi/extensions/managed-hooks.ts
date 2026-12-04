@@ -722,14 +722,18 @@ function directGitSelection(segment, fallbackCwd) {
   return { eligible: false, cwd: fallbackCwd, staticCwds };
 }
 
-function rawCommitBlockReason(command) {
-  for (const segment of splitCommandSegments(command)) {
-    const normalized = normalizeShellCommand(segment);
-    if (new RegExp(`${GIT_PREAMBLE}commit([\\s;&|()]|$)`).test(normalized)) {
-      return "Do not run git commit directly. Use the z-commit skill instead.";
-    }
+function configuredGitCommandBlockReason(command) {
+  if (!process.env.HOME) return "";
+  const configPath = path.join(process.env.HOME, ".pi/agent/git-command-guard.json");
+  if (!fs.existsSync(configPath)) return "";
+  const { subcommand, reason } = JSON.parse(fs.readFileSync(configPath, "utf8"));
+  if (typeof subcommand !== "string" || !/^[a-z][a-z-]*$/.test(subcommand)
+      || typeof reason !== "string" || !reason.trim()) {
+    throw new Error(`Invalid Git command guard: ${configPath}`);
   }
-  return "";
+  const blocked = new RegExp(`${GIT_PREAMBLE}${subcommand}([\\s;&|()]|$)`);
+  return splitCommandSegments(command).some((segment) => blocked.test(normalizeShellCommand(segment)))
+    ? reason : "";
 }
 
 function changedDirectoryOperand(segment) {
@@ -1079,7 +1083,7 @@ async function bashCommandBlockReason(pi, command, cwd) {
     return worktreeReason;
   }
 
-  return rawCommitBlockReason(command)
+  return configuredGitCommandBlockReason(command)
     || await pushMainBlockReason(pi, command, cwd)
     || forceAddSuperpowersDocsBlockReason(command, cwd);
 }

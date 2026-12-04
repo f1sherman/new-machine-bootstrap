@@ -119,7 +119,6 @@ claude_permissions:
 
     # Claude skills
     - "Bash(~/.local/bin/spec-metadata)"
-    - "Bash(~/.claude/skills/_commit/commit.sh *)"
     - "Bash(~/.claude/skills/create-pull-request/create-draft-pr *)"
     - "Bash(~/.claude/skills/create-pull-request/gather-pr-context *)"
 
@@ -143,8 +142,6 @@ claude_permissions:
     - "mcp__postgresql__query"
 
   deny:
-    # Block bare git commit so agents go through the commit skill workflow
-    - "Bash(git commit *)"
     # Prevent accidental force pushes (all variants, prefix and suffix positions)
     - "Bash(git push --force)"
     - "Bash(git push --force *)"
@@ -162,6 +159,7 @@ claude_permissions:
     - "Bash(git push * -f *)"
 
 claude_permissions_allow_remove:
+  - "Bash(~/.claude/skills/_commit/commit.sh *)"
   - "Bash(git push *)"
   - "Bash(npx eslint *)"
   - "Bash(npx prettier *)"
