@@ -156,6 +156,11 @@ bin/update-pstack
 bin/update-pstack --check
 ```
 
+With Git 2.54 or later, the updater retries the initial HTTP request once if
+GitHub returns HTTP 429. It uses the server's `Retry-After` delay, or waits 60
+seconds if none is given. If the server asks for more than 120 seconds, the
+update fails without a retry. Older Git versions do not retry.
+
 The updater fetches the exact SHA, selects runtime paths, rejects symlinks and
 unsupported entries, preserves executable modes, and replaces the generated
 snapshot. Under each selected skill's `scripts/` directory, it omits directories
