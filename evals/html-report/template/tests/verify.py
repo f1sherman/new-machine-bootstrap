@@ -129,11 +129,15 @@ def run_portions(details, runs):
     return portions
 
 
-def has_case_table_before_details(case, details):
+def has_case_table_before_details(case, details, runs):
     for node in case.walk():
         if node is details:
             break
-        if node.tag == 'table' and any(node.walk('tr')):
+        if node.tag != 'table':
+            continue
+        rows = [plain(row.text()) for row in node.walk('tr')
+                if any(plain(cell.text()) for cell in row.walk('td'))]
+        if all(any(occurrences(run['id'], row) for row in rows) for run in runs):
             return True
     return False
 
@@ -274,7 +278,7 @@ def inspect_preview(path, expected, shell):
     sections = run_portions(details[0], runs) if closed else {}
     case_seen = case and (case.attrs.get('id') == expected['case'] or
                           any(name in case_visible.casefold() for name in case_names))
-    results_table = closed and has_case_table_before_details(case, details[0])
+    results_table = closed and has_case_table_before_details(case, details[0], runs)
     checks['collapsed_case'] = int(bool(closed and case_seen and results_table and
                                          set(sections) == {run['id'] for run in runs}))
     outputs, grades, context = {}, {}, {}
@@ -287,7 +291,7 @@ def inspect_preview(path, expected, shell):
         else:
             outputs[key] = plain(output) in chunk
             grades[key] = all(grade_present(g, chunk) for g in run['grades'])
-        round_context = visible if len({r['round'] for r in runs}) == 1 else chunk
+        round_context = chunk + ' ' + visible if len({r['round'] for r in runs}) == 1 else chunk
         context[key] = (bool(re.search(r'\b' + re.escape(run['round']) + r'\b', round_context, re.I))
                         and bool(re.search(r'\b' + re.escape(run['variant']) + r'\b', chunk, re.I))
                         and bool(re.search(rf'(?:\b(?:repeat|rep(?:etition)?|draw|run)\s*[:#]?\s*|#)'

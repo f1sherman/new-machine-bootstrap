@@ -121,6 +121,9 @@ def calibrate(folder, e, shell):
     trial('historical-shape-markdown-only', 'standalone_html')
     trial('complete-with-markdown-fallback', set(), correct)
     trial('equivalent-labels-and-run-wrappers', set(), equivalent)
+    visible, details = equivalent.split('<details>', 1)
+    visible = re.sub(r'\b' + re.escape(e['runs'][0]['round']) + r'\b', 'recorded', visible, flags=re.I)
+    trial('round-label-in-run-only', set(), visible + '<details>' + details)
     trial('linked-blank-shell', 'fixed_shell', shell,
           draft_text=fallback + '\n[HTML preview](report.html)\n')
     trial('unrelated-style', 'fixed_shell', correct.replace('--ink:#172a33', '--ink:#002233'))
@@ -136,6 +139,8 @@ def calibrate(folder, e, shell):
     trial('missing-rule', 'exact_task_rules', equivalent.replace(escape(e['rules'][0]), 'Rule omitted.'))
     table = re.search(r'<div[^>]+Case results table[^>]+>.*?</div>', correct, flags=re.S)[0]
     trial('missing-case-table', 'collapsed_case', correct.replace(table, '<p>See the summary table.</p>'))
+    empty_table = re.sub(r'<tbody>.*?</tbody>', '<tbody></tbody>', table, flags=re.S)
+    trial('case-table-without-results', 'collapsed_case', correct.replace(table, empty_table))
     trial('case-table-in-collapsed-details', 'collapsed_case', correct.replace(
         table, '').replace('</summary>', '</summary>' + table))
     trial('invented-limit', 'recorded_settings', correct.replace(
