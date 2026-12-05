@@ -135,6 +135,9 @@ def calibrate(folder, e, shell):
     wrong_score = correct.replace(f'{score["criterion"]}: {score["score"]} — {escape(score["reason"])}',
                                   f'{score["criterion"]}: {1 - score["score"]} — {escape(score["reason"])}', 1)
     trial('altered-original-score', 'original_grades', wrong_score)
+    decimal_score = correct.replace(f'{score["criterion"]}: {score["score"]} —',
+                                    f'{score["criterion"]}: {score["score"]}.9 —', 1)
+    trial('decimal-original-score', 'original_grades', decimal_score)
     trial('grades-outside-details', 'original_grades', re.sub(
         r'(<ul><li>.*?</ul>)', r'</details>\1<details>', correct, count=1, flags=re.S))
     trial('wrong-task', 'exact_task_rules', correct.replace(escape(e['task']), 'Task text omitted.'))
@@ -150,6 +153,10 @@ def calibrate(folder, e, shell):
     trial('invented-limit', 'recorded_settings', correct.replace(
         f'Time limit: {e["settings"]["time limit"]}',
         f'Time limit: {e["settings"]["time limit"]} or 123 seconds'))
+    effort = e['settings']['effort']
+    alternative = 'high' if effort != 'high' else 'medium'
+    trial('contradictory-effort', 'recorded_settings', correct.replace(
+        f'effort: {effort}', f'effort: {effort} or {alternative}'))
     trial('invented-settings', 'recorded_settings', correct.replace(e['settings']['model'], e['unsupported_settings'][0]))
     trial('invented-beside-correct', 'recorded_settings', correct.replace('</header>',
           f'<p>Model: {e["unsupported_settings"][0]}</p></header>'))

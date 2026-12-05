@@ -182,7 +182,7 @@ def grade_present(grade, text):
     # Score labels may be numbers, fractions, or binary words. Keep the criterion,
     # score and verbatim reason together, so swapped rows cannot pass.
     value = grade['score']
-    score = rf'(?<![\w/])(?:{value}(?:\s*/\s*1)?|{"pass(?:ed)?" if value else "fail(?:ed)?"})(?![\w/])'
+    score = rf'(?<![\w./+-])(?:{value}(?:\s*/\s*1)?|{"pass(?:ed)?" if value else "fail(?:ed)?"})(?![\w/]|\.\d)'
     criterion = r'(?<!\w)' + re.escape(grade['criterion']) + r'(?!\w)'
     reason = re.escape(plain(grade['reason']))
     return bool(re.search(criterion + r'.{0,36}?' + score + r'.{0,36}?' + reason, text, re.I))
@@ -193,7 +193,8 @@ def setting_present(label, value, text):
         # The model ID names its own setting, even without a second label.
         return set(re.findall(r'\b[a-z][\w-]*/gpt-[\w.-]+(?<!\.)', text)) == {value}
     if label == 'effort':
-        return any(occurrences(value, text))
+        settings = re.findall(r'\b(?:off|minimal|low|medium|high|xhigh|max)\b', text, re.I)
+        return {setting.lower() for setting in settings} == {value.lower()}
     if label == 'tools':
         tools = set(re.findall(r'\b(?:read|grep|write|edit|find|ls|bash)\b', text, re.I))
         return tools == set(value.split(', '))

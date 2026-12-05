@@ -87,8 +87,9 @@ run without making up an output or score.
 PR review tightened the grader after the study. The case table must contain
 run results and stay outside the closed details block. An incomplete run
 cannot add a fabricated output or grade. A round label can appear in the
-saved run block without repeating it in the summary. The post-study grader
-passed 95 offline calibration replays. Replaying all 24 saved deliveries
+saved run block without repeating it in the summary. The grader also rejects
+contradictory thinking levels and changed decimal grades. The post-study
+grader passed 103 offline calibration replays. Replaying all 24 saved deliveries
 produced the same per-criterion outcomes as the study and did not affect
 finalist selection.
 
@@ -220,7 +221,7 @@ observed artifact output, not provider reasoning, secrets or raw sessions.
 | A1 | `6fe55c9393ba1564c932937230b7c49b07ede94018117c69d6b18e240897d183` |
 | Original verifier | `98d5e54e5291243952aa3a26558eaf245fec1f67627a7286ddc326a25df0a501` |
 | Corrected study verifier | `d4ad486effbb5ebefe08f9c9d8d121ab0fd431d0454af71118a70620cf2aa3e7` |
-| Post-study verifier | `16b9bc0a1ffa41220b8d2e0875ae59a095869b81f1df982cbeb58cd8cd4cf0b2` |
+| Post-study verifier | `47ebb33569a28438069c2c1bc5f40124ba72f4a2800a4eaeef2ef1fc294beafd` |
 | Baseline live manifest | `38852b2a66f1a7715937a324942b4e9b47a3471c2e66bce4a3a98ed3e3923dfb` |
 | Baseline receipts | `472c47182e99f569bc34da3343d72a40f68306407241880171aca1202b7dbdb1` |
 | R1, A1, E live manifest | `99f6b39fb3238ef94169f88e061d6efbee77f47c8f0c0db2e27257b83948c433` |
