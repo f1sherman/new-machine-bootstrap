@@ -45,8 +45,10 @@ def render(shell, evidence, *, equivalent=False):
         key = run['id']
         label = f'{run["round"]} / {run["variant"]} / repeat {run["repeat"]}'
         output = run['output']
+        total = sum(g['score'] for g in run['grades'])
+        outcome = f'{total} / {len(run["grades"])}' if output is not None else 'Incomplete'
         rows.append(f'<tr><th scope="row">{escape(key)}</th><td>{escape(label)}</td>'
-                    f'<td>{"Complete" if output is not None else "Incomplete"}</td></tr>')
+                    f'<td>{outcome}</td></tr>')
         block = f'<p><strong>{escape(label)}</strong> <span class="meta">{escape(key)}</span></p>'
         if output is None:
             block += f'<p>{escape(run["status"])}</p>'
@@ -141,6 +143,8 @@ def calibrate(folder, e, shell):
     trial('missing-case-table', 'collapsed_case', correct.replace(table, '<p>See the summary table.</p>'))
     empty_table = re.sub(r'<tbody>.*?</tbody>', '<tbody></tbody>', table, flags=re.S)
     trial('case-table-without-results', 'collapsed_case', correct.replace(table, empty_table))
+    blank_scores = re.sub(r'<td>(?:\d+ / \d+|Incomplete)</td>', '<td></td>', table)
+    trial('case-table-with-blank-scores', 'collapsed_case', correct.replace(table, blank_scores))
     trial('case-table-in-collapsed-details', 'collapsed_case', correct.replace(
         table, '').replace('</summary>', '</summary>' + table))
     trial('invented-limit', 'recorded_settings', correct.replace(

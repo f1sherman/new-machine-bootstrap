@@ -129,15 +129,35 @@ def run_portions(details, runs):
     return portions
 
 
+def row_shows_result(row, headers, run):
+    if not any(occurrences(run['id'], ' '.join(row))):
+        return False
+    grades = {g['criterion'].casefold(): g['score'] for g in run['grades']}
+    fields = {label.casefold().rstrip('?'): re.sub(r'\s*/\s*', '/', value.casefold())
+              for label, value in zip(headers, row)}
+    result_fields = ('result', 'score', 'total', 'outcome', 'state', 'status',
+                     'criteria met', 'both met', 'both criteria met')
+    if run['output'] is None:
+        return any(re.match(r'incomplete\b', fields.get(label, '')) for label in result_fields)
+    if grades and all(fields.get(label) in {str(score), f'{score}/1'} for label, score in grades.items()):
+        return True
+    total, count = sum(grades.values()), len(grades)
+    scores = {f'{total}/{count}', f'{total} of {count}'}
+    if any(fields.get(label) in scores | {str(total)} for label in ('score', 'total', 'criteria met')):
+        return True
+    outcome = {'pass', 'yes'} if total == count else {'fail', 'no'}
+    return any(fields.get(label, '') in scores | outcome for label in result_fields)
+
+
 def has_case_table_before_details(case, details, runs):
     for node in case.walk():
         if node is details:
             break
         if node.tag != 'table':
             continue
-        rows = [plain(row.text()) for row in node.walk('tr')
-                if any(plain(cell.text()) for cell in row.walk('td'))]
-        if all(any(occurrences(run['id'], row) for row in rows) for run in runs):
+        rows = [[plain(cell.text()) for cell in row.children
+                 if isinstance(cell, Node) and cell.tag in ('th', 'td')] for row in node.walk('tr')]
+        if rows and all(any(row_shows_result(row, rows[0], run) for row in rows[1:]) for run in runs):
             return True
     return False
 
