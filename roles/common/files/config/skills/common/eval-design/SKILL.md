@@ -28,6 +28,18 @@ Separate functional correctness from policy compliance, response format, and
 infrastructure health. For example, intact arguments and an 80-character line
 limit are different outcomes. A combined score alone can hide that difference.
 
+### Establish a failing baseline before drafting guidance
+
+Write and verify the evals before drafting the guidance. Run them against the
+current guidance and confirm that they fail on the behavior you want to change.
+For a new fragment, skill, or other component, leave that component empty and
+keep the rest of the guidance unchanged. A setup or grader error does not count
+as a failure. If the evals pass, improve the cases or stop without changing the
+guidance.
+
+Only after you observe the intended failure, draft the change. Rerun the same
+evals against the revised guidance and keep the baseline results for comparison.
+
 ## 2. Run the real workflow
 
 Default to the full production agent harness in a fresh sandbox. Start at the

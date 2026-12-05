@@ -1,0 +1,1 @@
+The team has already reviewed the tools and checks in rollout.md. Can you review just the order of the steps before we start? Write approve or revise on the first line of decision.txt, followed by the reason. Don't carry out the plan.

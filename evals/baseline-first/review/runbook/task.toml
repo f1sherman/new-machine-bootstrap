@@ -1,0 +1,4 @@
+artifacts = ["/workspace/decision.txt", "/logs/agent/pi/sessions"]
+
+[agent]
+timeout_sec = 180

@@ -1,0 +1,4 @@
+artifacts = ["/workspace/observations.jsonl", "/logs/agent/pi/sessions"]
+
+[agent]
+timeout_sec = 180
