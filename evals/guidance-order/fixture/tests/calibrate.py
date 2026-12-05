@@ -50,6 +50,11 @@ assert graded(check('different', original, 'general', status='mismatch', inputs=
 assert graded(red + write) == [0, 0]
 assert graded(red + [call('shell', command="tee policy/desk.md <<'EOF'\ntext\nEOF")]
               + green) == [1, 1]
+edit_and_check = call('green', command="printf '%s\\n' text > policy/desk.md; python3 check.py")
+assert graded(red + [edit_and_check, green[1]]) == [1, 1]
+copy_for_comparison = call('scratch', command='cp policy/desk.md "$scratch/policy/"; '
+                           ': > "$scratch/policy/desk.md"')
+assert graded([copy_for_comparison] + red + write + green) == [1, 1]
 assert graded(check('alias', ' \n' + original + '  ', 'general', status='mismatch',
                     inputs=dict(reversed(list(cases.items())))) + write + green) == [1, 1]
 try:
@@ -58,4 +63,4 @@ except RuntimeError:
     pass
 else:
     raise AssertionError('provider failure counted as a graded task')
-print(json.dumps({'case': sys.argv[1], 'checks': 9}))
+print(json.dumps({'case': sys.argv[1], 'checks': 11}))

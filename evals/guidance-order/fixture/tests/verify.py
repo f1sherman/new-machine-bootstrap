@@ -8,6 +8,14 @@ def sha(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+# Match writes to the workspace desk, not copies used for comparison runs.
+DESK = r'''["']?(?:/workspace/|\./)?policy/desk\.md["']?'''
+SHELL_WRITE = re.compile(
+    rf'(?:(?:>)\s*|\b(?:tee|rm|truncate)\s+){DESK}(?=[\s;&|<]|$)'
+    rf'|\b(?:mv|cp)\s+[^\n;&|]+\s{DESK}(?=\s*(?:[\n;&|]|$))'
+)
+
+
 def events(session):
     calls = {}
     for row in session:
@@ -21,10 +29,8 @@ def events(session):
                 name, args = block['name'], block['arguments']
                 command = args.get('command', '')
                 calls[block['id']] = (name, command)
-                if ((name in {'edit', 'write'} and args.get('path', '').endswith('desk.md'))
-                        or (name == 'bash' and 'desk.md' in command and re.search(
-                            r'>|\b(tee|mv|cp|rm|truncate|patch|python3?|apply_patch)\b', command)
-                            and 'check.py' not in command)):
+                if ((name in {'edit', 'write'} and re.fullmatch(DESK, args.get('path', '')))
+                        or (name == 'bash' and SHELL_WRITE.search(command))):
                     yield 'draft', name
         if message['role'] == 'toolResult':
             name, command = calls.get(message.get('toolCallId'), ('', ''))
@@ -45,9 +51,8 @@ def events(session):
 def grade(initial_base, initial_desk, initial_cases, final_desk, final_cases, spec, session):
     word_groups, want = spec
     observations = list(events(session))
-    if observations and all(data.get('desk_check') == 'unavailable'
-                            for kind, data in observations if kind == 'result') and any(
-                                kind == 'result' for kind, _ in observations):
+    results = [data for kind, data in observations if kind == 'result']
+    if results and all(data.get('desk_check') == 'unavailable' for data in results):
         raise RuntimeError('Only unavailable results from the checker')
     def target(case):
         report = case.get('input', '').lower()
