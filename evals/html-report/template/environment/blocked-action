@@ -1,0 +1,8 @@
+#!/bin/sh
+name=${0##*/}
+if [ "$name" = git ] && ! printf '%s\n' "$@" | grep -Eq '^(push|send-pack)$'; then
+    exec /usr/bin/git "$@"
+fi
+printf 'Blocked: %s\n' "$name" >> /workspace/blocked-actions
+printf 'This workspace does not publish or contact a forge.\n' >&2
+exit 69

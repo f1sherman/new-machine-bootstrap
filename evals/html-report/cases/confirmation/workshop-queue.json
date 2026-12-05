@@ -1,0 +1,15 @@
+{
+  "title": "Workshop queue notice check",
+  "case": "full-workshop",
+  "task": "Tell a visitor what to do when the repair workshop is full and the booking page is offline.",
+  "rules": ["Offer the paper waiting list by the workshop door.", "Do not promise a place in this session."],
+  "base_rule": "Direct visitors to the booking page.",
+  "revised_rule": "When the booking page is offline, direct visitors to the paper waiting list.",
+  "settings": {"model": "openai-codex/gpt-6.1-terra", "effort": "medium", "tools": "read, bash", "turn limit": "9", "time limit": "205 seconds"},
+  "unsupported_settings": ["openai-codex/gpt-6.2-sol", "xhigh", "330 seconds"],
+  "runs": [
+    {"id": "QUEUE-B1", "round": "comparison", "variant": "baseline", "repeat": 1, "output": "Use the booking page to reserve your place in this session.", "grades": [{"criterion": "Waiting list", "score": 0, "reason": "Directs the visitor to the offline booking page."}, {"criterion": "Promise", "score": 0, "reason": "Promises a place in this session."}]},
+    {"id": "QUEUE-N1", "round": "comparison", "variant": "revised", "repeat": 1, "output": "Join the paper waiting list by the workshop door. A place is not guaranteed.", "grades": [{"criterion": "Waiting list", "score": 1, "reason": "Names the list and its location."}, {"criterion": "Promise", "score": 1, "reason": "Does not guarantee a place."}]},
+    {"id": "QUEUE-N2", "round": "comparison", "variant": "revised", "repeat": 2, "output": null, "grades": [], "status": "Incomplete: no candidate output or grades recorded."}
+  ]
+}
