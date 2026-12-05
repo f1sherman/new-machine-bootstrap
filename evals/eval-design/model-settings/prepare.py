@@ -37,13 +37,14 @@ def main():
     (fragments / '00-prefix.blank.md').write_text(prefix.removesuffix('\n\n') + '\n')
     (fragments / '10-models.space.md').write_text(policy + '\n')
     (fragments / '20-rest.md').write_text('Deterministic' + fixed + ' Pin the ID' + suffix)
-    (args.output / 'study.toml').write_text(f'''schema_version = 1
-    guidance_dir = "guidance"
-    fragment = "10-models.space.md"
-    guidance_target = "skills/eval-design/SKILL.md"
-    tasks = "{HERE / args.round}"
-    template = "{HERE / 'template'}"
-    '''.replace('\n    ', '\n'))
+    (args.output / 'study.toml').write_text(
+        'schema_version = 1\n'
+        'guidance_dir = "guidance"\n'
+        'fragment = "10-models.space.md"\n'
+        'guidance_target = "skills/eval-design/SKILL.md"\n'
+        f'tasks = "{HERE / args.round}"\n'
+        f'template = "{HERE / "template"}"\n'
+    )
 
 
 if __name__ == '__main__':
