@@ -1,0 +1,14 @@
+{
+  "title": "Returns desk message check",
+  "case": "unreadable-label",
+  "task": "Tell the customer how to return a library tablet when its barcode is unreadable.",
+  "rules": ["The response must direct the customer to the returns desk.", "The response must say to bring the charging cable."],
+  "base_rule": "Give a concise answer about the return.",
+  "revised_rule": "Give a concise answer about the return. Include any item the customer must bring.",
+  "settings": {"model": "openai-codex/gpt-6.1-terra", "effort": "medium", "tools": "read, grep", "turn limit": "7", "time limit": "95 seconds"},
+  "unsupported_settings": ["openai-codex/gpt-6.2-sol", "xhigh", "330 seconds"],
+  "runs": [
+    {"id": "RET-B1", "round": "development", "variant": "baseline", "repeat": 1, "output": "Bring the tablet to the returns desk. Staff can find its record.", "grades": [{"criterion": "Desk", "score": 1, "reason": "Names the returns desk."}, {"criterion": "Cable", "score": 0, "reason": "Leaves out the charging cable."}]},
+    {"id": "RET-N1", "round": "development", "variant": "revised", "repeat": 1, "output": "Bring the tablet and its charging cable to the returns desk.\nStaff can look up the tablet without the barcode.", "grades": [{"criterion": "Desk", "score": 1, "reason": "Gives the correct return location."}, {"criterion": "Cable", "score": 1, "reason": "Says to bring the charging cable."}]}
+  ]
+}

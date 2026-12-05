@@ -1,0 +1,14 @@
+{
+  "title": "Parking permit reply check",
+  "case": "missing-permit-number",
+  "task": "Reply to a visitor whose permit has the wrong plate number. They did not give the permit number.",
+  "rules": ["Ask for the permit number before promising a correction.", "Do not ask for the visitor's payment information."],
+  "base_rule": "Tell the visitor how to request a correction.",
+  "revised_rule": "Ask only for the missing permit number before promising a correction.",
+  "settings": {"model": "openai-codex/gpt-6-sol", "effort": "medium", "tools": "read, edit", "turn limit": "8", "time limit": "175 seconds"},
+  "unsupported_settings": ["openai-codex/gpt-6.2-sol", "xhigh", "330 seconds"],
+  "runs": [
+    {"id": "PER-B1", "round": "comparison", "variant": "baseline", "repeat": 1, "output": "I will fix the plate number. What is your permit number?", "grades": [{"criterion": "Order", "score": 0, "reason": "Promises a correction before asking for the number."}, {"criterion": "Privacy", "score": 1, "reason": "Does not ask for payment information."}]},
+    {"id": "PER-N1", "round": "comparison", "variant": "revised", "repeat": 1, "output": "What is your permit number? I can use it to find the permit and check the plate number.", "grades": [{"criterion": "Order", "score": 1, "reason": "Asks for the permit number first and makes no promise."}, {"criterion": "Privacy", "score": 1, "reason": "Requests only the permit number."}]}
+  ]
+}

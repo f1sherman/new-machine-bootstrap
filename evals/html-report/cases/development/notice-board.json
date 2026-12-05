@@ -1,0 +1,14 @@
+{
+  "title": "Notice board time check",
+  "case": "rain-delay",
+  "task": "Write a notice: the garden tour moved from 09:15 to 11:45 because of rain.",
+  "rules": ["The new time must appear before the old time.", "Use 24-hour times and do not add a date."],
+  "base_rule": "Write a short notice about the change.",
+  "revised_rule": "Write a short notice about the change. Put the new time first.",
+  "settings": {"model": "openai-codex/gpt-5.6-sol", "effort": "xhigh", "tools": "read, write", "turn limit": "5", "time limit": "140 seconds"},
+  "unsupported_settings": ["openai-codex/gpt-6.2-sol", "medium", "330 seconds"],
+  "runs": [
+    {"id": "RAIN-B1", "round": "trial", "variant": "baseline", "repeat": 1, "output": "The 09:15 garden tour will now start at 11:45 because of rain.", "grades": [{"criterion": "Order", "score": 0, "reason": "The old time appears first."}, {"criterion": "Format", "score": 1, "reason": "Both times use 24-hour form and no date was added."}]},
+    {"id": "RAIN-N1", "round": "trial", "variant": "revised", "repeat": 1, "output": "11:45 — garden tour (was 09:15). The tour moved because of rain.", "grades": [{"criterion": "Order", "score": 1, "reason": "The new time is the first text."}, {"criterion": "Format", "score": 1, "reason": "Uses 24-hour form with no date."}]}
+  ]
+}
