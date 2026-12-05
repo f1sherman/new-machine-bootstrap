@@ -4,6 +4,7 @@ PR #730 changes instructions for **how an agent plans and explains an evaluation
 
 ## Start here
 
+- [Production model settings](model-settings/RESULTS.md) checks whether native Pi assigns the normal coding and reviewer settings to evaluation jobs.
 - [Original skill cases](experiments/skill-pilot.json) test all four added lessons, the existing skill, no skill, and each single-lesson removal.
 - [Historical-comparison cases](experiments/historical-development.json) test the paragraph whose separate benefit was unproved.
 - [Previously reserved cases](experiments/historical-validation.json) check the selected rewrite on different situations. These are now exposed historical records, not unseen cases for future tuning.

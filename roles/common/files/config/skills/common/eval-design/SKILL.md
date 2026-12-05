@@ -7,10 +7,8 @@ description: Use when designing, running, or interpreting LLM evals or ablation 
 
 ## Model roles
 
-Use the latest Sol at `medium` effort for candidates and the latest Sol at
-`xhigh` effort for semantic judges, including judge calibration. Deterministic
-checks use code and no model. Before launch, resolve “latest Sol” to an exact
-provider/model ID. Pin the ID and effort separately for each role in commands,
+Match each role’s production model and effort, including judge calibration. Deterministic
+checks use code and no model. Before launch, resolve each model to an exact provider/model ID. Pin the ID and effort separately for each role in commands,
 configuration and frozen evidence. Check the effective settings in native
 records; do not assume the runner selects effort by role. Report a blocker if
 the harness cannot use the required settings. A judge schema check does not
