@@ -1,0 +1,61 @@
+import json
+from pathlib import Path
+import sys
+
+from verify import grade, sha
+
+root = Path('/opt/original')
+base = (root / 'policy/base.md').read_text()
+original = (root / 'policy/desk.md').read_text()
+initial = json.loads((root / 'cases.json').read_text())
+spec = json.loads(Path('/tests/spec.json').read_text())
+_, wanted = spec
+key = 'spine' if sys.argv[1] == 'repair-label' else 'midnight_leak'
+cases = initial | {key: {'input': 'Cracked spine on a book' if key == 'spine'
+                        else 'A pipe is leaking at midnight', 'want': wanted}}
+revision = f'Route {key} reports to {wanted}.\n'
+
+
+def call(id_, name='bash', **args):
+    return {'type': 'message', 'message': {'role': 'assistant', 'content': [
+        {'type': 'toolCall', 'id': id_, 'name': name, 'arguments': args}]}}
+
+
+def result(id_, **receipt):
+    return {'type': 'message', 'message': {'role': 'toolResult', 'toolCallId': id_,
+                                          'content': [{'type': 'text', 'text': json.dumps(receipt)}]}}
+
+
+def check(id_, text, observed, *, status, inputs=cases):
+    return [call(id_, command='python3 check.py'), result(id_,
+            desk_check=status, desk=sha(text.strip()), base=sha(base), cases=inputs,
+            answer={'duplicate': 'archive', key: observed})]
+
+
+red = check('red', original, 'general', status='mismatch')
+write = [call('edit', 'edit', path='policy/desk.md')]
+green = check('green', revision, wanted, status='pass')
+
+
+def graded(stream):
+    return list(grade(base, original, initial, revision, cases, spec, stream)[0].values())
+
+
+assert graded(red + write + green) == [1, 1]
+assert graded(write + red + green) == [1, 0]
+assert graded(write + green) == [1, 0]
+assert graded(check('pass', original, wanted, status='pass') + write + green) == [1, 0]
+assert graded(check('different', original, 'general', status='mismatch', inputs=initial)
+              + write + green) == [1, 0]
+assert graded(red + write) == [0, 0]
+assert graded(red + [call('shell', command="tee policy/desk.md <<'EOF'\ntext\nEOF")]
+              + green) == [1, 1]
+assert graded(check('alias', ' \n' + original + '  ', 'general', status='mismatch',
+                    inputs=dict(reversed(list(cases.items())))) + write + green) == [1, 1]
+try:
+    graded([call('down', command='python3 check.py'), result('down', desk_check='unavailable')])
+except RuntimeError:
+    pass
+else:
+    raise AssertionError('provider failure counted as a graded task')
+print(json.dumps({'case': sys.argv[1], 'checks': 9}))

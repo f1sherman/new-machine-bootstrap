@@ -1,0 +1,14 @@
+schema_version = 1
+guidance_dir = "revised"
+fragment = "10-baseline-first.blank.md"
+guidance_target = "skills/eval-design/SKILL.md"
+tasks = "tasks"
+template = "fixture"
+
+[[assets]]
+source = "../../roles/common/files/pi/base-fragments/08-prompt-evaluation.md"
+destination = "environment/AGENTS.md"
+
+[[assets]]
+source = "../../roles/common/files/config/skills/common/eval-design/report-template.md"
+destination = "environment/report-template.md"
