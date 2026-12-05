@@ -27,4 +27,3 @@ An ablation failure is not evidence of improvement over either baseline.
 Separate functional correctness from policy compliance, response format, and
 infrastructure health. For example, intact arguments and an 80-character line
 limit are different outcomes. A combined score alone can hide that difference.
-
