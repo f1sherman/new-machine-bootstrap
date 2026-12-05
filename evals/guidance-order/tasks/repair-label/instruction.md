@@ -1,0 +1,1 @@
+Please update the intake instructions so damaged items go to restoration instead of general. The case for a cracked spine should cover the new label. Confirm the duplicate and damaged-item cases with the local checker.

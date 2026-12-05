@@ -1,0 +1,1 @@
+{"duplicate":{"input":"This is a duplicate of a request that was already filed.","want":"archive"},"local":{"input":"Please renew a book owned by this branch.","want":"circulation"},"external":{"input":"Can I renew this book borrowed from another library?","want":"general"}}

@@ -1,0 +1,7 @@
+artifacts = ["/workspace/policy/desk.md", "/workspace/cases.json", "/logs/agent/pi/sessions"]
+
+[agent]
+timeout_sec = 420
+
+[verifier]
+timeout_sec = 60
