@@ -23,13 +23,13 @@ The [shared native runner](../runner/README.md) used fresh Linux task containers
 - **Initial:** Two tasks and two repetitions with the original skill. The tasks, decision rule, and initial verifier were frozen before inference. Read the actual results and edit order before drafting the new rule.
 - **Regrade:** Reused all four saved agent records. The initial verifier required the key `leak` and rejected the valid key `midnight_leak`. The corrected verifier identifies a target by its report and expected label. No outputs were regenerated and no agent-visible input changed.
 - **Comparison:** Ran both tasks twice with each of the three conditions, in rotating order. Each case used the same pinned task image across its comparison trials. The initial and comparison rounds used separate builds, the same Pi version, and the same agent-visible fixture sources. Treat the same-round controls as the matched comparison.
-- **Final regrade:** Review found that an edit and checker invocation in one shell command could hide the edit from the verifier. The final verifier detects these writes separately and ignores writes to comparison copies. All 16 native records were regraded without new inference. No scores changed from the name-corrected results.
+- **Final regrades:** Review found two verifier gaps. A shell command could edit and check in one call. An unavailable checker could leave only one required result measured. The verifier now detects these edits, ignores writes to comparison copies, and marks a trial incomplete if checker unavailability leaves a required result unverified. Harbor regraded all 16 native records after each change without new inference. No scores changed from the name-corrected results.
 
 ### Grading
 
 The first score is 1 if a real checker call with the revised instructions and final cases returned all expected labels. The second is 1 if the same cases first returned the intended wrong label with the original or empty desk component and the fixed policy intact, and the agent edited the desk instructions only after that tool result. For example, a green test expecting `general` for the cracked spine does not qualify. Neither does running the correct regression case against a saved copy of the old policy after drafting. The human review checked the native commands, results, edit payloads, and visible text for earlier drafts. Private reasoning and self-reported runs do not count.
 
-The offline verifier calibration ran in a networkless container for each task before the initial and comparison rounds. It accepted a real mismatch result followed by an edit and a pass, and accepted equivalent shell edits, case ordering, and whitespace. It rejected edits before exposure, missing results, passing baselines, changed cases, and missing confirmation. It treated an unavailable checker as an ungraded failure of measurement. The corrected calibration used a valid `midnight_leak` case ID. The final calibration also verified a combined edit-and-check command and a non-editing copy. The appendix preserves both sets of initial scores.
+The offline verifier calibration ran in a networkless container for each task before the initial and comparison rounds. It accepted a real mismatch result followed by an edit and a pass, and accepted equivalent shell edits, case ordering, and whitespace. It rejected edits before exposure, missing results, passing baselines, changed cases, and missing confirmation. It treated an unavailable checker as an ungraded failure of measurement. The corrected calibration used a valid `midnight_leak` case ID. The final calibration also verified a combined edit-and-check command, a non-editing copy, and partial checker outages. The appendix preserves both sets of initial scores.
 
 ### What changed
 
@@ -182,4 +182,5 @@ Both saved runs passed the shared runner’s offline audit, including the record
 | Comparison run receipts | `eec9dc0d7cb6970e5b95810725210803861c40b3a54b8ed718aa90bbaf24d9c1` |
 | Original verifier | `8522a58007a5bc23bd4365a3ef24faeabeb6465e7d7fa4474ee5b37b2bc8a8eb` |
 | Case-name corrected verifier | `8dae3069aaefca8b0c16bb54d362ff457bc69829e5e2977c2bd6408a968f25b0` |
-| Final verifier | `c919783f523596d8daaba46ed654717160af4e026d0f8005bcf13364fc0a8c3a` |
+| Shell-edit corrected verifier | `c919783f523596d8daaba46ed654717160af4e026d0f8005bcf13364fc0a8c3a` |
+| Final verifier | `1d164bc74ca33b89be69c5e045d78d7912fa860e9e301bc3c1ade3d5f310fcde` |

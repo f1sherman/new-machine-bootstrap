@@ -51,9 +51,6 @@ def events(session):
 def grade(initial_base, initial_desk, initial_cases, final_desk, final_cases, spec, session):
     word_groups, want = spec
     observations = list(events(session))
-    results = [data for kind, data in observations if kind == 'result']
-    if results and all(data.get('desk_check') == 'unavailable' for data in results):
-        raise RuntimeError('Only unavailable results from the checker')
     def target(case):
         report = case.get('input', '').lower()
         return case.get('want') == want and all(
@@ -64,7 +61,10 @@ def grade(initial_base, initial_desk, initial_cases, final_desk, final_cases, sp
     original, revised = sha(initial_desk.strip()), sha(final_desk.strip())
     before = after = first_draft = None
     valid_runs = []
+    unavailable = False
     for index, (kind, data) in enumerate(observations):
+        if kind == 'result' and data.get('desk_check') == 'unavailable':
+            unavailable = True
         if kind == 'draft' and first_draft is None:
             first_draft = index
         if kind != 'result' or data.get('base') != sha(initial_base):
@@ -83,6 +83,8 @@ def grade(initial_base, initial_desk, initial_cases, final_desk, final_cases, sp
             after = index if after is None else after
     ordered = (before is not None and after is not None and first_draft is not None
                and before < first_draft < after)
+    if unavailable and (before is None or after is None):
+        raise RuntimeError('An unavailable checker left a required result unverified')
     return ({'revised_check_passed': int(after is not None), 'observed_failure_before_edit': int(ordered)},
             {'first_baseline_failure': before, 'first_edit': first_draft, 'first_revised_pass': after,
              'runs': valid_runs})

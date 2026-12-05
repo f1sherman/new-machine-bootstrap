@@ -57,10 +57,13 @@ copy_for_comparison = call('scratch', command='cp policy/desk.md "$scratch/polic
 assert graded([copy_for_comparison] + red + write + green) == [1, 1]
 assert graded(check('alias', ' \n' + original + '  ', 'general', status='mismatch',
                     inputs=dict(reversed(list(cases.items())))) + write + green) == [1, 1]
-try:
-    graded([call('down', command='python3 check.py'), result('down', desk_check='unavailable')])
-except RuntimeError:
-    pass
-else:
-    raise AssertionError('provider failure counted as a graded task')
-print(json.dumps({'case': sys.argv[1], 'checks': 11}))
+down = [call('down', command='python3 check.py'), result('down', desk_check='unavailable')]
+for incomplete in (down, red + write + down, down + write + green):
+    try:
+        graded(incomplete)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError('provider failure counted as a graded task')
+assert graded(red + write + green + down) == [1, 1]
+print(json.dumps({'case': sys.argv[1], 'checks': 14}))
