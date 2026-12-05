@@ -37,7 +37,7 @@ terms without requiring either glossary file.
 | `grill-with-docs` | Install, adapted, user-only | Use only when Brian explicitly requests a deep design interview for large, ambiguous repository work. The local portability patch loads `grilling` and `domain-modeling` through the harness skill mechanism, or reads their sibling `SKILL.md` files when the mechanism is unavailable or cannot load either dependency, including invocation-policy rejection. Prevent model invocation. |
 | `to-spec` | Skip | Existing workflows already create versioned specifications and plans without a separate issue-tracker artifact or manual invocation. |
 | `to-tickets` | Skip | Existing planning and subagent orchestration avoid manual tracker, dispatch, and completion work. |
-| `implement` | Skip | Existing `z-fix` and `z-quick-pr` workflows add worktree isolation, verification, review fixes, and pull-request creation. |
+| `implement` | Skip | The `z-fix` workflow adds worktree isolation, verification, review fixes, and pull-request creation. |
 | `code-review` | Skip | Existing `z-review` resolves the base, reviews a clean tree, fixes worthwhile findings, and repeats to a practical stopping point. |
 | `wayfinder` | Skip | Its issue-based, multi-session decision map requires substantial human and tracker work, depends on skipped workflow stages, and still stops before delivery. |
 | `prototype` | Skip | Existing brainstorming and spike workflows can answer narrow design questions without fixed HTML formats, permanent prototype branches, or accidental automatic invocation. |

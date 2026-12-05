@@ -16,8 +16,8 @@ MANAGED_SKILLS = %w[
   z-approve-spec z-catchup z-convert-skill-from-claude
   z-convert-skill-from-codex z-create-handoff z-create-ics z-deep-research
   z-done z-fix z-generate-codex-auth z-humanizer z-macos-keychain-secrets
-  z-quick-pr z-recover-agent-sessions z-resume-claude-session
-  z-resume-codex-session z-resume-handoff z-spec-first z-stop-skill
+  z-recover-agent-sessions z-resume-claude-session
+  z-resume-codex-session z-resume-handoff z-stop-skill
   z-update-session-name
 ].freeze
 

@@ -2594,6 +2594,7 @@
     mode: '0755'
 
 - name: Remove deleted managed Claude skills
+  tags: managed-skills
   file:
     path: '{{ ansible_facts["user_dir"] }}/.claude/skills/{{ item }}'
     state: absent
@@ -2603,8 +2604,11 @@
     - _implement-plan
     - _research-codebase
     - _spec-to-pr
+    - _spec-first
+    - _quick-pr
 
 - name: Remove deleted managed Codex skills
+  tags: managed-skills
   file:
     path: '{{ ansible_facts["user_dir"] }}/.codex/skills/{{ item }}'
     state: absent
@@ -2614,8 +2618,11 @@
     - _implement-plan
     - _research-codebase
     - _spec-to-pr
+    - _spec-first
+    - _quick-pr
 
 - name: Remove deleted managed Pi skills
+  tags: [managed-skills, pi-guidance]
   file:
     path: '{{ ansible_facts["user_dir"] }}/.pi/agent/skills/{{ item }}'
     state: absent
@@ -2645,6 +2652,8 @@
     - z-session-done
     - z-mark-done
     - z-spec-to-pr
+    - z-spec-first
+    - z-quick-pr
 
 - name: Define managed skill deployment paths
   tags: [managed-skills, pi-guidance]
