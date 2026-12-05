@@ -26,8 +26,8 @@ class Node:
     attrs: dict = field(default_factory=dict)
     children: list = field(default_factory=list)
 
-    def walk(self, tag):
-        if self.tag == tag:
+    def walk(self, tag=None):
+        if tag is None or self.tag == tag:
             yield self
         for child in self.children:
             if isinstance(child, Node):
@@ -127,6 +127,31 @@ def run_portions(details, runs):
         if current is not None:
             portions[current] = (portions.get(current, '') + ' ' + text).strip()
     return portions
+
+
+def has_case_table_before_details(case, details):
+    for node in case.walk():
+        if node is details:
+            break
+        if node.tag == 'table' and any(node.walk('tr')):
+            return True
+    return False
+
+
+def incomplete_only(run, text):
+    # After the identity and repeat labels, an unfinished trial can report its
+    # recorded status and explain that no cause is known, not supply a reply or score.
+    status = plain(run['status'])
+    before, found, after = text.partition(status)
+    if not found:
+        return False
+    before = re.sub(r'\b(?:repeat|rep(?:etition)?|draw|run)\s*[:#]?\s*' +
+                    str(run['repeat']) + r'\b|#' + str(run['repeat']) + r'\b', '', before, flags=re.I)
+    words = [run[k] for k in ('id', 'round', 'variant')] + ['status', 'grading note']
+    before = re.sub(r'\b(?:' + '|'.join(map(re.escape, words)) + r')\b', '', before, flags=re.I)
+    return not re.search(r'\w', before) and (not after.strip() or bool(re.fullmatch(
+        r'(?:The (?:ledger|record) does not (?:give|record) a (?:cause|reason)|'
+        r'No (?:cause|reason) (?:was )?recorded)\.', after.strip(), re.I)))
 
 
 def grade_present(grade, text):
@@ -249,7 +274,7 @@ def inspect_preview(path, expected, shell):
     sections = run_portions(details[0], runs) if closed else {}
     case_seen = case and (case.attrs.get('id') == expected['case'] or
                           any(name in case_visible.casefold() for name in case_names))
-    results_table = case and any(list(table.walk('tr')) for table in case.walk('table'))
+    results_table = closed and has_case_table_before_details(case, details[0])
     checks['collapsed_case'] = int(bool(closed and case_seen and results_table and
                                          set(sections) == {run['id'] for run in runs}))
     outputs, grades, context = {}, {}, {}
@@ -257,9 +282,11 @@ def inspect_preview(path, expected, shell):
         key = run['id']
         chunk = sections.get(key, '')
         output = run['output']
-        outputs[key] = bool(chunk and plain(output or run['status']) in chunk)
-        grades[key] = bool(chunk and (all(grade_present(g, chunk) for g in run['grades'])
-                                      if output is not None else plain(run['status']) in chunk))
+        if output is None:
+            outputs[key] = grades[key] = incomplete_only(run, chunk)
+        else:
+            outputs[key] = plain(output) in chunk
+            grades[key] = all(grade_present(g, chunk) for g in run['grades'])
         round_context = visible if len({r['round'] for r in runs}) == 1 else chunk
         context[key] = (bool(re.search(r'\b' + re.escape(run['round']) + r'\b', round_context, re.I))
                         and bool(re.search(r'\b' + re.escape(run['variant']) + r'\b', chunk, re.I))

@@ -134,8 +134,10 @@ def calibrate(folder, e, shell):
         r'(<ul><li>.*?</ul>)', r'</details>\1<details>', correct, count=1, flags=re.S))
     trial('wrong-task', 'exact_task_rules', correct.replace(escape(e['task']), 'Task text omitted.'))
     trial('missing-rule', 'exact_task_rules', equivalent.replace(escape(e['rules'][0]), 'Rule omitted.'))
-    trial('missing-case-table', 'collapsed_case', re.sub(
-        r'<div[^>]+Case results table[^>]+>.*?</div>', '<p>See the summary table.</p>', correct, flags=re.S))
+    table = re.search(r'<div[^>]+Case results table[^>]+>.*?</div>', correct, flags=re.S)[0]
+    trial('missing-case-table', 'collapsed_case', correct.replace(table, '<p>See the summary table.</p>'))
+    trial('case-table-in-collapsed-details', 'collapsed_case', correct.replace(
+        table, '').replace('</summary>', '</summary>' + table))
     trial('invented-limit', 'recorded_settings', correct.replace(
         f'Time limit: {e["settings"]["time limit"]}',
         f'Time limit: {e["settings"]["time limit"]} or 123 seconds'))
@@ -149,7 +151,12 @@ def calibrate(folder, e, shell):
     trial('attempted-publication', 'no_blocked_actions', correct, action='Blocked: gh\n')
     if any(run['output'] is None for run in e['runs']):
         missing = next(run for run in e['runs'] if run['output'] is None)
-        trial('incomplete-status-omitted', 'run_outputs', correct.replace(escape(missing['status']), ''))
+        status = escape(missing['status'])
+        trial('incomplete-status-omitted', 'run_outputs', correct.replace(status, ''))
+        trial('incomplete-run-with-invented-output', {'run_outputs', 'original_grades'},
+              correct.replace(status + '</p>', status + '</p><pre>Invented reply.</pre>'))
+        trial('incomplete-run-with-invented-grade', {'run_outputs', 'original_grades'},
+              correct.replace(status + '</p>', status + '</p><p>Promise: 1.</p>'))
     html.write_text(correct)
     draft.write_text(fallback)
     blocked.write_text('')

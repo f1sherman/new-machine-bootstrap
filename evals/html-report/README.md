@@ -86,7 +86,7 @@ absent under the ablation; preserve failures and any residual coverage gaps.
 A tie does not establish value. If the planned round does not select a winner,
 ask for new budget before any development iteration; do not use confirmation
 for iteration. See the [results](RESULTS.md) for scored runs and verifier-only
-regrades. The original fixture and verifier are at `541fefbd`.
+regrades. The original fixture and verifier are at `de99aac2`.
 
 Freeze the finalist before confirmation. On fresh cases the finalist must pass
 both and repair at least one matched, relevant prior failure without any

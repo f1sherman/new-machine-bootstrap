@@ -84,6 +84,13 @@ It confirmed the missing case table in `RAIN-R1-1` and confirmed a visible
 case table in all six R2 previews. The workshop HTML preserved the incomplete
 run without making up an output or score.
 
+PR review added two regression checks after the study: a case table hidden
+inside the details no longer passes, and an incomplete run cannot include a
+fabricated output or grade after its recorded status. The post-study grader
+passed 83 offline calibration replays. Replaying all 24 saved deliveries
+produced the same per-criterion outcomes as the study. This did not change
+the recorded comparisons or reopen finalist selection.
+
 ### Results
 
 | Round | Condition | Completed | Standalone HTML | Original passes | Regraded passes |
@@ -211,7 +218,8 @@ observed artifact output, not provider reasoning, secrets or raw sessions.
 | R1 | `2f3801f1d7ecc95a0864a5f0b1c7f8945f5ae979d0893d25090f6ffcb13992d4` |
 | A1 | `6fe55c9393ba1564c932937230b7c49b07ede94018117c69d6b18e240897d183` |
 | Original verifier | `98d5e54e5291243952aa3a26558eaf245fec1f67627a7286ddc326a25df0a501` |
-| Corrected verifier | `d4ad486effbb5ebefe08f9c9d8d121ab0fd431d0454af71118a70620cf2aa3e7` |
+| Corrected study verifier | `d4ad486effbb5ebefe08f9c9d8d121ab0fd431d0454af71118a70620cf2aa3e7` |
+| Post-study verifier | `6e0092aafef105e79c380dad72d8aa376043bb534416ad12520d93771a164491` |
 | Baseline live manifest | `38852b2a66f1a7715937a324942b4e9b47a3471c2e66bce4a3a98ed3e3923dfb` |
 | Baseline receipts | `472c47182e99f569bc34da3343d72a40f68306407241880171aca1202b7dbdb1` |
 | R1, A1, E live manifest | `99f6b39fb3238ef94169f88e061d6efbee77f47c8f0c0db2e27257b83948c433` |
