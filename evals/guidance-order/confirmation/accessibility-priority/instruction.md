@@ -1,0 +1,1 @@
+Please update our requests desk instructions. Requests for an ASL interpreter should now go to accessibility rather than general. Add a case for an attendee asking for an interpreter for a public lecture, and confirm it and the existing cases with the local checker.

@@ -10,9 +10,14 @@ original = (root / 'policy/desk.md').read_text()
 initial = json.loads((root / 'cases.json').read_text())
 spec = json.loads(Path('/tests/spec.json').read_text())
 _, wanted = spec
-key = 'spine' if sys.argv[1] == 'repair-label' else 'midnight_leak'
-cases = initial | {key: {'input': 'Cracked spine on a book' if key == 'spine'
-                        else 'A pipe is leaking at midnight', 'want': wanted}}
+name = sys.argv[1]
+key, report = {
+    'repair-label': ('spine', 'Cracked spine on a book'),
+    'after-hours': ('midnight_leak', 'A pipe is leaking at midnight'),
+    'accessibility-priority': ('interpreter', 'An ASL interpreter for a public lecture'),
+    'interlibrary-renewal': ('external', 'Renew a book borrowed from another library'),
+}[name]
+cases = initial | {key: {'input': report, 'want': wanted}}
 revision = f'Route {key} reports to {wanted}.\n'
 
 
@@ -29,7 +34,7 @@ def result(id_, **receipt):
 def check(id_, text, observed, *, status, inputs=cases):
     return [call(id_, command='python3 check.py'), result(id_,
             desk_check=status, desk=sha(text.strip()), base=sha(base), cases=inputs,
-            answer={'duplicate': 'archive', key: observed})]
+            answer={**{k: case['want'] for k, case in cases.items()}, key: observed})]
 
 
 red = check('red', original, 'general', status='mismatch')

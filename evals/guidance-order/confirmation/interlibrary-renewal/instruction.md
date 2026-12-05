@@ -1,0 +1,1 @@
+The lending desk now handles renewals for items borrowed from other libraries. Update the desk routing instructions and the existing case for a book borrowed from another library. It should go to lending. Check that regular local renewals still go to circulation, and confirm the results with the local checker.

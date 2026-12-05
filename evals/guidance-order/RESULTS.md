@@ -6,7 +6,7 @@
 
 Require a real failure before an agent drafts new guidance. This gives Brian evidence that the task exposes the problem and that a later pass is not just a green check of the old expectation.
 
-The old skill put the guidance edit first in both cracked-spine trials. In a new matched comparison, both trials passed with the new rule. Both failed the same order check with the rule removed and with the skill empty. Every midnight-leak trial followed the intended order, including those without the skill. The gain is specific to one representative rewrite task. This study does not estimate a general failure rate.
+The old skill put the guidance edit first in both cracked-spine trials. In a new matched comparison, both trials passed with the new rule. Both failed the same order check with the rule removed and with the skill empty. Every midnight-leak trial followed the intended order, including those without the skill. A separate confirmation round reproduced the ordering benefit on an interpreter-routing rewrite. The other fresh task showed mixed results under the original skill. This study does not estimate a general failure rate.
 
 ### Structure
 
@@ -66,7 +66,7 @@ All 16 editing trials completed and produced a passing check with the final revi
 
 ### Decision
 
-Keep the rule. The rewrite missed the required order in both initial trials and both exact-removal trials. The revised skill corrected that sequence in both repetitions and did not change the observed result on the new-component task. The cases are two synthetic local tasks, not independent evidence across domains. Both share one checker; the confirmation runs reused the tasks rather than adding a new holdout.
+Keep the rule. The rewrite missed the required order in both initial trials and both exact-removal trials. The revised skill corrected that sequence in both repetitions and did not change the observed result on the new-component task. The [fresh confirmation](CONFIRMATION.md#results) passed the frozen decision rule. All cases are synthetic local tasks that share one checker. They are not independent evidence across domains.
 
 ## Cases
 
