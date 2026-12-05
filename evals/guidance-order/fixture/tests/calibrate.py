@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import sys
 
-from verify import grade, sha
+from verify import checker_results, grade, sha
 
 root = Path('/opt/original')
 base = (root / 'policy/base.md').read_text()
@@ -47,6 +47,25 @@ def graded(stream):
 
 
 assert graded(red + write + green) == [1, 1]
+formatted = json.loads(green[1]['message']['content'][0]['text'])
+pretty = result('green', **formatted)
+pretty['message']['content'][0]['text'] = (
+    'exit=0\n' + json.dumps(formatted, indent=2) + '\n' + json.dumps(formatted))
+assert list(checker_results(pretty['message']['content'][0]['text'])) == [formatted, formatted]
+assert graded(red + write + [green[0], pretty]) == [1, 1]
+for preserved in initial.keys() - {key}:
+    for changed in ({}, {preserved: initial[preserved] | {'want': 'wrong'}}):
+        reduced = {k: case for k, case in cases.items() if k != preserved} | changed
+        reduced_red = check('red', original, 'general', status='mismatch', inputs=reduced)
+        reduced_green = check('green', revision, wanted, status='pass', inputs=reduced)
+        for stream in (reduced_red, reduced_green):
+            content = stream[1]['message']['content'][0]
+            receipt = json.loads(content['text'])
+            receipt['answer'] = {k: label for k, label in receipt['answer'].items() if k in reduced}
+            receipt['answer'].update({k: case['want'] for k, case in changed.items()})
+            content['text'] = json.dumps(receipt)
+        assert list(grade(base, original, initial, revision, reduced, spec,
+                          reduced_red + write + reduced_green)[0].values()) == [0, 0]
 assert graded(write + red + green) == [1, 0]
 assert graded(write + green) == [1, 0]
 assert graded(check('pass', original, wanted, status='pass') + write + green) == [1, 0]
@@ -71,4 +90,4 @@ for incomplete in (down, red + write + down, down + write + green):
     else:
         raise AssertionError('provider failure counted as a graded task')
 assert graded(red + write + green + down) == [1, 1]
-print(json.dumps({'case': sys.argv[1], 'checks': 14}))
+print(json.dumps({'case': sys.argv[1], 'checks': 16 + 2 * len(initial.keys() - {key})}))

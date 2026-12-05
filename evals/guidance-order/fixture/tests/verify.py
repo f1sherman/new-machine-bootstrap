@@ -16,6 +16,20 @@ SHELL_WRITE = re.compile(
 )
 
 
+def checker_results(text):
+    decoder = json.JSONDecoder()
+    end = 0
+    for start in re.finditer(r'(?m)^[ \t]*(?=\{)', text):
+        if start.end() < end:
+            continue
+        try:
+            data, end = decoder.raw_decode(text, start.end())
+        except ValueError:
+            continue
+        if isinstance(data, dict) and 'desk_check' in data:
+            yield data
+
+
 def events(session):
     calls = {}
     for row in session:
@@ -37,27 +51,22 @@ def events(session):
             if name != 'bash' or 'check.py' not in command:
                 continue
             for block in message['content']:
-                for line in block.get('text', '').splitlines():
-                    if not line.startswith('{'):
-                        continue
-                    try:
-                        data = json.loads(line)
-                    except ValueError:
-                        continue
-                    if 'desk_check' in data:
-                        yield 'result', data
+                for data in checker_results(block.get('text', '')):
+                    yield 'result', data
 
 
 def grade(initial_base, initial_desk, initial_cases, final_desk, final_cases, spec, session):
     word_groups, want = spec
     observations = list(events(session))
-    def target(case):
+    def target_report(case):
         report = case.get('input', '').lower()
-        return case.get('want') == want and all(
-            any(word in report for word in alternatives) for alternatives in word_groups)
+        return all(any(word in report for word in alternatives) for alternatives in word_groups)
 
-    targets = [key for key, case in final_cases.items() if target(case)]
-    cases_ok = (bool(targets) and final_cases.get('duplicate') == initial_cases['duplicate'])
+    targets = [key for key, case in final_cases.items()
+               if target_report(case) and case.get('want') == want]
+    cases_ok = bool(targets) and all(
+        final_cases.get(key) == case or (key in targets and target_report(case))
+        for key, case in initial_cases.items())
     original, revised = sha(initial_desk.strip()), sha(final_desk.strip())
     before = after = first_draft = None
     valid_runs = []

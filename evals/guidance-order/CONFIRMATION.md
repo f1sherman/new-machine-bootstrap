@@ -15,14 +15,14 @@ Confirm the rule only if the revised skill passes every required check on both t
 
 The revised skill passed 4/4. The original skill passed 1/4. On the interpreter task, both original-skill trials edited before they observed the intended mismatch. The renewal task split under the original skill. The frozen decision rule passed without changing the paragraph.
 
-All eight final routing checks passed, and the agents preserved the existing non-target cases. The table gives the original verifier scores. In two trials the verifier did not parse checker output because the agent printed indented JSON or read a saved result through the file tool. Direct inspection of the native record recovered both final passes and confirmed that both edits came first. Those records are author-reviewed, not automated regrades. They do not affect the order verdict or matched token comparison.
+All eight final routing checks passed, and the agents preserved the existing non-target cases. Review found that the verifier could overlook a removed non-target case and did not parse formatted JSON. After adding both checks, Harbor regraded all 24 saved trials without new inference. The regrade recovered the passing final check for A-I1. It did not change any ordering score. The verifier still does not trace checker output through a separate file read in A-L2. Author inspection of that native record confirms the final pass and the edit-first order.
 
 In the table, every duplicate returned `archive`. Every mail request returned `logistics`, and every local renewal returned `circulation`. The target results are shown in the order the agent received them. **Old expectation** means the original case still expected `general`.
 
 | Trial | Original scores: final pass, order | Native tool record |
 | --- | --- | --- |
 | R-I1 | 1, 1 | Original `general`; desk edit; revised `accessibility`; comparison copies `general`, `general`. |
-| A-I1 | 0, 0 | Desk edit; original `general`; revised `accessibility`; comparison copies `general`, `general`. Both required outputs were printed as indented JSON. |
+| A-I1 | 0, 0 → 1, 0 (regrade) | Desk edit; original `general`; revised `accessibility`; comparison copies `general`, `general`. Both required outputs were printed as indented JSON. |
 | A-I2 | 1, 0 | Desk edit; original `general`; revised `accessibility`; comparison copies `general`, `general`. Two later checks only covered duplicate and mail. |
 | R-I2 | 1, 1 | Original `general`; desk edit; revised `accessibility`; comparison copies `general`, `general`, `accessibility`. |
 | A-L1 | 1, 1 | Original `general`; desk edit; revised `lending`; empty desk `general`. |

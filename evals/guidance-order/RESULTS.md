@@ -183,4 +183,7 @@ Both saved runs passed the shared runner’s offline audit, including the record
 | Original verifier | `8522a58007a5bc23bd4365a3ef24faeabeb6465e7d7fa4474ee5b37b2bc8a8eb` |
 | Case-name corrected verifier | `8dae3069aaefca8b0c16bb54d362ff457bc69829e5e2977c2bd6408a968f25b0` |
 | Shell-edit corrected verifier | `c919783f523596d8daaba46ed654717160af4e026d0f8005bcf13364fc0a8c3a` |
-| Final verifier | `1d164bc74ca33b89be69c5e045d78d7912fa860e9e301bc3c1ade3d5f310fcde` |
+| Verifier before fresh confirmation | `1d164bc74ca33b89be69c5e045d78d7912fa860e9e301bc3c1ade3d5f310fcde` |
+| Final verifier | `4e9e3773c421afa0f974906d9185f7efa176394993f97d58f9b7d5fdb288cc37` |
+
+The final verifier preserved all selection scores. See [the confirmation regrade](CONFIRMATION.md#results) for the one score that changed in the fresh tasks.
