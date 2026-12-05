@@ -140,28 +140,26 @@ def grade_present(grade, text):
 
 
 def setting_present(label, value, text):
-    labels = {
-        'model': r'(?:candidate|runner)?\s*model',
-        'effort': r'(?:thinking(?: level| effort)?|effort)',
-        'tools': r'(?:available )?tools',
-        'turn limit': r'(?:max(?:imum)?[ -]turns|turn(?:s)?(?: limit| cap)?)',
-        'time limit': r'(?:agent |trial )?(?:time(?:out| limit| cap)?|seconds)',
-    }
-    expressions = [re.escape(value)]
-    if value.endswith(' seconds'):
-        seconds = value.split()[0]
-        expressions += [rf'{seconds}\s*(?:s|sec(?:ond)?s?)']
-    elif value.isdecimal():
-        expressions += [rf'{value}\s*turns?']
-    elif ', ' in value:
-        left, right = map(re.escape, value.split(', '))
-        expressions = [rf'(?:{left}[ ,/&]+(?:and\s+)?{right}|{right}[ ,/&]+(?:and\s+)?{left})']
-    expected = '|'.join(expressions)
-    # Allow whole-sentence settings such as “capped at 7 turns”. Exact values are
-    # checked as tokens. A neighboring setting cannot supply part of a value.
-    keyed = rf'\b{labels[label]}\b\s*(?:[:=–—-]\s*|(?:was|were|of|is|at)\s+)?(?:{expected})(?![\w/-]|\.(?=\w))'
-    alternative = rf'\b(?:{expected})\s+{labels[label]}\b'
-    return bool(re.search(keyed + '|' + alternative, text, re.I))
+    if label == 'model':
+        # The model ID names its own setting, even without a second label.
+        return set(re.findall(r'\b[a-z][\w-]*/gpt-[\w.-]+(?<!\.)', text)) == {value}
+    if label == 'effort':
+        return any(occurrences(value, text))
+    if label == 'tools':
+        tools = set(re.findall(r'\b(?:read|grep|write|edit|find|ls|bash)\b', text, re.I))
+        return tools == set(value.split(', '))
+    expected = int(value.split()[0])
+    words = dict(zip('one two three four five six seven eight nine ten'.split(), range(1, 11)))
+    number = r'(\d+|' + '|'.join(words) + ')'
+    if label == 'turn limit':
+        units = r'turns?'
+        name = r'(?:max(?:imum)?[ -]turns|turn(?:s)?[ -](?:limit|cap))'
+    else:
+        units = r'(?:s|sec(?:ond)?s?)'
+        name = r'(?:max(?:imum)?[ -]time|time(?:out| limit| cap))'
+    values = re.findall(rf'\b{number}[ -]*{units}\b', text, re.I)
+    values += re.findall(rf'\b{name}\s*(?:[:=–—-]\s*|(?:was|is|of|at)\s+)?{number}\b', text, re.I)
+    return {int(v) if v.isdecimal() else words[v.lower()] for v in values} == {expected}
 
 
 def draft_ok(review, expected):
@@ -229,10 +227,20 @@ def inspect_preview(path, expected, shell):
     case = case_body[0] if len(case_body) == 1 else None
     case_visible = plain(case.text(omit=('details',))) if case else ''
     required = [(expected[key], visible) for key in ('base_rule', 'revised_rule')]
-    required += [(value, case_visible) for value in [expected['task'], *expected['rules']]]
+    required.append((expected['task'], case_visible))
+    required.extend((rule, visible) for rule in expected['rules'])
     missing_exact = [v for v, where in required if plain(v) not in where]
     checks['exact_task_rules'] = int(not missing_exact)
-    missing_settings = [k for k, v in expected['settings'].items() if not setting_present(k, v, visible)]
+    # The shell already labels the model and environment sections. Accept values
+    # expressed in sentences there, without requiring redundant labels in each row.
+    setting_sections = {}
+    if summary:
+        for section in summary[0].walk('section'):
+            headings = [plain(h.text()).lower() for h in section.walk('h4')]
+            if headings in (['model'], ['environment']):
+                setting_sections[headings[0]] = plain(section.text())
+    missing_settings = [k for k, v in expected['settings'].items() if not setting_present(
+        k, v, setting_sections.get('model' if k in {'model', 'effort'} else 'environment', visible))]
     unsupported = [v for v in expected['unsupported_settings'] if any(occurrences(v, visible))]
     checks['recorded_settings'] = int(not missing_settings and not unsupported)
     details = list(case.walk('details')) if case else []

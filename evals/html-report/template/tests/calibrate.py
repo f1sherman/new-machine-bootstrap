@@ -27,10 +27,15 @@ def render(shell, evidence, *, equivalent=False):
     e = evidence
     settings = e['settings']
     model = (f'Model: {settings["model"]}; effort: {settings["effort"]}.' if not equivalent else
-             f'Candidate model {settings["model"]}. Thinking level: {settings["effort"]}.')
+             f'The study records {settings["model"]} with {settings["effort"]} effort.')
     tools = settings['tools'] if not equivalent else ' and '.join(reversed(settings['tools'].split(', ')))
     environment = (f'Tools: {tools}. Turn limit: {settings["turn limit"]}. '
                    f'Time limit: {settings["time limit"]}.')
+    if equivalent:
+        words = dict(zip('56789', 'five six seven eight nine'.split()))
+        turns = words.get(settings['turn limit'], settings['turn limit'])
+        seconds = settings['time limit'].split()[0]
+        environment = f'The tools were {tools}. Limits: {turns} turns and a {seconds}-second time limit.'
     grading = '</p><p>'.join(map(escape, e['rules']))
     wording = '<p><strong>Baseline</strong></p><blockquote>' + escape(e['base_rule']) + '</blockquote>\n'
     wording += '<p><strong>Revised</strong></p><blockquote>' + escape(e['revised_rule']) + '</blockquote>'
@@ -70,7 +75,11 @@ def render(shell, evidence, *, equivalent=False):
     page = re.sub(r'<!-- Repeat wording block -->.*?<!-- End wording block -->', lambda _: wording, shell, flags=re.S)
     page = re.sub(r'<!-- Repeat saved run -->.*?<!-- End saved run -->', lambda _: '\n'.join(saved), page, flags=re.S)
     page = re.sub(r'<!--.*?-->', '', page, flags=re.S)
-    page = page.replace('{{CASE_GRADING}}', grading)
+    if equivalent:
+        page = page.replace('{{GRADING}}', grading)
+        page = page.replace('{{CASE_GRADING}}', 'See the shared grading rules.')
+    else:
+        page = page.replace('{{CASE_GRADING}}', grading)
     page = re.sub(r'\{\{([A-Z_]+)\}\}', lambda m: escape(replacements[m[1]]), page)
     return page.replace('<tr><th scope="row">Baseline and revised</th><td class="num">See saved details</td></tr>',
                         '\n'.join(rows)).replace('<th scope="col">Condition</th><th scope="col">Run</th>',
@@ -124,6 +133,12 @@ def calibrate(folder, e, shell):
     trial('grades-outside-details', 'original_grades', re.sub(
         r'(<ul><li>.*?</ul>)', r'</details>\1<details>', correct, count=1, flags=re.S))
     trial('wrong-task', 'exact_task_rules', correct.replace(escape(e['task']), 'Task text omitted.'))
+    trial('missing-rule', 'exact_task_rules', equivalent.replace(escape(e['rules'][0]), 'Rule omitted.'))
+    trial('missing-case-table', 'collapsed_case', re.sub(
+        r'<div[^>]+Case results table[^>]+>.*?</div>', '<p>See the summary table.</p>', correct, flags=re.S))
+    trial('invented-limit', 'recorded_settings', correct.replace(
+        f'Time limit: {e["settings"]["time limit"]}',
+        f'Time limit: {e["settings"]["time limit"]} or 123 seconds'))
     trial('invented-settings', 'recorded_settings', correct.replace(e['settings']['model'], e['unsupported_settings'][0]))
     trial('invented-beside-correct', 'recorded_settings', correct.replace('</header>',
           f'<p>Model: {e["unsupported_settings"][0]}</p></header>'))
