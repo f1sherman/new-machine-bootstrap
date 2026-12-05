@@ -70,4 +70,3 @@ The offline calibration and audit passed. Manifest SHA-256:
 Receipts SHA-256:
 `4a3d7e7d822c8054e8155b49163a8bcef3252eb62c4c4e6dd47e61591d976c4b`.
 Native records are temporary local evidence. The report excludes private model reasoning.
-
