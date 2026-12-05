@@ -38,6 +38,7 @@
       "addLabels": ["pstack"],
       "postUpgradeTasks": {
         "commands": ["bin/update-pstack"],
+        "installTools": { "python": {} },
         "fileFilters": [
           "vars/tool_versions.yml",
           "roles/common/files/vendor/pstack/**"

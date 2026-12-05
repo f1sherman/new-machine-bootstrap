@@ -142,12 +142,17 @@ Renovate checks that branch's digest through its `git-refs` datasource in the
 existing hourly workflow. Its pstack rule regenerates the snapshot and proposes
 a dependency PR containing both the new pin and the complete generated diff.
 
-The command allowlist permits exactly `bin/update-pstack` for this dependency.
+Renovate installs Python in its container before it runs `bin/update-pstack`.
+The command allowlist permits exactly that command for this dependency.
 Generated changes are limited to the version file and pstack vendor tree. The
 datasource has no release timestamps, so this dependency explicitly uses no
 minimum release age. Normal review and merge requirements still apply; this
 configuration does not enable automatic merging. Accepted updates reach machines
 through normal provisioning, not by an unreviewed background pull.
+
+If Renovate reports an artifact update problem, use the PR's rebase/retry
+checkbox after you fix the cause. Check that the PR contains both the new pin
+and the generated snapshot before merging.
 
 To regenerate or check the pin manually:
 
