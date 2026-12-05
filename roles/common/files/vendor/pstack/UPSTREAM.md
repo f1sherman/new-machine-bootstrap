@@ -1,9 +1,9 @@
 # Official pstack reference snapshot
 
-- Source: https://github.com/cursor/plugins/tree/6c011afe77bfca5e31f6b007b85547565a9a4105/pstack
-- Cleanup dependency: https://github.com/cursor/plugins/tree/6c011afe77bfca5e31f6b007b85547565a9a4105/cursor-team-kit/skills/deslop
-- Terminal harness dependency: https://github.com/cursor/plugins/tree/6c011afe77bfca5e31f6b007b85547565a9a4105/cursor-team-kit/skills/control-cli
-- Commit: `6c011afe77bfca5e31f6b007b85547565a9a4105` (both packages).
+- Source: https://github.com/cursor/plugins/tree/a0ddd1a6e4d568ff68fd6a7c3612192808f19c8e/pstack
+- Cleanup dependency: https://github.com/cursor/plugins/tree/a0ddd1a6e4d568ff68fd6a7c3612192808f19c8e/cursor-team-kit/skills/deslop
+- Terminal harness dependency: https://github.com/cursor/plugins/tree/a0ddd1a6e4d568ff68fd6a7c3612192808f19c8e/cursor-team-kit/skills/control-cli
+- Commit: `a0ddd1a6e4d568ff68fd6a7c3612192808f19c8e` (both packages).
 - Branch tracked by Renovate: `main`.
 - License: MIT, preserved in `LICENSE`.
 - Selected pstack paths: `skills/`, `agents/`, `docs/`, `README.md`, `LICENSE`, except upstream script tests selected by the rules below.
