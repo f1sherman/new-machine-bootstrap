@@ -37,18 +37,20 @@ subprocess.run([ROOT / 'bin/assemble-guidance', '--check', args.output, assemble
 assembled.unlink()
 base_rules = ROOT / 'roles/common/files/pi/base-fragments/08-prompt-evaluation.md'
 report_template = (ROOT / SKILL).with_name('report-template.md')
-(args.output / 'study.toml').write_text(f'''schema_version = 1
+assets = [(base_rules, 'environment/AGENTS.md'),
+          (report_template, 'environment/report-template.md')]
+if args.suite in {'review', 'review-order'}:
+    assets.extend((PACKAGE / 'review-checks' / name, f'tests/{name}')
+                  for name in ('verify.py', 'calibrate.py'))
+
+study = f'''schema_version = 1
 guidance_dir = "."
 fragment = "{target}"
 guidance_target = "skills/eval-design/SKILL.md"
 tasks = {json.dumps(str(PACKAGE / args.suite))}
 template = {json.dumps(str(PACKAGE / 'fixture'))}
-
-[[assets]]
-source = {json.dumps(str(base_rules))}
-destination = "environment/AGENTS.md"
-
-[[assets]]
-source = {json.dumps(str(report_template))}
-destination = "environment/report-template.md"
-''')
+'''
+for source, destination in assets:
+    study += (f'\n[[assets]]\nsource = {json.dumps(str(source))}\n'
+              f'destination = {json.dumps(destination)}\n')
+(args.output / 'study.toml').write_text(study)
