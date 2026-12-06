@@ -6,7 +6,7 @@ tool_versions:
     # renovate: datasource=github-releases depName=BurntSushi/ripgrep
     ripgrep: 16.0.0
     # renovate: datasource=github-releases depName=dandavison/delta
-    delta: 0.22.0
+    delta: 0.23.0
     # renovate: datasource=github-releases depName=tmux/tmux-builds
     tmux: v3.8
     # renovate: datasource=github-releases depName=neovim/neovim
