@@ -3,10 +3,9 @@
 Use the [shared runner](runner/README.md) for new fragment evals and migrations.
 Legacy runners remain historical evidence until migrated. They do not meet the
 new execution contract merely because they already use Docker or Harbor.
-When launching a child to reassess a fragment, use
-[the reassessment prompt](fragment-reassessment.md). Keep coordination in the
-parent thread and give each future fragment its own child thread and worktree.
-Refresh the inventory and incorporate reviewed process changes before launch.
+For a new or existing guidance fragment, follow the
+[guidance evaluation runbook](fragment-reassessment.md). It defines the purpose
+record, approval gates, report delivery, and the three-evaluation stability check.
 
 ## Execution contract
 
@@ -178,26 +177,17 @@ Raw evidence is temporary, not a permanent archive. Keep it in the ignored
 or retained when the worktree is retired. A later rerun is a new sample, not a
 replay of the original trial. Record any exception that requires retention.
 
-Attach a readable PR report: findings and coverage limits first, shared base
-cases and settings next, then exact variant changes and compact per-trial
-results. Use stable IDs and verify that the changes reconstruct the frozen
-inputs. Put actual outputs and original criterion scores/reasons in a readable
-appendix, with repeated material stored once. Keep raw audit data and controller
-source out of the main reading path. Verify the uploaded format opens as a
-readable document; a correct checksum does not establish this.
+Use the `eval-design` skill's [HTML report template](../roles/common/files/config/skills/common/eval-design/report-template.html)
+for every study report. Publish the reviewed HTML through the approved static
+report publisher and verify that the page renders before linking it for the
+current PR head. Keep a durable Markdown companion if the PR workflow requires
+one. Do not substitute Markdown for the HTML report.
 
 Report behavior by case and condition. Compare tokens only for matched trials
 that both succeeded. Keep failure usage in raw audit artifacts, not savings
 reports. Harbor input tokens include its cached-input count; do not add cache
 again. State the usage scope and distinguish candidate and judge costs.
 
-For this repository's fragment reassessment, recommend removal when a quality
-study within the agreed bounds cannot demonstrate a concrete need, including
-when the evidence remains inconclusive. The global default to retain untested
-safeguards does not exempt established prompt text in this program. Report
-coverage gaps, overlapping guards, and remaining risks. Uncertainty does not
-prove redundancy or safety. Leave runtime guards in place.
-
-The parent decides the fragment's disposition and approves production changes.
-A passing runner check is not a passing guidance study, and an eval link is not
-coverage proof. Record each fragment's disposition before selecting the next.
+An incomplete evaluation does not justify a guidance disposition. Follow the
+[runbook](fragment-reassessment.md) to close material gaps, agree on the decision
+with Brian, and ship. Leave runtime guards in place.
