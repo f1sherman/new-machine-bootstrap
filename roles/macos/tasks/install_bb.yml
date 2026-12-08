@@ -86,3 +86,21 @@
         - >-
           (bb_cli_status.stdout | from_json).shadowedBy is none or
           (bb_cli_status.stdout | from_json).shadowedBy.source not in ['machine', 'npm']
+
+    - name: Check how bb shows finished turns on the bb server
+      command: >-
+        {{ mise_bin }} exec node@{{ tool_versions.runtimes.node }} --
+        node {{ bb_bundled_cli }} settings completed-turns --json
+      register: bb_completed_turns
+      changed_when: false
+
+    - name: Show every step of finished Claude Code and Pi turns
+      command: >-
+        {{ mise_bin }} exec node@{{ tool_versions.runtimes.node }} --
+        node {{ bb_bundled_cli }} settings completed-turns
+        {{ item }} flat
+      loop: [claude-code, pi]
+      when: >-
+        (bb_completed_turns.stdout | from_json) |
+        selectattr('providerId', 'equalto', item) |
+        selectattr('completedTurnDisplay', 'ne', 'flat') | list | length > 0

@@ -45,6 +45,9 @@ A remote server receives the CLI command installation itself. The server must
 support that command. The skills go into `~/.agents/skills` and `~/.claude/skills`.
 An existing CLI installed by bb machine enrollment or npm is kept in place.
 
+Provisioning also sets bb to show every step of finished Claude Code and Pi
+turns, so no agent message is folded away. Other providers keep bb defaults.
+
 ## Linux Dev Host
 
 Clone the repository on the host and run:
