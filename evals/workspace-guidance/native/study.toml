@@ -1,5 +1,7 @@
 schema_version = 1
 guidance_dir = "../../../roles/common/files/pi/base-fragments"
+# Keep this pilot runnable after fragment removal; this is the pre-removal base.
+guidance_ref = "8f4ad5564f1771481639148001c9fb3aa803f997"
 fragment = "13-workspace-cleanup.md"
 tasks = "tasks"
 
