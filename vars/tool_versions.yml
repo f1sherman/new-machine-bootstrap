@@ -20,7 +20,7 @@ tool_versions:
 
   git_commits:
     # Renovate tracks the main branch digest; generation uses this exact SHA.
-    pstack: bcb1b6a7e2ff21ce0adcc5810bf5fbfb5879805a
+    pstack: ecaecf2a4bcdf75d2e0ebfcd3a20dcdbcb2320a8
 
   git_tags:
     # renovate: datasource=github-tags depName=f1sherman/agent-session-registry
