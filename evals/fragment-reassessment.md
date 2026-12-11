@@ -1,14 +1,22 @@
 # Reassess one guidance fragment
 
-Prompt revision: 6.
+Prompt revision: 7.
 
 ## Parent launch
 
-Keep orchestration in the parent thread. Launch one BB child thread with its own
-worktree for each future fragment. Supply the fragment, source ref, current
-inventory, open related work, and execution bound. Set a timeout that covers
-setup, the full matrix, and review. Complete parent review of one fragment's
-disposition before selecting the next.
+Keep orchestration in the parent thread. Launch one BB child in its own
+worktree for one [guidance fragment](../GLOSSARY.md) at a time. Record its
+disposition before selecting the next. Batch only if Brian explicitly requests it.
+
+Supply the exact removal, source ref, inventory, open related work, and setup
+bound. Resolve the latest Sol available for the native candidate workflow and
+pin the exact provider/model ID and effort in the assignment. For the current
+Pi workflow use medium effort. Stop if the required model is unavailable.
+
+Review the child's frozen design, calibration evidence, run bounds, and
+safety limits. Explicitly approve the paid matrix in that same child only
+when the measurement is ready. Set a timeout that covers the approved matrix
+and review. An incomplete measurement is a blocker, not evidence for removal.
 
 ## Child assignment
 
@@ -38,12 +46,15 @@ and the installed `eval-design` skill. Use the supplied worktree.
    Run generated code unprivileged inside the isolated container. Check that
    grading criteria, results, artifacts, and calibration fixtures are protected.
    Capture arguments independently of stdout and check real program output.
-5. Run `openai-codex/gpt-6.1-terra` with medium reasoning. Match complete current
-   guidance, that guidance minus exactly this fragment, and empty guidance.
-   Keep Pi's built-in prompt and all other inputs fixed. Keep execution attached
-   to a foreground command or registered job. On timeout, inspect the existing
-   run owner and process before recovery; collect existing trials without
-   duplicate inference. Behavioral failures remain results, not retry requests.
+5. Return the frozen design and calibration results to the parent. Wait for
+   explicit parent approval before starting any paid inference. Run the
+   approved matrix with the pinned model and effort; verify the effective
+   settings in native records. Compare current guidance, current minus exactly
+   this fragment, and an empty target. Keep built-in instructions and all
+   untargeted inputs fixed. Keep execution attached to a foreground command or
+   registered job. On timeout, inspect the run owner and process before recovery;
+   collect existing trials without duplicate inference. Behavioral failures
+   remain results, not retry requests.
 6. Inspect every candidate's tools, results, and final reply. Grade actual
    behavior and state, not claims. Apply presentation rules to the returned
    copy-paste answer rather than internal tool commands. Report task success,
