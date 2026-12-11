@@ -29,12 +29,18 @@ workspace rule only when one managed rule clearly matches the window. Unknown,
 titleless, and ambiguous windows remain where they are. Recovery does not keep
 running during normal work.
 
-After Safari launches, including after a crash, Hammerspoon starts one recovery
-run for Safari only. It waits at least 30 seconds and for restored windows to
-settle. It restores Personal, Development, and Work profile windows to workspaces
-2, 3, and 9 when one managed rule clearly matches. Unknown, titleless, and
-ambiguous windows stay unchanged. It stops after that run, so later manual moves
-are not undone. Switching to Safari or reloading Hammerspoon does not trigger it.
+Each new Safari browser window gets one placement run, including windows
+restored after a Safari restart. It waits at least 30 seconds and for that
+window's title and workspace to settle. It places Personal, Development, and Work
+profile windows in workspaces 2, 3, and 9 when one managed rule clearly matches.
+Unknown, titleless, and ambiguous windows stay unchanged. Only the new window is
+checked, so existing windows and later manual moves are not changed. Switching
+to Safari does not trigger placement. Reloading Hammerspoon leaves windows that
+are already open unchanged.
+
+OmniWM's own workspace rule is an initial default for the app, not for each
+profile. Without this recovery, additional Safari windows can open in the active
+workspace even when their profile rule names another workspace.
 
 Use this read-only command to inspect proposed repairs:
 
