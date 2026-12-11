@@ -24,6 +24,8 @@ cat >"$fake_bin/bb" <<'EOF'
 #!/usr/bin/env bash
 [[ "$*" == "thread list --include-hidden --json" ]] || exit 64
 [[ "${BB_FIXTURE_FAIL:-}" != "1" ]] || exit 1
+# Stands in for a node script that a project-pinned runtime cannot load.
+[[ "${BB_FIXTURE_NEUTRAL_CWD:-}" != "1" || "$PWD" == / ]] || exit 1
 cat "$BB_FIXTURE_THREADS"
 EOF
 chmod +x "$fake_bin/bb"
@@ -108,3 +110,12 @@ printf '[{"id":"thr_other","title":"Live","archivedAt":null,"environmentPath":"%
   "$REPO_END_SCRIPT") >/dev/null 2>&1 || fail "skip variable did not bypass the check"
 [[ ! -d "$WORKTREE" ]] || fail "skipped check left the worktree behind"
 printf 'ok  skip variable bypasses the check\n'
+
+make_merged_worktree neutral-cwd
+printf '[]\n' >"$TMPROOT/threads.json"
+(cd "$WORKTREE" && BB_FIXTURE_NEUTRAL_CWD=1 HOME="$TMPROOT/home" \
+  PATH="$fake_bin:$PATH" BB_FIXTURE_THREADS="$TMPROOT/threads.json" \
+  "$REPO_END_SCRIPT") >"$TMPROOT/out" 2>"$TMPROOT/err" ||
+  fail "bb lookup ran inside the project directory: $(<"$TMPROOT/err")"
+[[ ! -d "$WORKTREE" ]] || fail "neutral-directory cleanup left the worktree behind"
+printf 'ok  bb lookup runs outside the project directory\n'
