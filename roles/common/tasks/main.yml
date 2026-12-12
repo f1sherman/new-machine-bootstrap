@@ -158,12 +158,6 @@
     - { name: tmux-restore-handler-claude_session_id, mode: '0755' }
     - { name: tmux-restore-handler-pi_session_file, mode: '0755' }
 
-- name: Install Pi friction helper
-  copy:
-    src: bin/pi-friction
-    dest: '{{ ansible_facts["user_dir"] }}/.local/bin/pi-friction'
-    mode: '0755'
-
 - name: Install Pi session staleness publisher
   copy:
     src: bin/pi-session-staleness-publish
@@ -2602,6 +2596,19 @@
     - z-spec-to-pr
     - z-spec-first
     - z-quick-pr
+
+- name: Remove retired Pi friction helper and saved state
+  tags: [pi-guidance]
+  vars:
+    friction_xdg_state_home: '{{ ansible_facts["env"].XDG_STATE_HOME | default("") }}'
+  file:
+    path: '{{ item }}'
+    state: absent
+  loop: >-
+    {{ ([ansible_facts["user_dir"] ~ "/.local/bin/pi-friction",
+         ansible_facts["user_dir"] ~ "/.local/state/pi/friction"] +
+        ([friction_xdg_state_home ~ "/pi/friction"]
+         if friction_xdg_state_home is match("^/") else [])) | unique }}
 
 - name: Define managed skill deployment paths
   tags: [managed-skills, pi-guidance]
