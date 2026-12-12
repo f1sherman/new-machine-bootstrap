@@ -87,7 +87,9 @@ and deletion checks.
 On machines where NMB installs Pi, provisioning sets new sessions to the newest
 numbered Sol model in the installed `openai-codex` catalog, with `medium`
 thinking. A new Sol release becomes the default when you provision with a Pi
-version that includes it. Existing sessions keep their saved model.
+version that includes it. Provisioning clears any saved thinking level for the
+selected Sol model so it uses `medium`. Existing sessions keep their saved model.
+Project settings and explicit model lists can still override the startup default.
 
 ## External Pi runtime ownership
 
