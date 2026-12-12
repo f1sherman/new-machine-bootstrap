@@ -82,6 +82,13 @@ BB-owned checkouts still reject `repo-end --closed`. Uncertain BB ownership
 fails closed. Standalone repository cleanup keeps its existing merge-proof
 and deletion checks.
 
+## Pi startup defaults
+
+On machines where NMB installs Pi, provisioning sets new sessions to the newest
+numbered Sol model in the installed `openai-codex` catalog, with `medium`
+thinking. A new Sol release becomes the default when you provision with a Pi
+version that includes it. Existing sessions keep their saved model.
+
 ## External Pi runtime ownership
 
 Provisioning normally installs its pinned Pi runtime through mise. If a separate installer owns Pi, complete and verify that installation first. Then create `~/.config/new-machine-bootstrap/external-pi-runtime` containing the absolute path to its `@earendil-works/pi-coding-agent` package root, followed by a newline.

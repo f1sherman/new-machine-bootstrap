@@ -89,6 +89,11 @@
   check_mode: false
 
 - name: Merge managed Pi settings
+  vars:
+    startup_settings:
+      defaultProvider: openai-codex
+      defaultModel: "{{ pi_codex_models.latestSol }}"
+      defaultThinkingLevel: medium
   set_fact:
     pi_merged_settings: >-
       {{ pi_settings | combine({
@@ -100,7 +105,7 @@
         'showCacheMissNotices': true,
         'packages': pi_preserved_packages,
         'subagents': {'agentOverrides': pi_subagent_main_worktree_guard_overrides}
-      }, recursive=True) }}
+      }, startup_settings if pi_codex_models is defined else {}, recursive=True) }}
 
 - name: Write merged Pi settings.json
   copy:

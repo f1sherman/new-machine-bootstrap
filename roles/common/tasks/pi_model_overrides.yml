@@ -54,7 +54,7 @@
   when: not ansible_check_mode or pi_catalog_launcher_stat.stat.exists
 
 # Read the catalog installed by provisioning without a login or network request.
-- name: Find context windows in the managed Pi Codex catalog
+- name: Find context windows and the latest Sol in the managed Pi Codex catalog
   shell: |
     {{ pi_catalog_node.stdout | quote }} --input-type=module - {{ pi_catalog_launcher | quote }} <<'JS'
     import { realpathSync } from 'node:fs';
@@ -67,7 +67,14 @@
     });
     const models = runtime.getAllModels('openai-codex');
     if (!models.length) throw new Error('Pi Codex catalog is empty');
-    console.log(JSON.stringify(models.map(({ id, contextWindow }) => ({ id, contextWindow }))));
+    const latestSol = models.map(({ id }) => id)
+      .filter(id => /^gpt-\d+(?:\.\d+)*-sol$/.test(id))
+      .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0];
+    if (!latestSol) throw new Error('Pi Codex catalog has no numbered Sol model');
+    console.log(JSON.stringify({
+      latestSol,
+      windows: models.map(({ id, contextWindow }) => ({ id, contextWindow })),
+    }));
     JS
   register: pi_codex_catalog
   changed_when: false
@@ -77,10 +84,15 @@
 
 - name: Report an unavailable Codex catalog in check mode
   debug:
-    msg: "The installed Pi catalog could not be read. Skipping catalog-based overrides in this preview."
+    msg: "The installed Pi catalog or a numbered Sol model is unavailable. Skipping catalog-based settings in this preview."
   when:
     - ansible_check_mode
     - pi_codex_catalog.rc | default(1) != 0
+
+- name: Save Pi Codex catalog choices
+  set_fact:
+    pi_codex_models: "{{ pi_codex_catalog.stdout | from_json }}"
+  when: pi_codex_catalog.rc | default(1) == 0
 
 - name: Start with existing Pi model configuration
   set_fact:
@@ -98,7 +110,7 @@
     pi_merged_models: >-
       {{ pi_merged_models | combine({'providers': {'openai-codex': {'modelOverrides':
         {item.id: {'contextWindow': window | int}}}}}, recursive=True) }}
-  loop: "{{ (pi_codex_catalog.stdout if pi_codex_catalog.rc | default(1) == 0 else '[]') | from_json }}"
+  loop: "{{ pi_codex_models.windows | default([]) }}"
   when: (effective_window | int) != (window | int)
 
 - name: Ensure the Pi settings directory exists
