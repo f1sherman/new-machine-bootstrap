@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -690,6 +691,39 @@ def main():
     execute(output, manifest)
 
 
+def run_harbor(command, env, log, *, timeout=1800):
+    # Harbor can be waiting on Compose when its own deadline is reached.
+    # Stop host descendants before looking for containers they started.
+    with subprocess.Popen(command, env=env, stdout=log, stderr=subprocess.STDOUT,
+                          start_new_session=True) as process:
+        try:
+            status = process.wait(timeout=timeout)
+        except BaseException:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            raise
+        if status:
+            raise subprocess.CalledProcessError(status, command)
+
+
+def stop_trial_containers(job, env):
+    for record in sorted(job.glob('*/*-compose-project.json')):
+        project = json.loads(record.read_text())
+        if not isinstance(project, str) or not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', project):
+            raise ValueError('Invalid recorded Compose project')
+        query = ['docker', 'ps', '-aq', '--no-trunc', '--filter',
+                 'label=com.docker.compose.project=' + project]
+        ids = subprocess.check_output(query, env=env, timeout=15, text=True).split()
+        if ids:
+            if not all(re.fullmatch(r'[0-9a-f]{64}', item) for item in ids):
+                raise ValueError('Invalid Compose container ID')
+            subprocess.run(['docker', 'rm', '-f', *ids], env=env, check=True, timeout=30)
+        if subprocess.check_output(query, env=env, timeout=15, text=True).strip():
+            raise ValueError('Recorded Compose project still has containers: ' + project)
+
+
 def execute(output, manifest, *, build=True):
     if importlib.metadata.version("harbor") != HARBOR_VERSION:
         raise ValueError("Install the pinned Harbor version")
@@ -758,14 +792,19 @@ def execute(output, manifest, *, build=True):
         seal(output)
         try:
             with (output / f"{job}.log").open("w") as log:
-                subprocess.run(command, env=env, check=True, stdout=log, stderr=subprocess.STDOUT,
-                               timeout=1800)
+                run_harbor(command, env, log)
             report["results"].append(collect(output / "jobs" / job, row, pins, manifest["sidecar_image"]))
         except BaseException as error:
             pending['error'] = type(error).__name__ + ': ' + str(error)
-            save(output / "report.json", report)
-            save(output / "summary.json", summarize(report["results"]))
-            seal(output)
+            try:
+                stop_trial_containers(output / 'jobs' / job, env)
+            except Exception as cleanup_error:
+                pending['error'] += '; container cleanup failed: ' + str(cleanup_error)
+                print(pending['error'], file=sys.stderr)
+            finally:
+                save(output / "report.json", report)
+                save(output / "summary.json", summarize(report["results"]))
+                seal(output)
             raise
         report['errors'].remove(pending)
         save(output / "report.json", report)

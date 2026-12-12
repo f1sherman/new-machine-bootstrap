@@ -44,7 +44,7 @@ class ExecutionTests(unittest.TestCase):
                     patch.object(run, 'docker_environment', return_value={}), \
                     patch.object(run.socket, 'getaddrinfo', return_value=[(2, 1, 6, '', ('203.0.113.1', 443))]), \
                     patch.dict(os.environ, {'OPENAI_API_KEY': 'synthetic-not-a-credential'}), \
-                    patch.object(run.subprocess, 'run', side_effect=KeyboardInterrupt('Synthetic interruption')) as process:
+                    patch.object(run, 'run_harbor', side_effect=KeyboardInterrupt('Synthetic interruption')) as process:
                 with self.assertRaises(KeyboardInterrupt):
                     run.execute(output, manifest, build=False)
             process.assert_called_once()
