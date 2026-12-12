@@ -1326,7 +1326,6 @@
     {{ ('npm:@earendil-works/pi-coding-agent@' ~ tool_versions.runtimes.pi_coding_agent) if common_manage_pi_runtime else '' }}
   environment:
     AUBE_PARANOID: "true"
-    # Keep the per-platform packages eligible alongside the pinned Codex release.
     AUBE_MINIMUM_RELEASE_AGE_EXCLUDE: "@openai/codex,@openai/codex-darwin-arm64,@openai/codex-darwin-x64,@openai/codex-linux-x64,@openai/codex-linux-arm64,@openai/codex-win32-x64,@openai/codex-win32-arm64"
     MISE_NPM_PACKAGE_MANAGER: aube
     PATH: "{{ ansible_facts['user_dir'] }}/.local/bin:{{ ansible_facts['env']['PATH'] }}"

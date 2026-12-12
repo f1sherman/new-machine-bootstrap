@@ -1,5 +1,4 @@
 ---
-# Plugin names and destinations follow the pinned dotvim vimrc.
 vim_plugins:
   altercation/vim-colors-solarized: {branch: master, commit: 528a59f26d12278698bb946f8fb82a63711eec21}
   alvan/vim-closetag: {branch: master, commit: d0a562f8bdb107a50595aefe53b1a690460c3822}
