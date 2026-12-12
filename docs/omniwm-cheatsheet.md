@@ -87,9 +87,9 @@ shortcut does not show the bar.
 | `⌃⌥⇧←` `⌃⌥⇧→` `⌃⌥⇧↑` `⌃⌥⇧↓` | Move the focused window in that direction |
 | `⌥Return` | Toggle full-screen tiling for the focused window |
 | `⌥,` / `⌥.` | Cycle the focused column through useful widths |
-| `⌥-` / `⌥=` | Decrease or increase the focused column width |
+| `⌃⌥-` / `⌃⌥=` | Decrease or increase the focused column width |
 | `⌥⇧B` | Balance window sizes |
-| `⌥T` | Toggle tabs for a column that contains multiple windows |
+| `⌃⌥T` | Toggle tabs for a column that contains multiple windows |
 | `⌥⇧F` | Toggle full-width display for the focused column |
 
 Keep one window large most of the time. For a temporary side-by-side layout,
@@ -98,9 +98,9 @@ Use `⌥Return` when you want to return one window to a large view.
 
 ### Use tabbed columns
 
-`⌥T` changes how one column displays its windows. It does not combine separate
+`⌃⌥T` changes how one column displays its windows. It does not combine separate
 columns. First use `⌃⌥⇧←` or `⌃⌥⇧→` to move a window into the neighboring
-column. Then use `⌥T` to show one window at a time. Use `⌃⌥↑` and `⌃⌥↓` to
+column. Then use `⌃⌥T` to show one window at a time. Use `⌃⌥↑` and `⌃⌥↓` to
 change the active window in that column.
 
 ### Temporarily use the full width
@@ -203,15 +203,18 @@ already easier to reach with its direct workspace key.
 1. Bring both windows to the same workspace.
 2. Use `⌃⌥Arrow` to focus each window.
 3. Use `⌃⌥⇧Arrow` to put them side by side.
-4. Use `⌥,`, `⌥.`, `⌥-`, or `⌥=` to adjust their widths.
+4. Use `⌥,`, `⌥.`, `⌃⌥-`, or `⌃⌥=` to adjust their widths.
 5. Move the temporary window home when finished.
 
-## Shortcuts that remain standard macOS behavior
+## Shortcuts reserved for other apps
 
 | Shortcut | Action |
 | --- | --- |
 | `⌥←` / `⌥→` | Move by one word in text |
 | `⌥⇧←` / `⌥⇧→` | Select text by word |
 | `⌘⇧[` / `⌘⇧]` | Change Ghostty tabs |
+| `⌥-` | Split the tmux pane into top and bottom panes |
+| `⌥=` | Arrange tmux panes side by side at equal widths |
+| `⌥T` | Open a new tmux window |
 
 OmniWM must not claim these shortcuts.
