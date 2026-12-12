@@ -139,24 +139,25 @@ Keep credentials, private data, and provider reasoning out of Git.
 Document commands to run fresh comparisons against the current production
 artifact. Freeze generated fixtures before model calls and retain safety controls.
 
-Build every eval report from the [HTML report template](report-template.html).
-Use the [Markdown companion](report-template.md) for section guidance and for
-a rendered Markdown record when the PR cannot link to hosted HTML. For every
-PR containing or relying on evals, attach the report and link it from the
-description. Start with the question and tested scope; include coverage gaps
-and findings. Define shared base cases and settings once. Give
-each variant a stable ID and an exact change from its named base; verify that
-applying the changes reconstructs every frozen input. Identify policy, model,
-effort, tools and limits separately from task changes.
+The report is a filled, standalone [HTML report](report-template.html).
+Use that template for every eval, including incomplete runs. The
+[Markdown companion](report-template.md) can guide the sections or provide a
+second record; it does not replace the HTML. Start with the question, tested
+scope, coverage gaps, and findings. Define shared base cases and settings
+once. Give each variant a stable ID and exact change from its named base.
+Verify that applying the changes reconstructs every frozen input. Identify
+policy, model, effort, tools and limits separately from task changes.
 
-Save a filled, standalone HTML preview before handing off the report, even
-if hosting is unavailable or the work stops at a PR draft. Check the saved
-file offline, in a browser if available. Under each case, use one collapsed
-details block. Keep the case results table visible above that block. Put each
-run's actual output next to its original criterion scores and reasons. Check
-the exact task, rules, and recorded settings.
-When hosting is unavailable, keep the Markdown report link in the PR and give
-the local preview path separately.
+Before handoff, open the saved HTML in a browser. Keep one collapsed details
+block per case below the visible results table. Put each run's actual output
+next to its original scores and reasons. Check exact tasks, rules and settings.
+
+For every PR containing or relying on evals, use the approved static HTML
+publisher. Review the exact bytes for safe disclosure. Publish for the current
+PR head, verify that the URL opens the rendered report, and link it in the PR
+description. Keep a durable Markdown companion if required by the PR workflow.
+If hosting or access is blocked, deliver the standalone HTML and report the
+publication blocker. Do not call the report published or substitute Markdown.
 
 Show compact results for every condition and repetition, including baselines,
 ablations, controls, calibrations, failures and incomplete attempts. Reference
