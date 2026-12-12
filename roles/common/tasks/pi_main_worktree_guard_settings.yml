@@ -91,15 +91,29 @@
 - name: Require a numbered Sol model for the managed Pi startup default
   fail:
     msg: "The installed Pi Codex catalog has no numbered Sol model. Install a Pi version that includes Sol."
-  when: pi_codex_models is defined and pi_codex_models.latestSol is none
+  when:
+    - not ansible_check_mode
+    - pi_codex_models is defined and pi_codex_models.latestSol is none
+
+- name: Let the selected Sol model use the default thinking level
+  vars:
+    model_key: "openai-codex/{{ pi_codex_models.latestSol }}"
+    levels: "{{ pi_settings.get('modelThinkingLevels', {}) }}"
+  set_fact:
+    pi_settings: >-
+      {{ pi_settings | combine({'modelThinkingLevels': levels | dict2items |
+        rejectattr('key', 'equalto', model_key) | items2dict}) }}
+  when:
+    - pi_codex_models is defined and pi_codex_models.latestSol is not none
+    - model_key in levels
 
 - name: Merge managed Pi settings
   vars:
+    manage_startup: "{{ pi_codex_models is defined and pi_codex_models.latestSol is not none }}"
     startup_settings:
       defaultProvider: openai-codex
       defaultModel: "{{ pi_codex_models.latestSol }}"
       defaultThinkingLevel: medium
-      modelThinkingLevels: "{{ {'openai-codex/' ~ pi_codex_models.latestSol: 'medium'} }}"
   set_fact:
     pi_merged_settings: >-
       {{ pi_settings | combine({
@@ -111,7 +125,7 @@
         'showCacheMissNotices': true,
         'packages': pi_preserved_packages,
         'subagents': {'agentOverrides': pi_subagent_main_worktree_guard_overrides}
-      }, startup_settings if pi_codex_models is defined else {}, recursive=True) }}
+      }, startup_settings if manage_startup else {}, recursive=True) }}
 
 - name: Write merged Pi settings.json
   copy:
