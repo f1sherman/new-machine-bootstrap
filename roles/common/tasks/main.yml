@@ -2597,18 +2597,23 @@
     - z-spec-first
     - z-quick-pr
 
-- name: Remove retired Pi friction helper and saved state
+- name: Remove retired Pi friction helper and default state
+  tags: [pi-guidance]
+  file:
+    path: '{{ ansible_facts["user_dir"] }}/{{ item }}'
+    state: absent
+  loop:
+    - .local/bin/pi-friction
+    - .local/state/pi/friction
+
+- name: Remove retired Pi friction state under XDG_STATE_HOME
   tags: [pi-guidance]
   vars:
     friction_xdg_state_home: '{{ ansible_facts["env"].XDG_STATE_HOME | default("") }}'
   file:
-    path: '{{ item }}'
+    path: '{{ friction_xdg_state_home }}/pi/friction'
     state: absent
-  loop: >-
-    {{ ([ansible_facts["user_dir"] ~ "/.local/bin/pi-friction",
-         ansible_facts["user_dir"] ~ "/.local/state/pi/friction"] +
-        ([friction_xdg_state_home ~ "/pi/friction"]
-         if friction_xdg_state_home is match("^/") else [])) | unique }}
+  when: friction_xdg_state_home is match('^/')
 
 - name: Define managed skill deployment paths
   tags: [managed-skills, pi-guidance]
