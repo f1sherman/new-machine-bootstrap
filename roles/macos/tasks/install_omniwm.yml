@@ -371,7 +371,7 @@
     dest: "{{ ansible_facts['user_dir'] }}/.hammerspoon/omniwm_photos.lua"
     mode: '0644'
 
-- name: Install Safari restart workspace recovery watcher
+- name: Install one-time Safari window placement watcher
   copy:
     src: hammerspoon/omniwm_safari_recovery.lua
     dest: "{{ ansible_facts['user_dir'] }}/.hammerspoon/omniwm_safari_recovery.lua"
