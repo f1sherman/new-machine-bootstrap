@@ -1,0 +1,62 @@
+---
+- name: Create the local Claude plugin marketplace directory
+  file:
+    path: '{{ claude_review_marketplace }}/.claude-plugin'
+    state: directory
+    mode: '0755'
+
+- name: Write the pinned Claude review plugin catalog
+  copy:
+    dest: '{{ claude_review_marketplace }}/.claude-plugin/marketplace.json'
+    mode: '0644'
+    content: |
+      {
+        "name": "nmb-managed",
+        "owner": {"name": "new-machine-bootstrap"},
+        "plugins": [{
+          "name": "pr-review-toolkit",
+          "source": {
+            "source": "git-subdir",
+            "url": "https://github.com/anthropics/claude-plugins-official.git",
+            "path": "plugins/pr-review-toolkit",
+            "ref": "main",
+            "sha": "{{ tool_versions.git_commits.claude_plugins }}"
+          }
+        }]
+      }
+
+- name: Apply the pinned Claude review plugin
+  shell: |
+    set -eu
+    installed_commit() {
+      if [ -f "$inventory" ]; then
+        jq -r --arg id "$1" '.plugins[$id][]? | select(.scope == "user") | .gitCommitSha // "unknown"' "$inventory"
+      fi
+    }
+
+    inventory="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json"
+    managed='pr-review-toolkit@nmb-managed'
+    previous='pr-review-toolkit@claude-plugins-official'
+    commit=$(installed_commit "$managed")
+    if [ "$commit" != "$PLUGIN_COMMIT" ]; then
+      # The plugin updater compares versions, not commits.
+      if [ -n "$commit" ]; then
+        "$CLAUDE" plugin uninstall --scope user "$managed"
+      fi
+      "$CLAUDE" plugin install --scope user --marketplace "$MARKETPLACE" pr-review-toolkit
+      test "$(installed_commit "$managed")" = "$PLUGIN_COMMIT"
+      echo changed
+    fi
+    if [ -n "$(installed_commit "$previous")" ]; then
+      "$CLAUDE" plugin uninstall --scope user "$previous"
+      echo changed
+    fi
+  args:
+    executable: /bin/bash
+  environment:
+    CLAUDE: '{{ ansible_facts["user_dir"] }}/.local/bin/claude'
+    MARKETPLACE: '{{ claude_review_marketplace }}'
+    PLUGIN_COMMIT: '{{ tool_versions.git_commits.claude_plugins }}'
+    DISABLE_AUTOUPDATER: '1'
+  register: claude_review_install
+  changed_when: "'changed' in claude_review_install.stdout_lines"

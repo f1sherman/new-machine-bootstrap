@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended"],
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
   "minimumReleaseAge": "7 days",
   "labels": ["dependencies"],
   "gitIgnoredAuthors": ["pr-upkeeper@brianjohn.com"],
@@ -19,6 +19,26 @@
     },
     {
       "customType": "regex",
+      "description": "Pinned source checkouts in vars/tool_versions.yml",
+      "managerFilePatterns": ["/^vars/tool_versions\\.yml$/"],
+      "matchStrings": [
+        "# renovate: git-ref=(?<depName>[^\\s]+) branch=(?<currentValue>[^\\s]+)\\n\\s+[a-z_]+: (?<currentDigest>[0-9a-f]{40})"
+      ],
+      "packageNameTemplate": "https://github.com/{{{depName}}}.git",
+      "datasourceTemplate": "git-refs"
+    },
+    {
+      "customType": "regex",
+      "description": "Pinned Vim plugin checkouts",
+      "managerFilePatterns": ["/^vars/vim_plugins\\.yml$/"],
+      "matchStrings": [
+        "(?<depName>[^\\s]+/[^\\s]+): \\{branch: (?<currentValue>[^\\s,]+), commit: (?<currentDigest>[0-9a-f]{40})\\}"
+      ],
+      "packageNameTemplate": "https://github.com/{{{depName}}}.git",
+      "datasourceTemplate": "git-refs"
+    },
+    {
+      "customType": "regex",
       "description": "Pinned tool versions in vars/tool_versions.yml",
       "managerFilePatterns": [
         "/^vars/tool_versions\\.yml$/"
@@ -30,10 +50,15 @@
   ],
   "packageRules": [
     {
+      "description": "Track branch digests without treating branch names as versions",
+      "matchDatasources": ["git-refs"],
+      "versioning": "exact",
+      "minimumReleaseAge": "0 days"
+    },
+    {
       "description": "Regenerate official pstack after main branch digest updates",
       "matchManagers": ["custom.regex"],
       "matchPackageNames": ["https://github.com/cursor/plugins.git"],
-      "minimumReleaseAge": "0 days",
       "commitMessageTopic": "pstack",
       "addLabels": ["pstack"],
       "postUpgradeTasks": {

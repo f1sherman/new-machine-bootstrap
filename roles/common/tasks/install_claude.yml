@@ -1,0 +1,34 @@
+---
+- name: Create Claude version directory
+  file:
+    path: '{{ claude_binary | dirname }}'
+    state: directory
+    mode: '0755'
+
+- name: Check for the pinned Claude Code binary
+  stat:
+    path: '{{ claude_binary }}'
+  register: claude_binary_stat
+
+- name: Download the pinned Claude Code binary
+  when: not claude_binary_stat.stat.exists and not ansible_check_mode
+  block:
+    - name: Get checksums for the pinned Claude Code release
+      uri:
+        url: '{{ claude_release_url }}/manifest.json'
+        return_content: true
+      register: claude_release_manifest
+
+    - name: Install the verified Claude Code binary
+      get_url:
+        url: '{{ claude_release_url }}/{{ claude_platform }}/claude'
+        checksum: "sha256:{{ (claude_release_manifest.content | from_json).platforms[claude_platform].checksum }}"
+        dest: '{{ claude_binary }}'
+        mode: '0755'
+
+- name: Select the pinned Claude Code version
+  file:
+    src: '{{ claude_binary }}'
+    dest: '{{ ansible_facts["user_dir"] }}/.local/bin/claude'
+    state: link
+    force: true

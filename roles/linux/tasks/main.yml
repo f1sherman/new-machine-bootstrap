@@ -1,11 +1,6 @@
 ---
-- name: Clone tmux plugin manager (tpm)
-  git:
-    repo: 'https://github.com/tmux-plugins/tpm'
-    dest: '{{ ansible_facts["user_dir"] }}/.tmux/plugins/tpm'
-    depth: 1
-    version: "{{ tool_versions.git_tags.tpm }}"
-    update: yes
+- name: Install pinned tmux plugins
+  import_tasks: '{{ playbook_dir }}/roles/common/tasks/install_tmux_plugins.yml'
 
 - name: Copy tmux configuration for Linux
   copy:
@@ -14,24 +9,6 @@
     mode: 0644
     backup: yes
   notify: Reload tmux config
-
-- name: Install tmux plugins via tpm
-  shell: |
-    # Start a temporary detached tmux session to set environment, then install plugins.
-    tmux new-session -d -s tpm_install
-    tpm_session_id="$(tmux display-message -p -t tpm_install '#{session_id}')"
-    tmux set-environment -g TMUX_PLUGIN_MANAGER_PATH ~/.tmux/plugins/
-    ~/.tmux/plugins/tpm/bin/install_plugins
-    tmux kill-session -t "$tpm_session_id" 2>/dev/null || true
-  args:
-    executable: /bin/bash
-    creates: '{{ ansible_facts["user_dir"] }}/.tmux/plugins/tmux-resurrect'
-
-- name: Install tmux-resurrect Neovim restore strategy
-  copy:
-    src: '{{ playbook_dir }}/roles/common/files/tmux-resurrect-strategies/nvim_nmb.sh'
-    dest: '{{ ansible_facts["user_dir"] }}/.tmux/plugins/tmux-resurrect/strategies/nvim_nmb.sh'
-    mode: '0755'
 
 - name: Check if fzf shell directory exists
   stat:

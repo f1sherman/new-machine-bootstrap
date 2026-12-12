@@ -175,7 +175,7 @@
 - name: Install mise
   shell: |
     set -o pipefail
-    curl -fsSL https://mise.run | sh
+    curl -fsSL "https://github.com/jdx/mise/releases/download/${MISE_VERSION}/install.sh" | sh
   args:
     executable: /bin/bash
   environment:
