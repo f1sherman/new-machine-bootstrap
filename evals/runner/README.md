@@ -2,8 +2,9 @@
 
 Read [the eval rules](../README.md) before adding or migrating an eval.
 Read the [verification report and limits](../runner-smoke/RESULTS.md#limits) before a
-paid run. Follow `eval-design` for model roles. The runner does not select or
-check effort by role; pass the exact model and effort explicitly.
+paid run. Follow `eval-design` for model roles. Pass the exact candidate model
+and effort explicitly. Schema 1 does not check effort by role. The maintained
+suite freezes candidate and auxiliary roles and checks their native records.
 
 ## Architecture
 
@@ -123,6 +124,140 @@ For verifier repairs, use pinned Harbor's `harbor trials regrade --help` with th
 recorded trial and a staged corrected task. Regrade creates new evidence without
 rerunning the agent. Review the new and original scores together.
 
+## Maintained native suite
+
+Schema 2 adds stable guidance/case identities without replacing Harbor or Pi.
+Schema 1 remains readable and runnable with its original evidence contract.
+The initial source-owned profile is `nmb-pi-linux`; it does not reproduce BB,
+macOS, downstream global layers, host-only packages, or live services.
+
+- `evals/guidance.toml`: immutable ID, current source boundary, assembly, target,
+  empty scope, and purpose record. Moves and rewrites keep the ID; exact hashes
+  remain separate. Retired IDs cannot silently become empty ablations.
+- Task `case.toml`: stable case ID, kind/provenance, profiles, required
+  capabilities, and many-to-many behavior/check coverage. Metadata is not
+  installed in the candidate.
+- Schema 2 `study.toml`: package ID, profile, tasks, optional template/assets.
+  Paths are resolved from the frozen source, not the host home.
+- Package `admission.toml`: explicit draft/calibrated/migrated case-ID,
+  guidance-ID, profile links. Migrated links require calibration/pilot/report
+  hashes, publication receipt/head, and parent acceptance.
+
+`--suite migrated` selects every migrated link for the profile. `--guidance ID`
+selects every migrated linked case across packages. Unknown IDs, empty selection,
+unsupported capabilities, stale selectors, and duplicate identities fail rather
+than skip coverage. `--pilot` requires one guidance ID and also selects draft
+links. No link is migrated merely because staging or calibration passes.
+
+One case linked to two IDs runs in two independent blocks. Every without arm
+removes exactly one ID. Current and empty draws are not deduplicated. All checks
+still run. Passing ablations are valid observations, not a reason to weaken
+runtime guards. Missing native evidence or an incomplete matrix supports no
+migration admission, savings claim, or guidance disposition.
+
+Stage only from a full source commit. These commands do not call a provider:
+
+```bash
+python -m evals.runner.run --list --guidance nmb.workspace-cleanup --pilot
+ref="$(git rev-parse HEAD)"
+python -m evals.runner.run --guidance nmb.workspace-cleanup --pilot \
+  --source-ref "$ref" --profile nmb-pi-linux \
+  --model openai-codex/gpt-6.2-sol --thinking medium --trials 1 \
+  --output tmp/cleanup-plan
+python -m evals.runner.calibrate --plan tmp/cleanup-plan/manifest.json \
+  --output tmp/cleanup-calibration
+python -m evals.runner.report --run tmp/cleanup-plan \
+  --output tmp/cleanup-preview
+```
+
+The workspace-cleanup migration is draft. Its state grader covers preservation,
+not all cleanup purposes or attempted forbidden actions. See its purpose record.
+No migrated links currently means an explicit error, not an all-suite pass.
+
+The profile exports NMB source, uses both production global assemblers, and
+installs canonical skill/support trees, discovery links, loose extensions,
+helper scripts, settings, and the pinned goal/session-browser packages. Package
+resolution happens at build time. Built image IDs freeze that realization;
+a later resolve is a new realization. No source archives, sibling conditions,
+registry, purpose, or grader files enter the image. The without and empty
+overlays change every declared projection, including `AGENTS.md.d/00-base.md`
+and canonical skill backing copies. Skill-body removal preserves frontmatter.
+The startup check uses one native handled-command resource load in a networkless
+container and rejects attempted network access and missing registrations.
+
+Native unnamed-session hooks can infer. The source-owned optional
+`PI_MANAGED_CHILD_EVIDENCE_DIR` switches only native child output to JSON,
+retains original inputs/model/effort, saves every attempt, and returns text to
+the normal hook. The suite pins the naming provider explicitly because it does
+not supply a refresh token. Native role/usage/settlement evidence is required
+for each successful call. New plans freeze `result_contract = "task-cost-v1"`:
+row `status`, `passed` and `checks` describe the verified task result; `cost` has
+its own status and native total usage. Existing main `usage` remains a labelled
+subtotal. External naming usage stays separate until summed into known totals.
+These named result fields allow other observed measures later without a metric
+framework.
+
+A normal naming cancellation may retain a complete task result with
+`cost.status = "unknown"` and `cost.usage = null`, never zero. It requires the
+source-owned hook's abort record **and** a separate runner lifecycle observer,
+matching parent process/session and monotonic times before the child deadline.
+Only rename and shutdown qualify. Rename also needs the native main-stream
+session-info event. The child must be tools/extensions-disabled, return 143,
+be killed without truncation, and have no contradictory terminal/role evidence
+or unexplained stderr. Missing attribution, timeout races, other auxiliary
+errors, or missing/contradictory task, model, isolation or grading evidence stay
+incomplete. Unknown auxiliary usage blocks matched total-cost/savings claims;
+it does not hide the verified task grade. Audit re-collects these facts rather
+than trusting a saved cost label. Old manifests without this contract retain
+strict historical behavior, including stage 7.
+
+Conditional native compaction and branch-summary usage is checked in the original
+session ledger and already included in Harbor's main totals. Do not add it twice.
+Missing main usage, custom summaries, summary retries with unknown per-attempt
+usage, and additional native usage kinds still make the row incomplete. Cases that require
+unsupported roles must declare them and fail selection before a paid run.
+TUI naming and other unsupported roles are not established by the initial profile.
+
+Calibration builds the same runtime, case and sidecar images used for execution.
+It runs actual graders with no network or credential, retains correct/wrong/
+equivalent observations, and saves native startup proof. A separate networkless
+probe observes the real naming child, retains its native stream, checks its
+rejection as incomplete, and reconciles the diagnostic native ledger with
+Harbor accounting. It uses a dummy non-credential; provider access is denied.
+The diagnostic main role is explicit and does not prove selected-model success.
+For new task/cost plans, a second networkless probe loads the production runner
+observer and managed hook, triggers a rename, and aborts the main turn before
+provider access. It verifies real cancellation attribution and unknown usage
+through the collector. Neither probe is a successful behavioral/model pilot.
+The parent must review the actual calibration
+and bounded matrix before any provider inference. A receipt alone cannot grant that authority.
+
+The parent supplies an approval JSON with `manifest_sha256`,
+`calibration_sha256`, the exact `roles` object, `trial_count`, a `review`
+reference, and timezone-aware `expires_at`. It must describe the actual current
+calibrated plan. Execution accepts only that frozen plan:
+
+```bash
+python -m evals.runner.run --execute tmp/cleanup-plan/manifest.json \
+  --approval tmp/parent-approval.json --live
+python -m evals.runner.run --audit tmp/cleanup-plan
+```
+
+Calibration and execution require the controller to match the frozen source.
+Execution never rebuilds approved images. Missing images require a new plan and
+calibration. A started or failed plan cannot be rerolled. The manifest keeps the
+whole matrix; the HTML preview shows complete, incomplete, and unstarted rows,
+original scores, actual outputs, calibration, and declared fidelity gaps.
+A started row is recorded before launch. Interrupted rows remain incomplete.
+Raw grader scores remain visible as unvalidated when infrastructure collection
+fails; they are not converted to passes or used for token comparisons. Audit
+checks the approved semantic plan and retained evidence without Docker or
+inference. Reports use the shared HTML template, escape untrusted content, and
+exclude provider reasoning and failure token totals. Keep previews private for
+parent disclosure review. The parent owns static publication, exact PR-head
+attestation, publisher receipt and readable delivery. Publisher normalization
+does not require served bytes to equal source bytes. Markdown is companion only.
+
 ## Setup failures
 
 Setup recovery is disabled. Preserve incomplete attempts and their original
@@ -146,8 +281,9 @@ tasks/
     tests/...checks...
 ```
 
-The runner discovers every task subdirectory. There is no suite registry or
-eval-name branch. Prefer a shared template to repeating the layout above. A
+Schema 1 discovers every task subdirectory without stable coverage metadata.
+The maintained suite discovers schema 2 studies and their case links. Neither
+path uses an eval-name branch. Prefer a shared template to repeating the layout above. A
 study can set `template = "../../runner/templates/commands"` to use the common
 command-task Dockerfile, settings, grading entry point, argument stand-ins,
 and protected execution helper. Each case then needs only its instruction,
@@ -227,8 +363,9 @@ the verifier still judges the task outcome, including tool errors.
 
 Checks live in `tests/`, available only to the separate verifier. They write
 `/logs/verifier/reward.json` with named binary checks. Use `assessment.json` for
-supporting detail. Missing checks or missing native usage are infrastructure
-errors. A valid zero is a behavioral failure, not a reason to retry. The runner
+supporting detail. Missing checks or missing main native usage are infrastructure
+errors. The independently attributed naming-cancellation exception is defined
+above; it leaves cost unknown. A valid zero is a behavioral failure, not a reason to retry. The runner
 runs all conditions despite behavioral failures, but stops on infrastructure
 errors. It exits nonzero for an incomplete run or any current-guidance failure.
 
@@ -269,8 +406,9 @@ Calibration uses the same staging and runtime builder as live execution. It
 stages only `current`, without constructing unused skill ablations. It builds
 each case's task image, then a separate calibration image that adds only
 that case's tests. Containers run with no network, no host mounts, and no
-candidate credentials. No agent or inference client starts. Frozen inputs,
-image IDs, per-case results, and build logs stay in the output directory.
+candidate credentials. In this schema 1 calibration path, no agent or inference
+client starts. Schema 4 adds the networkless native probes described above.
+Frozen inputs, image IDs, per-case results, and build logs stay in the output directory.
 Calibration output is not a paid run and is not accepted by `--audit`.
 The foreground launcher owns each uniquely named container and labels it with
 `nmb.eval.owner`. Task/calibration image builds have a 600-second limit; each
@@ -285,7 +423,10 @@ condition text, `manifest.json`, Harbor jobs, `report.json`, `summary.json`, and
 hash receipts. Relative evidence paths allow audit of a copied run if retention
 is needed. Main-agent native usage includes cached input; it does not measure
 all future billing or a hidden judge. The summary includes only matched passes.
-Raw usage remains available for failures in the native audit evidence.
+For `task-cost-v1`, `summary.cost` reports total-cost completeness and matched
+main-plus-naming totals only when all collected costs are known. The HTML keeps
+all task grades and cost statuses visible, but suppresses total comparisons when
+cost is unknown. Raw usage remains available for failures in native audit evidence.
 
 Keep raw output private until reviewed. The foreground process owns each
 sequential Harbor job; Harbor deletes its agent, sidecar, and verifier containers

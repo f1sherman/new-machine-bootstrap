@@ -45,7 +45,13 @@ run in a container. Report those results separately from workflow trials.
 ## Package and guidance conventions
 
 Each package has a `study.toml`, a README with the question and decision rule,
-and ordinary Harbor tasks. `study.toml` points to a guidance-fragment directory,
+and ordinary Harbor tasks. The maintained schema 2 suite uses stable guidance
+and case IDs, many-to-many coverage, an installation profile, and explicit
+migration admission. See the [suite contract](runner/README.md#maintained-native-suite).
+Draft links need a single-ID pilot; historical studies are not automatically
+admitted. Unsupported or empty selections fail explicitly.
+
+Historical schema 1 `study.toml` points to a guidance-fragment directory,
 one selected fragment, and the task directory. An optional full-commit
 `guidance_ref` pins historical guidance after a fragment leaves production;
 condition labels then refer to that frozen baseline, not today's guidance.
@@ -57,8 +63,10 @@ The shared calibration launcher exercises each assembled verifier without
 inference; see the runner documentation.
 
 A fragment can have multiple studies. Different studies can reuse the same
-Harbor tasks. A single study removes exactly one fragment. This gives direct
-traceability without a central list of historical condition names. A study
+Harbor tasks. Each comparison removes exactly one fragment. A maintained case linked to two
+IDs runs in two separate blocks, not one simultaneous removal. Stable identities
+survive moves and rewrites; frozen source and run hashes identify exact bytes.
+Purpose records, coverage metadata, and grading rules remain controller-only. A study
 covering interactions needs a separate, explicit design; it must not be labelled
 an isolated effect of either fragment.
 
@@ -157,9 +165,15 @@ limits, and repetitions fixed. Compare the two `current` conditions and report
 the ablations and empty controls separately. If some inputs cannot be matched,
 report that gap instead of treating removal as the baseline for improvement.
 
-Every requested trial is complete, incomplete, or a scored behavioral failure.
-Infrastructure errors, missing native evidence, and malformed verifier output
-are incomplete, never passes. Preserve earlier rows if a later trial fails.
+Every requested task result is complete, incomplete, or a scored behavioral failure.
+Missing task, role, isolation or grading evidence and malformed verifier output
+are incomplete, never passes. New native plans separately report cost completeness:
+independently corroborated normal naming cancellation may leave an accepted task
+grade with unknown auxiliary usage. Unknown is never zero and blocks matched
+total-cost/savings claims. Unexplained auxiliary errors still fail closed; see
+the [runner contract](runner/README.md#maintained-native-suite). Keep unstarted planned rows visible without a
+grade. Capture auxiliary hook calls and their effective roles and usage too;
+missing child evidence is incomplete, not a token saving. Preserve earlier rows if a later trial fails.
 Never reroll a behavioral failure to replace it in the same study. Keep and
 label development failures while reviewing the study. Fixing a grader does not
 justify regenerating an unfavorable candidate answer. While artifacts remain

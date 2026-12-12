@@ -32,6 +32,11 @@ For a new component, run with only that component empty. Keep all other guidance
 unchanged. A pass or setup error does not qualify. After you observe the intended
 failure, draft the change and rerun the same eval.
 
+Reassessment of existing guidance is different. A passing exact ablation is a
+valid observation of redundancy, model progress, or limited case sensitivity.
+Do not manufacture a failure or weaken a runtime guard. An incomplete matrix
+supports no keep/remove/rewrite disposition.
+
 ## 2. Run the real workflow
 
 Default to the full production agent harness in a fresh sandbox. Start at the
@@ -85,7 +90,17 @@ and include an empty-policy control. Keep common system text, user tasks, model
 settings, non-target configuration and grading identical across conditions.
 Exclude uncontrolled host instructions through sandbox isolation; preserve
 normal repository context and untargeted production guards. State whether the
-experiment tests a standalone excerpt or the complete deployed configuration.
+experiment tests a standalone excerpt, a declared source-owned profile, or the
+complete deployed configuration. An NMB-only Linux profile does not establish
+macOS, BB, downstream, or host-only behavior.
+
+For the maintained native suite, use stable guidance IDs and many-to-many case
+coverage. Select every migrated link for the requested profile. One case linked
+to two IDs creates two independent single-ID removal blocks, not one combined
+removal. Keep purpose records and case metadata outside candidate resources.
+Freeze source, profile, tasks, roles, images, calibration, and the complete matrix.
+Draft links require an explicit single-ID pilot. Admit a migration only after
+its reviewed complete native pilot and published report are accepted.
 
 For each ablation, record what was removed and what remains implicit in other
 rules, examples, or prompts. A null result under redundant instructions does
@@ -156,6 +171,9 @@ For every PR containing or relying on evals, use the approved static HTML
 publisher. Review the exact bytes for safe disclosure. Publish for the current
 PR head, verify that the URL opens the rendered report, and link it in the PR
 description. Keep a durable Markdown companion if required by the PR workflow.
+If the publisher normalizes HTML, attest the reviewed source hash, publisher
+receipt, exact PR head, and readable rendered content. Do not require hosted
+bytes to equal source bytes. A changed PR head needs a fresh attestation.
 If hosting or access is blocked, deliver the standalone HTML and report the
 publication blocker. Do not call the report published or substitute Markdown.
 
@@ -176,9 +194,17 @@ repeated responses from independent cases. Treat reused selection cases as
 diagnostics, and reserve unseen cases for validation after tuning. Label
 synthetic stress coverage rather than claiming representative workload frequency.
 
+Report task validity separately from cost completeness. A verified native task
+can keep its grade when independently attributable normal naming cancellation
+prevents final auxiliary usage. Missing or contradictory task, role, isolation or
+grading evidence remains incomplete; unexplained auxiliary errors fail closed
+where they could affect task validity. Preserve historical contracts and scores.
+
 Compare token usage only on the same tasks successfully completed in each condition.
-Report failures separately, without token totals.
-Keep raw failure usage in audit artifacts, not performance reports.
+Unknown auxiliary usage is unknown, never zero, and blocks matched total-cost and
+savings claims without hiding a valid task grade. Label main-only usage as a
+subtotal. Report failures separately, without token totals. Keep raw failure
+usage in audit artifacts, not performance reports.
 
 Match the conclusion to the tested scope. A small correlated sample does not
 prove significance, universal reliability, minimal guidance, or each clause's
