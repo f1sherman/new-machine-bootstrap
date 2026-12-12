@@ -23,8 +23,6 @@ tool_versions:
     pstack: c6a1d764ee9eb0308ee099e17c04e566c76128b9
 
   git_tags:
-    # renovate: datasource=github-tags depName=f1sherman/agent-session-registry
-    agent_session_registry: v0.3.0
     # renovate: datasource=github-tags depName=mattpocock/skills
     mattpocock_skills: v1.3.2
     # renovate: datasource=github-tags depName=junegunn/fzf

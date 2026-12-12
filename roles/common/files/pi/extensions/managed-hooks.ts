@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 
 const COMMAND_TIMEOUT_MS = 5000;
-const ASR_COMMAND = path.resolve(process.env.HOME || "/", ".local", "bin", "asr");
 const SUBJECT_CHILD_TIMEOUT_MS = 15000;
 const CODEX_MANAGED_CHILD_MODEL = "openai-codex/gpt-6-luna";
 const OPENAI_MANAGED_CHILD_MODEL = "openai/gpt-6-luna";
@@ -1371,7 +1370,6 @@ export default function managedHooks(pi) {
   let sessionGoalRunning;
   let currentSessionFile = "";
   let nameOperationChain = Promise.resolve();
-  let registryPublicationChain = Promise.resolve();
 
   function requestIsCurrent(request) {
     return request.generation === sessionGoalGeneration
@@ -1382,55 +1380,6 @@ export default function managedHooks(pi) {
     const result = nameOperationChain.then(operation);
     nameOperationChain = result.catch(() => {});
     return result;
-  }
-
-  function serializeRegistryPublication(operation) {
-    const result = registryPublicationChain.then(operation);
-    registryPublicationChain = result.catch(() => {});
-    return result;
-  }
-
-  function registrySession(ctx) {
-    const sessionId = ctx?.sessionManager?.getSessionId?.()?.trim() || "";
-    const sessionFile = ctx?.sessionManager?.getSessionFile?.()?.trim() || "";
-    if (!sessionId || !sessionFile) return undefined;
-    return { sessionId, sessionFile };
-  }
-
-  async function runRegistryCommand(pi, args) {
-    try {
-      const result = await pi.exec(ASR_COMMAND, args, { timeout: COMMAND_TIMEOUT_MS });
-      if (result.code === 0 && !result.killed) return true;
-      warn(`asr ${args[0]} failed`, result.stderr || `exit ${result.code}`);
-    } catch (error) {
-      warn(`asr ${args[0]} failed`, error);
-    }
-    return false;
-  }
-
-  function registerSession(pi, ctx) {
-    if (isBbSession) return Promise.resolve(false);
-    const session = registrySession(ctx);
-    if (!session) return Promise.resolve(false);
-    const name = ctx?.sessionManager?.getSessionName?.()?.trim() || "";
-    const cwd = ctx?.cwd || "";
-    return serializeRegistryPublication(() => runRegistryCommand(pi, [
-      "register", "--source", "pi", "--session-id", session.sessionId,
-      "--local", "--status", "active",
-      "--name", name, "--cwd", cwd,
-      "--adapter", "pi-local",
-      "--adapter-config", JSON.stringify({ session_file: session.sessionFile }),
-    ]));
-  }
-
-  function updateSessionName(pi, ctx, name) {
-    if (isBbSession) return Promise.resolve(false);
-    const session = registrySession(ctx);
-    if (!session) return Promise.resolve(false);
-    return serializeRegistryPublication(() => runRegistryCommand(pi, [
-      "update", "--source", "pi", "--session-id", session.sessionId,
-      "--name", name,
-    ]));
   }
 
   async function publishCurrentSessionName(pi, ctx, expectedName) {
@@ -1569,57 +1518,8 @@ Before naming cited work, inspect accessible references. Use shortest recognizab
     },
   });
 
-  if (!isBbSession) pi.registerTool({
-    name: "done_session",
-    label: "Complete and Quit Session",
-    description: "Mark the current persistent Pi session done and quit. Use only after the user explicitly asks.",
-    parameters: {
-      type: "object",
-      properties: {},
-      additionalProperties: false,
-    },
-    async execute(_toolCallId, _params, signal, _onUpdate, ctx) {
-      const session = registrySession(ctx);
-      if (!session) {
-        throw new Error("The current Pi session is not persistent.");
-      }
-
-      await registryPublicationChain;
-
-      let result;
-      try {
-        result = await pi.exec("/usr/bin/env", [
-          `PI_SESSION_ID=${session.sessionId}`,
-          `PI_SESSION_FILE=${session.sessionFile}`,
-          "pi-session-done",
-        ], { timeout: COMMAND_TIMEOUT_MS, signal });
-      } catch (error) {
-        throw new Error(`Could not complete the current Pi session: ${String(error)}`);
-      }
-
-      const detail = [result.stdout, result.stderr]
-        .map((stream) => stream?.trim())
-        .filter(Boolean)
-        .join("\n");
-      if (result.killed) {
-        throw new Error(detail || "Session completion was cancelled.");
-      }
-      if (result.code !== 0) {
-        throw new Error(detail || `Session completion failed with status ${result.code}.`);
-      }
-
-      ctx.shutdown();
-      return {
-        content: [{ type: "text", text: detail || "Session marked done. Shutting down." }],
-        details: { status: 0, sessionId: session.sessionId },
-        terminate: true,
-      };
-    },
-  });
-
   pi.on("session_start", async (_event, ctx) => {
     resetSessionGoalLifecycle(ctx);
-    void registerSession(pi, ctx);
     if (!isBbSession && ctx.mode === "tui") {
       await syncTmuxSubjectFromSession(pi, ctx);
       if (ownsTmuxPane()) {
@@ -1638,7 +1538,6 @@ Before naming cited work, inspect accessible references. Use shortest recognizab
   pi.on("session_info_changed", async (event, ctx) => {
     invalidateInitialSessionGoal();
     const eventName = event.name?.trim() || "";
-    void updateSessionName(pi, ctx, eventName);
     renderSessionFooter(ctx, eventName);
     await serializeNameOperation(() => synchronizeCurrentSessionName(
       pi,
