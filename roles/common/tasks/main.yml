@@ -70,6 +70,11 @@
     state: link
   when: dotvim_vimrc.stat.exists
 
+- name: Generate help tags for the pinned Neovim plugins
+  command: nvim --headless -i NONE '+call plug#helptags()' +qall
+  changed_when: false
+  when: dotvim_vimrc.stat.exists
+
 - name: Create nvim sessions directory
   file:
     path: '{{ ansible_facts["user_dir"] }}/.local/share/nvim/sessions'
