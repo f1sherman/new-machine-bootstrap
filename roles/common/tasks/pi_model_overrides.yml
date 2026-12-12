@@ -69,8 +69,7 @@
     if (!models.length) throw new Error('Pi Codex catalog is empty');
     const latestSol = models.map(({ id }) => id)
       .filter(id => /^gpt-\d+(?:\.\d+)*-sol$/.test(id))
-      .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0];
-    if (!latestSol) throw new Error('Pi Codex catalog has no numbered Sol model');
+      .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0] ?? null;
     console.log(JSON.stringify({
       latestSol,
       windows: models.map(({ id, contextWindow }) => ({ id, contextWindow })),
@@ -84,7 +83,7 @@
 
 - name: Report an unavailable Codex catalog in check mode
   debug:
-    msg: "The installed Pi catalog or a numbered Sol model is unavailable. Skipping catalog-based settings in this preview."
+    msg: "The installed Pi catalog could not be read. Skipping catalog-based settings in this preview."
   when:
     - ansible_check_mode
     - pi_codex_catalog.rc | default(1) != 0

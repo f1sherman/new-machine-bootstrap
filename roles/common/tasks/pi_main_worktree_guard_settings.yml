@@ -88,12 +88,18 @@
   changed_when: false
   check_mode: false
 
+- name: Require a numbered Sol model for the managed Pi startup default
+  fail:
+    msg: "The installed Pi Codex catalog has no numbered Sol model. Install a Pi version that includes Sol."
+  when: pi_codex_models is defined and pi_codex_models.latestSol is none
+
 - name: Merge managed Pi settings
   vars:
     startup_settings:
       defaultProvider: openai-codex
       defaultModel: "{{ pi_codex_models.latestSol }}"
       defaultThinkingLevel: medium
+      modelThinkingLevels: "{{ {'openai-codex/' ~ pi_codex_models.latestSol: 'medium'} }}"
   set_fact:
     pi_merged_settings: >-
       {{ pi_settings | combine({
