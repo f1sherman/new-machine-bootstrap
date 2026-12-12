@@ -14,8 +14,9 @@
       "matchStrings": ["    pstack: (?<currentDigest>[0-9a-f]{40})"],
       "currentValueTemplate": "main",
       "depNameTemplate": "pstack",
-      "packageNameTemplate": "https://github.com/cursor/plugins.git",
-      "datasourceTemplate": "git-refs"
+      "packageNameTemplate": "cursor/plugins",
+      "datasourceTemplate": "custom.github-main-commit",
+      "versioningTemplate": "exact"
     },
     {
       "customType": "regex",
@@ -28,12 +29,24 @@
       ]
     }
   ],
+  "customDatasources": {
+    "github-main-commit": {
+      "defaultRegistryUrlTemplate": "https://api.github.com/repos/{{packageName}}/commits/main",
+      "transformTemplates": [
+        "{\"releases\": [{\"version\": \"main\", \"digest\": sha, \"releaseTimestamp\": commit.committer.date}]}"
+      ]
+    }
+  },
   "packageRules": [
+    {
+      "description": "No cooldown for first-party GitHub dependencies",
+      "matchPackageNames": ["f1sherman/**", "https://github.com/f1sherman/**"],
+      "minimumReleaseAge": "0 days"
+    },
     {
       "description": "Regenerate official pstack after main branch digest updates",
       "matchManagers": ["custom.regex"],
-      "matchPackageNames": ["https://github.com/cursor/plugins.git"],
-      "minimumReleaseAge": "0 days",
+      "matchPackageNames": ["cursor/plugins"],
       "commitMessageTopic": "pstack",
       "addLabels": ["pstack"],
       "postUpgradeTasks": {
@@ -45,12 +58,6 @@
         ],
         "executionMode": "update"
       }
-    },
-    {
-      "description": "Make Pi updates eligible after 24 hours",
-      "matchManagers": ["custom.regex"],
-      "matchPackageNames": ["@earendil-works/pi-coding-agent"],
-      "minimumReleaseAge": "1 day"
     },
     {
       "description": "Regenerate vendored AI Hero skills after tagged updates",
