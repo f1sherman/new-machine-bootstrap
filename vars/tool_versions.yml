@@ -14,7 +14,7 @@ tool_versions:
     # renovate: datasource=github-releases depName=mikefarah/yq
     yq: v4.54.3
     # renovate: datasource=github-releases depName=ajeetdsouza/zoxide
-    zoxide: v0.10.0
+    zoxide: v0.11.0
     # renovate: datasource=github-releases depName=BarutSRB/OmniWM
     omniwm: v0.8.0
 
