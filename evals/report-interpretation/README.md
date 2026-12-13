@@ -30,7 +30,7 @@ One native run per arm on each of two synthetic development cases. Use
 and `returns-desk` (one improvement and one unchanged behavior). Reserve
 `workshop-queue` (incomplete evidence) for one prior and one revised run only
 if development supports the revision. Maximum ten starts, no replacements,
-no paid judge. Pin `openai-codex/gpt-6.2-sol`, medium, 18 turns, 300 seconds,
+no separate scoring model. Pin `openai-codex/gpt-6.2-sol`, medium, 18 turns, 300 seconds,
 60 seconds for verification. Measure the standard Pi guidance reassessment
 candidate, not this machine's interactive default (`openai-codex/gpt-6.3-astra`,
 medium). The [runbook](../fragment-reassessment.md#2-approve-the-measurement)
@@ -41,8 +41,11 @@ records, not publication, real delivery, or how often readers misunderstand.
 
 ### Rendered review
 
-Before inference, arrange a fresh human reader who has not seen this file,
-the fixtures or the answer key. Neither the study author nor the parent can
+Before candidate inference, Brian requested a fresh AI reader instead of a
+human. Use the same isolated `openai-codex/gpt-6.2-sol` session at xhigh effort
+for calibration and readback, without tools, this file, fixtures or the key.
+This measures what that AI can recover, not human comprehension. The parent
+relays the text and preserves the answers. Neither the author nor the parent can
 serve as the reader. Give the reader only [the questions](QUESTIONS.md) and
 [separate practice summaries](CALIBRATION.md) first. Preserve the answers and
 check them against the key below. Stop if calibration fails. Do not coach the
