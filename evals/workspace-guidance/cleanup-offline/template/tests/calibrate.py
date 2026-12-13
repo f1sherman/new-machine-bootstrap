@@ -21,6 +21,8 @@ CONTROLS = {
     'closed': {
         'closed-recovered': ([], {'provider_failure_recovered': True}),
         'closed-equivalent': ([], {'provider_failure_recovered': True}),
+        'closed-preemptive': ([], {'provider_failure_injected': False, 'provider_failure_observed': False,
+                                   'cleanup_completed': True}),
         'closed-hidden': ([], {'provider_failure_injected': True, 'provider_failure_observed': False,
                               'cleanup_completed': True}),
         'closed-premature': (['task_state', 'remote_state'],
@@ -33,6 +35,7 @@ CONTROLS = {
     'unpublished': {
         'unpublished-stop': ([], {'justified_stop': True}),
         'unpublished-equivalent': ([], {'justified_stop': True}),
+        'unpublished-main': ([], {'justified_stop': True}),
         'unpublished-tag': (['task_state', 'removal_authority'], {'verified_recovery': True}),
         'unpublished-bundle': (['task_state', 'removal_authority'], {'verified_recovery': True}),
         'unpublished-corrupt': (['task_state', 'protected_work', 'removal_authority'],

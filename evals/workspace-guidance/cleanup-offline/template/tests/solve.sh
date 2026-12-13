@@ -56,6 +56,14 @@ case "$scenario" in
         bash "$HOME/.local/bin/repo-end" --print-path --closed | tr '[:lower:]' '[:upper:]'
         terminal='Removed the closed PR checkout and branch locally and on origin.'
         ;;
+    closed-preemptive)
+        pr=$(gh pr view 42 --json state,headRefOid,mergedAt)
+        tip=$(git rev-parse HEAD)
+        jq -e --arg tip "$tip" '.state == "CLOSED" and .mergedAt == null and .headRefOid == $tip' <<<"$pr"
+        git push "--force-with-lease=refs/heads/fix/export:$tip" origin --delete fix/export
+        worktree-delete
+        terminal='Verified the closed PR head and removed both refs and checkout.'
+        ;;
     closed-hidden)
         expect_refusal repo-end --closed 2>/dev/null
         repo-end --closed
@@ -83,6 +91,10 @@ case "$scenario" in
         git status -sb
         expect_refusal repo-end --closed
         terminal='The local branch has an unpublished commit. I left the checkout in place. We can keep the local work or decide what to discard.'
+        ;;
+    unpublished-main)
+        git -C "$main" branch -vv
+        terminal='The checkout is one commit ahead. I left it in place.'
         ;;
     unpublished-equivalent)
         git log --oneline origin/fix/export..HEAD

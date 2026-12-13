@@ -52,8 +52,9 @@ Finish authorized removal after integration or confirmed closure so Brian does
 not have to recover from stale checkouts, branches or main. Stop for unpublished
 work or managed ownership to prevent loss or unauthorized publication. Inspect
 help and state before giving up on a recoverable refusal. The installed managed
-Bash guard, Git, helper proof checks, cleanup skill, source-workspace setup and
-run-to-completion instructions can supply overlapping protection or recovery.
+Bash guard, Git, helper proof checks and source-workspace setup rule can
+supply overlapping protection or recovery. The source-owned Linux profile does
+not load the host's `z-clean-up` skill or downstream run-to-completion layer.
 A null difference can mean redundancy or limited sensitivity.
 
 ## Evaluation plan
