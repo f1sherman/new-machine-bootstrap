@@ -20,8 +20,8 @@ varies. Use the shared runner's `current` condition for each study because the
 runner's `without` would remove the **skill**, not the companion. Compare:
 
 - `prior`: exact incident-era template, checked by SHA-256.
-- `revised`: current checkout's template, including the new table and finding.
-- `without`: revised table, only the interpretation block removed. This
+- `revised`: new table plus the [unconfirmed interpretation block](findings.html).
+- `without`: current checkout's template with the table but no interpretation block. This
   isolates its contribution, not the effect of the entire revision.
 - `empty`: zero-byte HTML companion. The rest of the skill remains available.
 
@@ -97,6 +97,11 @@ Require a passing revised confirmation without regression. Keep the original
 ratings and reasons, compare native token counts only for matched successful
 reports and record missing comparisons. If the revision still produces a
 score dump, isolate that failure before proposing a separate guidance study.
+
+## Runs and decision
+
+The [development record](RESULTS.md) explains why the revised wording remains
+an eval fixture only. No new skill instruction was adopted.
 
 ## Reproduce
 

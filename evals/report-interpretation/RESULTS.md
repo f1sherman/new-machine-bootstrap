@@ -5,8 +5,9 @@ explained why the operator should check receipt independently of the attempt.
 In the return case even the revised explanation repeated the cable instruction.
 It did not say what the customer might avoid, such as a second trip. No actual
 trips were measured. The revision missed the two-case threshold. Neither
-reserved workshop trial ran. Keep the proposal in draft. Do not adopt the
-interpretation block or add skill guidance on these results.
+reserved workshop trial ran. The interpretation block stays in the study
+only. The shared template retains the score table, not the tested wording.
+No new skill guidance is justified by these results.
 
 ## Readback and grades
 

@@ -59,11 +59,11 @@ def prepare(output, confirmation):
         shutil.copy2(case, dest / 'evidence.json')
 
     page = (SKILL / 'report-template.html').read_text()
-    start = page.index('<h4>What we learned')
-    end = page.index('<h4>Grader errors')
-    arms = {'prior': prior(page), 'revised': page}
+    start = page.index('<h4>Grader errors')
+    candidate = page[:start] + (HERE / 'findings.html').read_text() + page[start:]
+    arms = {'prior': prior(page), 'revised': candidate}
     if not confirmation:
-        arms.update(without=page[:start] + page[end:], empty='')
+        arms.update(without=page, empty='')
     for name, body in arms.items():
         (output / f'{name}.html').write_text(body)
         (output / f'{name}.toml').write_text(f'''schema_version = 1
