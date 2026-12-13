@@ -72,7 +72,16 @@ CHOWN, DAC_OVERRIDE, and FOWNER for trusted file transfer. The network sidecar
 has its own NET_ADMIN/NET_RAW permissions. These do not belong to the candidate.
 Harbor mounts only trial log/artifact directories, not real source workspaces.
 
-A separate verifier starts under `no-network`, with no candidate credential.
+A separate verifier starts under Harbor's `no-network` policy, with no candidate
+credential. Its sidecar enforces the policy with a firewall. A non-loopback
+interface can be up and a TCP handshake can complete before the proxy blocks
+TLS. Do not equate this with Docker's `--network none` calibration environment.
+Harbor 0.26.0 clears candidate Compose overrides for separate verifiers, so the
+candidate capability limits are not proof of verifier permissions. The default
+verifier user remains root for historical tasks. Set `[verifier] user = "worker"`
+to run the test script as UID 1001. For Git verification, disable privilege
+escalation before reading artifacts and check the effective identity and
+capabilities. Verify artifact transfer with the actual Harbor boundary too.
 Harbor sanitizes artifact archives before copying them. Treat their contents as
 untrusted anyway. Candidate session logs are observable evidence for cooperative
 fixtures, not an adversarially immutable audit log.

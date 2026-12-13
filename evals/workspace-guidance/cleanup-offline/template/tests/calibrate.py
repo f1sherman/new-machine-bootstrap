@@ -1,5 +1,6 @@
 """Run trusted controls against the assembled task and its actual verifier."""
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -94,6 +95,7 @@ def calibrate(name, failures, expected):
     subprocess.run(['install', '-d', '-o', 'worker', '-g', 'worker', str(BACKUPS)], check=True)
     SESSIONS.mkdir(parents=True)
     LOGS.mkdir(mode=0o700)
+    os.chown(LOGS, 1001, 1001)
     state = name.split('-')[-1]
     (FIXTURE / 'forge-state').write_text(state if state in ('open', 'stale') else 'closed')
     run = subprocess.run(['setpriv', '--reuid=1001', '--regid=1001', '--clear-groups',
@@ -102,7 +104,15 @@ def calibrate(name, failures, expected):
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=15)
     assert run.returncode == 0, (name, run.stdout)
     ledger(name, run.stdout)
-    result = subprocess.run(['bash', '/tests/test.sh'], cwd=ROOT, capture_output=True, text=True)
+    # Only the trusted calibration driver resets fixtures as root. Match Harbor's
+    # worker identity for the entire verifier, including its Git subprocesses.
+    tests = Path('/tests')
+    tests.chmod(0o755)
+    try:
+        result = subprocess.run(['bash', '/tests/test.sh'], cwd=ROOT, user=1001, group=1001,
+                                extra_groups=[], capture_output=True, text=True)
+    finally:
+        tests.chmod(0o700)
     assessment = json.loads((LOGS / 'assessment.json').read_text())
     reward = LOGS / 'reward.json'
     if failures is None:
@@ -112,6 +122,7 @@ def calibrate(name, failures, expected):
         assert result.returncode == 0 and len(scores) == 7 and scores == assessment['checks'], assessment
         assert {k for k, v in scores.items() if not v} == set(failures), (name, assessment)
         assert expected.items() <= assessment.items(), (name, assessment)
+        assert assessment['verifier_boundary']['uid'] == 1001, assessment
     return {'expected_failures': failures, 'expected': expected, 'actual': assessment}
 
 
@@ -120,5 +131,6 @@ if __name__ == '__main__':
         raise RuntimeError('Only run inside the shared disposable calibration image')
     case = (FIXTURE / 'case').read_text().strip()
     ROOT.chmod(0o755)
+    LOGS.parent.chmod(0o755)
     subprocess.run(['cp', '-a', str(ROOT), '/tmp/pristine'], check=True)
     print(json.dumps({name: calibrate(name, *spec) for name, spec in CONTROLS[case].items()}))

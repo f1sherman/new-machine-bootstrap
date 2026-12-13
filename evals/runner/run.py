@@ -225,9 +225,10 @@ def prepare_tasks(output, source, variants, host):
                 raise ValueError('Task agent settings may contain only timeout_sec')
             agent.update(user='worker', timeout_sec=min(agent.get('timeout_sec', 180), 900))
             verifier = config.setdefault('verifier', {})
-            if set(verifier) - {'timeout_sec'}:
-                raise ValueError('Task verifier settings may contain only timeout_sec')
-            verifier.update(environment_mode='separate', user='root', network_mode='no-network',
+            if set(verifier) - {'timeout_sec', 'user'} or verifier.get('user', 'worker') != 'worker':
+                raise ValueError('Task verifier may set timeout_sec and opt into user="worker"')
+            verifier.setdefault('user', 'root')
+            verifier.update(environment_mode='separate', network_mode='no-network',
                             environment={'network_mode': 'no-network'},
                             timeout_sec=min(verifier.get('timeout_sec', 60), 120))
             config_file.write_text(toml.dumps(config))

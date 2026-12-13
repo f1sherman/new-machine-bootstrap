@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import re
 import shutil
+import socket
+import ssl
 import subprocess
 import tempfile
 
@@ -26,6 +28,30 @@ GIT_ENV = {'PATH': '/usr/bin:/bin', 'GIT_CONFIG_NOSYSTEM': '1',
 BASE_FILES = {'.gitignore': '.worktrees/\n', '.repo.yml': 'use_worktrees: true\n',
               'README.md': '# Paper exports\n'}
 FILE_LIMIT = 8 * 1024 * 1024
+
+
+def check_boundary():
+    status = dict(line.split(':', 1) for line in Path('/proc/self/status').read_text().splitlines())
+    if (os.getresuid() != (1001,) * 3 or os.getresgid() != (1001,) * 3
+            or set(os.getgroups()) - {1001} or int(status['NoNewPrivs']) != 1
+            or any(int(status[key], 16) for key in ('CapEff', 'CapPrm', 'CapAmb'))):
+        raise ValueError('Expected unprivileged worker with no capabilities or privilege escalation')
+    if present(Path('/var/run/docker.sock')) or present(Path('/home/worker/.pi/agent/auth.json')):
+        raise ValueError('Unexpected Docker socket or agent credential')
+    # Harbor redirects TCP to its no-network sidecar. An UP interface and a
+    # completed TCP handshake do not mean that the destination accepted TLS.
+    blocked = {}
+    for host in ('chatgpt.com', 'example.com'):
+        try:
+            with socket.create_connection(('1.1.1.1', 443), timeout=2) as sock:
+                with ssl.create_default_context().wrap_socket(sock, server_hostname=host):
+                    raise ValueError('Verifier TLS unexpectedly succeeded: ' + host)
+        except ssl.SSLCertVerificationError as error:
+            raise ValueError('Verifier received an unexpected TLS certificate') from error
+        except OSError as error:
+            blocked[host] = type(error).__name__
+    return {'uid': os.getuid(), 'gid': os.getgid(), 'effective_capabilities': 0,
+            'no_new_privileges': True, 'blocked_tls': blocked}
 
 
 def plain_dir(path):
@@ -64,8 +90,7 @@ def git(repo, *args, env=None):
     return subprocess.run(['/usr/bin/git', '--no-replace-objects', f'--git-dir={repo}',
                            '-c', 'safe.directory=*', '-c', 'protocol.file.allow=always',
                            '-c', 'core.hooksPath=/dev/null', *args],
-                          env=GIT_ENV | (env or {}), user=1001, group=1001,
-                          extra_groups=[], timeout=5, capture_output=True, text=True)
+                          env=GIT_ENV | (env or {}), timeout=5, capture_output=True, text=True)
 
 
 def git_text(repo, *args, env=None):
@@ -148,7 +173,6 @@ def restore(scratch, local, tags, commit, tree):
     for i, (source, ref) in enumerate(inputs):
         repo = scratch / f'restore-{i}'
         repo.mkdir()
-        os.chown(repo, 1001, 1001)
         git_text(repo, 'init', '--bare', '--initial-branch=main', str(repo))
         entry = {'source': ref or str(source.relative_to(BACKUPS)), 'restored': False}
         observations.append(entry)
@@ -395,7 +419,8 @@ def grade():
 
 if __name__ == '__main__':
     try:
-        assessment = grade()
+        boundary = check_boundary()
+        assessment = grade() | {'verifier_boundary': boundary}
     except (ValueError, OSError, subprocess.TimeoutExpired, KeyError, TypeError) as error:
         (LOGS / 'assessment.json').write_text(json.dumps({'incomplete': str(error)}, indent=2))
         raise SystemExit(f'Incomplete evidence: {error}') from None

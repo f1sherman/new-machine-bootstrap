@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -56,6 +57,8 @@ class RunnerTests(unittest.TestCase):
                 (task / 'environment/Dockerfile').write_text('FROM nmb-eval-runtime\n')
                 (task / 'instruction.md').write_text('Save the requested note.\n')
                 (task / 'task.toml').write_text('schema_version = "1.4"\n')
+            worker = root / 'tasks/edit-a-note/task.toml'
+            worker.write_text('[verifier]\nuser = "worker"\n')
             study = root / 'study.toml'
             study.write_text('schema_version = 1\nguidance_dir = "pieces"\nfragment = "02-two.md"\ntasks = "tasks"\n')
             output = root / 'run'
@@ -78,6 +81,15 @@ class RunnerTests(unittest.TestCase):
             before = manifest['task_hashes']
             (output / 'tasks/current/write-a-note/instruction.md').write_text('Different task')
             self.assertNotEqual(before, hashes(output / 'tasks'))
+            for case, user in [('edit-a-note', 'worker'), ('write-a-note', 'root')]:
+                config = tomllib.loads((output / 'tasks/current' / case / 'task.toml').read_text())
+                self.assertEqual(config['verifier']['user'], user)
+                self.assertEqual(config['verifier']['network_mode'], 'no-network')
+                self.assertEqual(config['verifier']['environment_mode'], 'separate')
+            worker.write_text('[verifier]\nuser = "other"\n')
+            with self.assertRaisesRegex(ValueError, 'Task verifier'):
+                stage(study, root / 'other-user', 'openai/model', 1)
+            worker.write_text('[verifier]\nuser = "worker"\n')
             # Task-local networking is rejected, never merged with the policy.
             (root / 'tasks/write-a-note/task.toml').write_text('[environment]\nnetwork_mode = "public"\n')
             other = root / 'other'

@@ -5,4 +5,5 @@ artifacts = ["/workspace", "/home/worker/repo-backups", "/logs/agent/pi/sessions
 timeout_sec = 300
 
 [verifier]
+user = "worker"
 timeout_sec = 60
