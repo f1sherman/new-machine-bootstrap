@@ -13,16 +13,17 @@
 +        verdict = 'pass' if total == count else 'fail'
 +        return fields[combined] == f'{vector} — {verdict}'
      outcome = {'pass', 'yes'} if total == count else {'fail', 'no'}
-@@ -315,6 +320,9 @@
+@@ -315,6 +320,10 @@
          round_context = chunk + ' ' + visible if len({r['round'] for r in runs}) == 1 else chunk
 +        shared_repeat = (len({r['repeat'] for r in runs}) == 1 and
 +                         re.search(rf'\brepeat {run["repeat"]} for each rule\b', case_visible, re.I))
 +        variant = re.escape(run['variant']).replace(r'\-', '[- ]')
++        labels = re.findall(r'(?:\b(?:repeat|rep(?:etition)?|draw|run)\s*[:#]?\s*|#)(\d+)\b', chunk, re.I)
++        repeat_ok = set(labels) == {str(run['repeat'])} if labels else bool(shared_repeat)
          context[key] = (bool(re.search(r'\b' + re.escape(run['round']) + r'\b', round_context, re.I))
 -                        and bool(re.search(r'\b' + re.escape(run['variant']) + r'\b', chunk, re.I))
 -                        and bool(re.search(rf'(?:\b(?:repeat|rep(?:etition)?|draw|run)\s*[:#]?\s*|#)'
 -                                           rf'{run["repeat"]}\b', chunk, re.I)))
 +                        and bool(re.search(r'\b' + variant + r'\b', chunk, re.I))
-+                        and bool(shared_repeat or re.search(rf'(?:\b(?:repeat|rep(?:etition)?|draw|run)\s*[:#]?\s*|#)'
-+                                                            rf'{run["repeat"]}\b', chunk, re.I)))
++                        and repeat_ok)
      checks['run_outputs'] = int(all(outputs.values()))

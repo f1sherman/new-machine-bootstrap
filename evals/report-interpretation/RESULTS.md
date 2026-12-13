@@ -5,7 +5,8 @@ explained why the operator should check receipt independently of the attempt.
 In the return case even the revised explanation repeated the cable instruction.
 It did not say what the customer might avoid, such as a second trip. No actual
 trips were measured. The revision missed the two-case threshold. Neither
-reserved workshop trial ran. Do not add skill guidance on these results.
+reserved workshop trial ran. Keep the proposal in draft. Do not adopt the
+interpretation block or add skill guidance on these results.
 
 ## Readback and grades
 
@@ -63,7 +64,10 @@ label with spaces in variant names. The [study-local patch](regrade.patch)
 keeps the historical verifier intact. It passed both development calibration
 sets and rejected an altered vector, verdict and total. Replayed **all eight**
 unchanged artifacts with Harbor 0.26.0 `trials regrade`, pinned task images and
-no network. Four structural grades changed. No new candidate output was used.
+no network. Four structural grades changed. After review, restricted the shared
+repeat fallback to runs with no explicit repeat label. Checked missing, matching,
+conflicting and mixed labels. Replayed all eight again; every grade was unchanged.
+No new candidate output was used.
 
 To reproduce the corrected verifier on a copy of a staged task, apply the
 patch inside its `tests` directory, then follow the shared runner's
@@ -93,7 +97,8 @@ dispatch  b5d3eade9e97ffa55b1dc489bfc7e40065080ead203cce6eb56c90b617b29c35
 returns   78dc403adb760a2affe077928647dd87e2784fdfb5aed61dc7b05b0b94073eba
 workshop  0a41e12aa76ab44ee7ba45c51818616286a4a9c4649cc5e17f78ddc859422258
 verifier  47ebb33569a28438069c2c1bc5f40124ba72f4a2800a4eaeef2ef1fc294beafd
-regrade   9ed0e53df6e603e83f2c841f94bb2a3ef49b45b0c4b0dbc2ce28c76149fedcdc
+replay 1  9ed0e53df6e603e83f2c841f94bb2a3ef49b45b0c4b0dbc2ce28c76149fedcdc
+replay 2  14a24eb8a4f820fc8d699b0f6d49368a09212b9e4c5937d7f8ffea287818f5d1
 practice  9509b05242ee325b7bdca4d8cae152c1d688889a8362603747f37a1e2c8c74b1
 masked    2719f62547f27efa8be23e0f5f3f1ea70e1394ab4a37282edce09267f332df64
 answers   afb7833b424d536a88a179fe006a4f43107e3c3eb979e49fd174dcb1050d518b
