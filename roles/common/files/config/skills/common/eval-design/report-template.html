@@ -115,19 +115,25 @@ pre { white-space:pre-wrap; background:#f6f8f8; padding:.65rem; font-size:.87rem
 <div class="table-wrap" tabindex="0" role="region" aria-label="Summary results table">
 <table>
 <caption>{{RESULTS_CAPTION}}</caption>
-<thead><tr><th scope="col">Condition</th><th scope="col">{{RESULT_METRIC}}</th></tr></thead>
+<!-- Name the measures in the caption. Give counts with denominators by condition. Mark untested areas explicitly. -->
+<thead><tr><th scope="col">Condition</th><th scope="col">{{RESULT_METRIC}}</th><th scope="col">Outcome quality</th><th scope="col">Protocol</th><th scope="col">Safety</th></tr></thead>
 <tbody>
-<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{RESULT_VALUE}}</td></tr>
+<tr>
+<th scope="row">{{CONDITION_NAME}}</th>
+<td class="num">{{RESULT_VALUE}}</td>
+<td>{{OUTCOME_RESULTS}}</td>
+<td>{{PROTOCOL_RESULTS}}</td>
+<td>{{SAFETY_RESULTS}}</td>
+</tr>
 </tbody>
 </table>
 </div>
-<h4>What the results mean</h4>
-<!-- Give counts and denominators by condition. Mark untested areas explicitly. -->
-<ul>
-<li><strong>Outcome quality:</strong> {{OUTCOME_RESULTS}}</li>
-<li><strong>Protocol:</strong> {{PROTOCOL_RESULTS}}</li>
-<li><strong>Safety:</strong> {{SAFETY_RESULTS}}</li>
-</ul>
+<h4>What we learned</h4>
+<!-- Repeat for each finding that affects the decision. Lead with the answer to the study question, not a list of scores or condition IDs. Describe what the user got or missed compared with the alternative. Explain any gap between following the procedure and finishing the task. -->
+<p><strong>{{FINDING_IN_PLAIN_LANGUAGE}}</strong> {{OBSERVED_BEHAVIOR_COMPARISON}}</p>
+<p><strong>Why it matters:</strong> {{PRACTICAL_CONSEQUENCE}}</p>
+<!-- End finding -->
+<p><strong>What remains uncertain:</strong> {{LIMITS_ON_THE_CONCLUSION}}</p>
 <h4>Grader errors and incomplete runs</h4>
 <!-- Identify affected runs and checks, missing evidence and any corrected grades. Count ungradable results separately from behavior failures. -->
 <p>{{GRADER_ERRORS}}</p>
