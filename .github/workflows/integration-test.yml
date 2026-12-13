@@ -168,9 +168,6 @@ jobs:
       - name: Verify Codex push-to-main hook
         run: bash tests/codex-push-main-hook.sh
 
-      - name: Verify Pi friction state helper
-        run: ruby tests/pi-friction.rb
-
       - name: Verify Pi session staleness publisher
         run: ruby tests/pi-session-staleness-publish.rb
 

@@ -14,7 +14,7 @@ tool_versions:
     # renovate: datasource=github-releases depName=mikefarah/yq
     yq: v4.54.3
     # renovate: datasource=github-releases depName=ajeetdsouza/zoxide
-    zoxide: v0.10.0
+    zoxide: v0.11.0
     # renovate: datasource=github-releases depName=BarutSRB/OmniWM
     omniwm: v0.8.0
 
@@ -46,7 +46,7 @@ tool_versions:
 
   runtimes:
     # renovate: datasource=github-releases depName=jdx/mise
-    mise: v2026.12.2
+    mise: v2026.12.3
     # renovate: datasource=github-releases depName=aubepkg/aube
     aube: 1.19.0
     # renovate: datasource=github-releases depName=open-gsd/gsd-browser
@@ -64,7 +64,7 @@ tool_versions:
     # renovate: datasource=pypi depName=llm-anthropic
     llm_anthropic: '0.24'
     # renovate: datasource=npm depName=@earendil-works/pi-coding-agent
-    pi_coding_agent: 1.9.1
+    pi_coding_agent: 1.10.0
     # The background runner still requires chord after Pi dropped it in 1.2.
     # Keep the verified version independent of Pi's release version.
     # renovate: datasource=npm depName=@earendil-works/chord

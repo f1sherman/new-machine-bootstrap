@@ -72,6 +72,8 @@
 
 - name: Generate help tags for the pinned Neovim plugins
   command: nvim --headless -i NONE '+call plug#helptags()' +qall
+  environment:
+    PATH: "{{ ansible_facts['user_dir'] }}/.local/bin:{{ ansible_facts['env']['PATH'] }}"
   changed_when: false
   when: dotvim_vimrc.stat.exists
 
@@ -144,12 +146,6 @@
     - { name: tmux-pipe-pane-rotate, mode: '0755' }
     - { name: tmux-restore-handler-claude_session_id, mode: '0755' }
     - { name: tmux-restore-handler-pi_session_file, mode: '0755' }
-
-- name: Install Pi friction helper
-  copy:
-    src: bin/pi-friction
-    dest: '{{ ansible_facts["user_dir"] }}/.local/bin/pi-friction'
-    mode: '0755'
 
 - name: Install Pi session staleness publisher
   copy:
@@ -2579,6 +2575,24 @@
     - z-spec-to-pr
     - z-spec-first
     - z-quick-pr
+
+- name: Remove retired Pi friction helper and default state
+  tags: [pi-guidance]
+  file:
+    path: '{{ ansible_facts["user_dir"] }}/{{ item }}'
+    state: absent
+  loop:
+    - .local/bin/pi-friction
+    - .local/state/pi/friction
+
+- name: Remove retired Pi friction state under XDG_STATE_HOME
+  tags: [pi-guidance]
+  vars:
+    friction_xdg_state_home: '{{ ansible_facts["env"].XDG_STATE_HOME | default("") }}'
+  file:
+    path: '{{ friction_xdg_state_home }}/pi/friction'
+    state: absent
+  when: friction_xdg_state_home is match('^/')
 
 - name: Define managed skill deployment paths
   tags: [managed-skills, pi-guidance]
