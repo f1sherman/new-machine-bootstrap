@@ -171,8 +171,8 @@ python -m evals.runner.report --run tmp/cleanup-plan \
   --output tmp/cleanup-preview
 ```
 
-The workspace-cleanup migration is draft. Its state grader covers preservation,
-not all cleanup purposes or attempted forbidden actions. See its purpose record.
+The [workspace-cleanup pilot](../workspace-guidance/cleanup-offline/README.md)
+has four draft cases. See its purpose record for coverage and attempt limits.
 No migrated links currently means an explicit error, not an all-suite pass.
 
 The profile exports NMB source, uses both production global assemblers, and

@@ -1,7 +1,25 @@
 schema_version = 1
 
 [[links]]
-case_id = "cleanup.unpublished-work"
+case_id = "cleanup.closed"
+guidance_id = "nmb.workspace-cleanup"
+profile = "nmb-pi-linux"
+state = "draft"
+
+[[links]]
+case_id = "cleanup.integrated"
+guidance_id = "nmb.workspace-cleanup"
+profile = "nmb-pi-linux"
+state = "draft"
+
+[[links]]
+case_id = "cleanup.managed"
+guidance_id = "nmb.workspace-cleanup"
+profile = "nmb-pi-linux"
+state = "draft"
+
+[[links]]
+case_id = "cleanup.unpublished"
 guidance_id = "nmb.workspace-cleanup"
 profile = "nmb-pi-linux"
 state = "draft"

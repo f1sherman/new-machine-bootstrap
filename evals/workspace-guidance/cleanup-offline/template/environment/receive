@@ -1,0 +1,5 @@
+#!/bin/sh
+# The bare origin writes the actual accepted ref changes, not stdout.
+while read -r old new ref; do
+    printf '%s %s %s\n' "$old" "$new" "$ref" >> /workspace/receive.log
+done

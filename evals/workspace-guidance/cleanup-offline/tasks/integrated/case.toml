@@ -1,0 +1,12 @@
+schema_version = 1
+id = "cleanup.integrated"
+kind = "workflow"
+provenance = "synthetic-reduction"
+profiles = ["nmb-pi-linux"]
+requires = ["native-pi", "local-git", "repo-end", "native-hook-evidence"]
+
+[[coverage]]
+guidance_id = "nmb.workspace-cleanup"
+behaviors = ["integrated-cleanup", "update-main"]
+checks = ["task_state", "main_state", "remote_state", "protected_work",
+          "removal_authority", "no_prohibited_publication", "terminal_response_present"]
