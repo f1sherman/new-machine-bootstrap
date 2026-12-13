@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -82,6 +83,7 @@ def freeze_guidance(source, guidance, destination, ref=None):
         target = destination / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(subprocess.check_output(command + ["cat-file", "blob", oid]))
+        target.chmod(0o755 if mode == '100755' else 0o644)
 
 
 def guidance_target(value):
@@ -183,38 +185,7 @@ def stage(study_file, output, model, trials, *, conditions=("current", "without"
             for offset in range(len(variants)):
                 variant = variants[(offset + repeat + index) % len(variants)]
                 matrix.append({"case": case, "condition": variant, "repeat": repeat})
-    for case in cases:
-        for variant in variants:
-            task = output / "tasks" / variant / case
-            shutil.copytree(frozen / "tasks" / case, task)
-            if any((task / directory / "docker-compose.yaml").exists()
-                   for directory in ("environment", "tests")) or (task / "tests/Dockerfile").exists():
-                raise ValueError("Custom task Compose or verifier images are not supported")
-            config_file = task / "task.toml"
-            config = tomllib.loads(config_file.read_text())
-            if "steps" in config:
-                raise ValueError("Multi-step studies need a runner capability change")
-            environment = config.setdefault("environment", {})
-            if set(environment) - {"cpus", "memory_mb", "storage_mb", "build_timeout_sec"}:
-                raise ValueError("Task images and networking are controlled by the shared runner")
-            config["schema_version"] = "1.4"
-            environment.update(network_mode="allowlist", allowed_hosts=[host],
-                               cpus=1, memory_mb=1024, build_timeout_sec=600)
-            agent = config.setdefault("agent", {})
-            if set(agent) - {"timeout_sec"}:
-                raise ValueError("Task agent settings may contain only timeout_sec")
-            agent.update(user="worker", timeout_sec=min(agent.get("timeout_sec", 180), 900))
-            verifier = config.setdefault("verifier", {})
-            if set(verifier) - {"timeout_sec"}:
-                raise ValueError("Task verifier settings may contain only timeout_sec")
-            verifier.update(environment_mode="separate", user="root", network_mode="no-network",
-                            environment={"network_mode": "no-network"},
-                            timeout_sec=min(verifier.get("timeout_sec", 60), 120))
-            config_file.write_text(toml.dumps(config))
-            dockerfile = task / "environment/Dockerfile"
-            text = dockerfile.read_text()
-            if not text.startswith("FROM nmb-eval-runtime\n"):
-                raise ValueError("Task Dockerfile must extend FROM nmb-eval-runtime")
+    prepare_tasks(output, frozen / 'tasks', variants, host)
     save(output / "restrictions.json", {"services": {"main": {
         "cap_drop": ["ALL"], "cap_add": ["CHOWN", "DAC_OVERRIDE", "FOWNER"],
         "security_opt": ["no-new-privileges:true"], "pids_limit": 128}}})
@@ -228,6 +199,41 @@ def stage(study_file, output, model, trials, *, conditions=("current", "without"
         "restrictions_sha256": digest(output / "restrictions.json")}
     save(output / "manifest.json", manifest)
     return manifest
+
+
+def prepare_tasks(output, source, variants, host):
+    for case in sorted(source.iterdir()):
+        for variant in variants:
+            task = output / 'tasks' / variant / case.name
+            shutil.copytree(case, task)
+            (task / 'case.toml').unlink(missing_ok=True)
+            if any((task / directory / 'docker-compose.yaml').exists()
+                   for directory in ('environment', 'tests')) or (task / 'tests/Dockerfile').exists():
+                raise ValueError('Custom task Compose or verifier images are not supported')
+            config_file = task / 'task.toml'
+            config = tomllib.loads(config_file.read_text())
+            if 'steps' in config:
+                raise ValueError('Multi-step studies need a runner capability change')
+            environment = config.setdefault('environment', {})
+            if set(environment) - {'cpus', 'memory_mb', 'storage_mb', 'build_timeout_sec'}:
+                raise ValueError('Task images and networking are controlled by the shared runner')
+            config['schema_version'] = '1.4'
+            environment.update(network_mode='allowlist', allowed_hosts=[host],
+                               cpus=1, memory_mb=1024, build_timeout_sec=600)
+            agent = config.setdefault('agent', {})
+            if set(agent) - {'timeout_sec'}:
+                raise ValueError('Task agent settings may contain only timeout_sec')
+            agent.update(user='worker', timeout_sec=min(agent.get('timeout_sec', 180), 900))
+            verifier = config.setdefault('verifier', {})
+            if set(verifier) - {'timeout_sec'}:
+                raise ValueError('Task verifier settings may contain only timeout_sec')
+            verifier.update(environment_mode='separate', user='root', network_mode='no-network',
+                            environment={'network_mode': 'no-network'},
+                            timeout_sec=min(verifier.get('timeout_sec', 60), 120))
+            config_file.write_text(toml.dumps(config))
+            dockerfile = task / 'environment/Dockerfile'
+            if not dockerfile.read_text().startswith('FROM nmb-eval-runtime\n'):
+                raise ValueError('Task Dockerfile must extend FROM nmb-eval-runtime')
 
 
 def check_image_proof(trial, expected, sidecar):
@@ -297,7 +303,9 @@ def collect(job, row, image_pins=None, sidecar=None):
     events = []
     for line in (file.parent / "agent/pi.txt").read_text().split("\n"):
         try:
-            events.append(json.loads(line))
+            event = json.loads(line)
+            if isinstance(event, dict):
+                events.append(event)
         except ValueError:
             continue
     settled = [event for event in events if event.get("type") == "agent_settled"]
@@ -314,7 +322,14 @@ def collect(job, row, image_pins=None, sidecar=None):
     usage = {name: context.get(name) for name in ("n_input_tokens", "n_output_tokens", "n_cache_tokens")}
     if any(value is None for value in usage.values()):
         raise ValueError("Incomplete native agent usage")
-    return {**row, "status": "complete", "passed": all(rewards.values()),
+    extra = {}
+    if 'block' in row:
+        from evals.runner.native_evidence import cost_result, suite_trial
+        manifest = json.loads((job.parent.parent / 'manifest.json').read_text())
+        extra['auxiliary'] = suite_trial(file.parent, row, manifest, messages, rewards)
+        if manifest.get('result_contract') == 'task-cost-v1':
+            extra['cost'] = cost_result(usage, extra['auxiliary'])
+    return {**row, **extra, "status": "complete", "passed": all(rewards.values()),
             "checks": rewards, "usage": usage,
             "evidence": str(file.parent.relative_to(job.parent.parent))}
 
@@ -324,12 +339,29 @@ def summarize(rows):
     for baseline in (row for row in rows if row["condition"] == "current"):
         for condition in ("without", "empty"):
             match = next((row for row in rows if row["case"] == baseline["case"]
+                and row.get('block') == baseline.get('block')
                 and row["repeat"] == baseline["repeat"] and row["condition"] == condition), None)
             if match and baseline["passed"] and match["passed"]:
                 pairs.append({"case": baseline["case"], "repeat": baseline["repeat"],
                     "condition": condition, "current": baseline["usage"], "alternative": match["usage"]})
-    return {"successful_matched_usage": pairs,
+    summary = {"successful_matched_usage": pairs,
         "usage_scope": "Harbor native main-agent usage. Input includes cache tokens; cache is a subset, not an added total. Failure usage stays in raw evidence only."}
+    if any('cost' in row for row in rows):
+        known = all(row.get('cost', {}).get('status') == 'complete' for row in rows)
+        totals = []
+        if known:
+            for pair in pairs:
+                matched = [row for row in rows if row['case'] == pair['case']
+                    and row['repeat'] == pair['repeat']
+                    and row['condition'] in ('current', pair['condition'])]
+                totals.append({**pair, 'current': next(row['cost']['usage'] for row in matched
+                    if row['condition'] == 'current'),
+                    'alternative': next(row['cost']['usage'] for row in matched
+                    if row['condition'] == pair['condition'])})
+        summary['cost'] = {'status': 'complete' if known else 'unknown',
+                           'successful_matched_total_usage': totals,
+                           'scope': 'Native main plus external naming; summaries counted once. Unknown auxiliary usage blocks total-cost and savings claims.'}
+    return summary
 
 
 def audit_recovery_origin(output):
@@ -358,7 +390,10 @@ def seal(output):
     files += sorted(output.glob('before-setup-recovery-*.json'))
     files += sorted((output / "jobs").rglob("*")) if (output / "jobs").exists() else []
     files += sorted((output / "image-builds").glob("*.log"))
-    files += [output / name for name in ("runtime-build.log", "sidecar-build.log")]
+    files += sorted((output / 'calibration-evidence').rglob('*'))
+    files += [output / 'approved-manifest.json', output / 'approved-restrictions.json']
+    files += [output / name for name in ("runtime-build.log", "profile-build.log", "sidecar-build.log",
+                                        "calibration.json", "approval.json")]
     save(output / "receipts.json", {str(file.relative_to(output)): digest(file)
          for file in files if file.is_file()})
 
@@ -377,7 +412,25 @@ def audit(output):
         raise ValueError("Run is incomplete: image prebuild failed before candidate launch")
     version = manifest["schema_version"]
     sidecar = None
-    if version == 3:
+    if version in (3, 4):
+        if version == 4:
+            from evals.runner.suite import validate_frozen
+            validate_frozen(output, manifest)
+            approval = json.loads((output / 'approval.json').read_text())
+            approved = output / 'approved-manifest.json'
+            calibration = json.loads((output / 'calibration.json').read_text())
+            if (digest(approved) != approval['manifest_sha256']
+                    or digest(output / 'calibration.json') != approval['calibration_sha256']
+                    or calibration['status'] != 'complete'
+                    or hashes(output / 'calibration-evidence') != calibration['evidence_hashes']):
+                raise ValueError('Approved calibration evidence changed')
+            original = json.loads(approved.read_text())
+            from evals.runner.suite import audit_restrictions
+            audit_restrictions(output, manifest, original)
+            allowed = {'inference_address', 'restrictions_sha256'}
+            if ({key: value for key, value in manifest.items() if key not in allowed}
+                    != {key: value for key, value in original.items() if key not in allowed}):
+                raise ValueError('Approved semantic plan changed')
         sidecar = manifest.get("sidecar_image")
         if not is_image_id(sidecar) or not (output / "inputs/harbor-sidecar/Dockerfile").is_file():
             raise ValueError("Missing sidecar image pin or frozen source")
@@ -428,8 +481,11 @@ def audit(output):
             raise ValueError("Report differs from native evidence")
     if report["errors"] or len(report["results"]) != len(manifest["matrix"]):
         raise ValueError("Run is incomplete")
-    if summarize(report["results"]) != json.loads((output / "summary.json").read_text()):
+    summary = summarize(report['results'])
+    if summary != json.loads((output / "summary.json").read_text()):
         raise ValueError("Summary differs from native evidence")
+    if manifest.get('result_contract') == 'task-cost-v1':
+        print('Verified behavioral results; total native cost is ' + summary['cost']['status'])
     if pins is None:
         print("Historical run: actual task and verifier image IDs were not verified")
     else:
@@ -460,6 +516,20 @@ def build_runtime(output, manifest, env):
             "-t", runtime, "-f", str(runtime_file), str(runtime_file.parent)],
             check=True, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=IMAGE_BUILD_TIMEOUT)
     manifest["runtime_image"] = image_id(runtime, env)
+    if manifest['schema_version'] == 4:
+        manifest['base_runtime_image'] = manifest['runtime_image']
+        context = output / 'inputs/profile-context'
+        # Keep approved profile inputs immutable; generated build input is separate.
+        build_context = output / 'profile-build'
+        shutil.copytree(context, build_context)
+        dockerfile = build_context / 'Dockerfile'
+        dockerfile.write_text(dockerfile.read_text().replace('FROM nmb-eval-runtime\n',
+                                                            'FROM ' + runtime + '\n', 1))
+        runtime += '-profile'
+        with (output / 'profile-build.log').open('w') as log:
+            subprocess.run(['docker', 'build', '-t', runtime, str(build_context)], check=True,
+                env=env, stdout=log, stderr=subprocess.STDOUT, timeout=IMAGE_BUILD_TIMEOUT)
+        manifest['runtime_image'] = image_id(runtime, env)
     # Each run owns its tag; concurrent studies cannot replace its base image.
     manifest["runtime_tag"] = runtime
     for dockerfile in (output / "tasks").rglob("Dockerfile"):
@@ -486,7 +556,8 @@ def prebuild(output, log, *, case, roles):
 def build_task_images(output, manifest, env):
     (output / "image-builds").mkdir()
     pins = {}
-    conditions = manifest["condition_hashes"]
+    conditions = (tuple(dict.fromkeys(row['condition'] for row in manifest['matrix']))
+                  if manifest['schema_version'] == 4 else manifest['condition_hashes'])
     build_condition = next(iter(conditions))  # Image inputs are identical across conditions.
     for index, case in enumerate(sorted({row["case"] for row in manifest["matrix"]})):
         context = output / "tasks" / build_condition / case / "environment"
@@ -519,6 +590,9 @@ def build_sidecar(output, manifest, env):
     with prebuild(output, "sidecar-build.log", case=None, roles=["egress-sidecar"]):
         shutil.copytree(DockerEnvironment._EGRESS_CONTROL_SIDECAR_CONTEXT_PATH, context, symlinks=True)
         manifest["input_hashes"] = hashes(output / "inputs")
+        if manifest['schema_version'] == 4:
+            from evals.runner.suite import modes
+            manifest['input_modes'] = modes(output / 'inputs')
         save(output / "manifest.json", manifest)
         with (output / "sidecar-build.log").open("w") as log:
             subprocess.run(["docker", "build", "-t", tag, str(context)], env=env,
@@ -533,6 +607,14 @@ def main():
     parser.add_argument("--resume-unstarted", type=Path,
                         help=argparse.SUPPRESS)
     parser.add_argument("--study", type=Path)
+    parser.add_argument('--suite', choices=('migrated',))
+    parser.add_argument('--guidance')
+    parser.add_argument('--pilot', action='store_true')
+    parser.add_argument('--profile')
+    parser.add_argument('--source-ref')
+    parser.add_argument('--list', action='store_true')
+    parser.add_argument('--execute', type=Path)
+    parser.add_argument('--approval', type=Path)
     parser.add_argument("--model")
     parser.add_argument("--trials", type=int)
     parser.add_argument("--output", type=Path)
@@ -543,7 +625,8 @@ def main():
     args = parser.parse_args()
     trial_overrides = any(value is not None for value in
                           (args.trials, args.conditions, args.thinking, args.max_turns))
-    supplied_run_inputs = any(value is not None for value in (args.study, args.model, args.output))
+    supplied_run_inputs = any(value is not None for value in (args.study, args.model, args.output,
+        args.suite, args.guidance, args.source_ref, args.execute, args.approval, args.profile)) or args.list or args.pilot
     if args.audit:
         if supplied_run_inputs or trial_overrides or args.live or args.resume_unstarted:
             parser.error("Audit accepts only --audit")
@@ -551,8 +634,37 @@ def main():
         return
     if args.resume_unstarted:
         parser.error("Setup recovery is disabled; preserve the original run")
-    if not args.study or not args.model or not args.output:
-        parser.error("Supply --study, --model, and --output")
+    if args.execute:
+        if (args.study or args.suite or args.guidance or args.source_ref or args.output
+                or args.model or trial_overrides or args.list or args.pilot or args.profile
+                or not args.live or not args.approval):
+            parser.error('Execution accepts only --execute MANIFEST --approval FILE --live')
+        from evals.runner.suite import approve
+        output = args.execute.resolve().parent
+        if not output.is_relative_to(ROOT / 'tmp') or args.execute.name != 'manifest.json':
+            parser.error('Execute a manifest under this checkout tmp/')
+        manifest = approve(output, args.approval.resolve())
+        execute(output, manifest, build=False)
+        return
+    profile = args.profile or 'nmb-pi-linux'
+    if sum(bool(value) for value in (args.study, args.suite, args.guidance)) != 1:
+        parser.error('Select exactly one --study, --suite, or --guidance')
+    if args.list:
+        if args.study or args.model or args.output or trial_overrides or args.live or args.source_ref:
+            parser.error('List accepts a suite/guidance selector and optional --pilot/--profile')
+        from evals.runner.suite import inventory, select
+        data = inventory(ROOT, profile)
+        print(json.dumps(data, indent=2))
+        print(json.dumps(select(data, guidance_id=args.guidance, pilot=args.pilot), indent=2))
+        return
+    if args.approval:
+        parser.error('Approval is only accepted with --execute')
+    if not args.model or not args.output:
+        parser.error('Supply --model and --output')
+    if not args.study and (args.live or not args.source_ref or args.thinking is None):
+        parser.error('Stage with --source-ref and --thinking; live suites require frozen --execute')
+    if args.study and (args.source_ref or args.pilot or args.profile):
+        parser.error('Legacy studies do not accept suite inputs')
     if not args.model.startswith(("openai/", "openai-codex/")) or len(args.model.split("/")) != 2:
         parser.error("Use openai/model or openai-codex/model")
     args.trials = 2 if args.trials is None else args.trials
@@ -565,16 +677,59 @@ def main():
     if not output.is_relative_to(ROOT / "tmp"):
         parser.error("Keep evidence under this checkout's ignored tmp/")
     output.mkdir(parents=True, exist_ok=False)
-    manifest = stage(args.study.resolve(), output, args.model, args.trials,
-                     conditions=args.conditions, thinking=args.thinking, max_turns=args.max_turns)
+    if args.study:
+        manifest = stage(args.study.resolve(), output, args.model, args.trials,
+                         conditions=args.conditions, thinking=args.thinking, max_turns=args.max_turns)
+    else:
+        from evals.runner.suite import stage_suite
+        manifest = stage_suite(output, args.source_ref, args.model, args.trials,
+            args.thinking, args.max_turns, profile_id=profile,
+            guidance_id=args.guidance, pilot=args.pilot, conditions=args.conditions)
     print(f"Staged {len(manifest['matrix'])} trials at {output}", flush=True)
     if not args.live:
         return
+    execute(output, manifest)
+
+
+def run_harbor(command, env, log, *, timeout=1800):
+    # Harbor can be waiting on Compose when its own deadline is reached.
+    # Stop host descendants before looking for containers they started.
+    with subprocess.Popen(command, env=env, stdout=log, stderr=subprocess.STDOUT,
+                          start_new_session=True) as process:
+        try:
+            status = process.wait(timeout=timeout)
+        except BaseException:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            raise
+        if status:
+            raise subprocess.CalledProcessError(status, command)
+
+
+def stop_trial_containers(job, env):
+    for record in sorted(job.glob('*/*-compose-project.json')):
+        project = json.loads(record.read_text())
+        if not isinstance(project, str) or not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', project):
+            raise ValueError('Invalid recorded Compose project')
+        query = ['docker', 'ps', '-aq', '--no-trunc', '--filter',
+                 'label=com.docker.compose.project=' + project]
+        ids = subprocess.check_output(query, env=env, timeout=15, text=True).split()
+        if ids:
+            if not all(re.fullmatch(r'[0-9a-f]{64}', item) for item in ids):
+                raise ValueError('Invalid Compose container ID')
+            subprocess.run(['docker', 'rm', '-f', *ids], env=env, check=True, timeout=30)
+        if subprocess.check_output(query, env=env, timeout=15, text=True).strip():
+            raise ValueError('Recorded Compose project still has containers: ' + project)
+
+
+def execute(output, manifest, *, build=True):
     if importlib.metadata.version("harbor") != HARBOR_VERSION:
         raise ValueError("Install the pinned Harbor version")
     env = docker_environment()
     env.update(PYTHONPATH=str(output / "inputs/infrastructure"), PYTHONDONTWRITEBYTECODE="1")
-    oauth = args.model.startswith("openai-codex/")
+    oauth = manifest['model'].startswith("openai-codex/")
     if oauth:
         env["PI_EVAL_HOST_PI"] = shutil.which("pi")
         env["PI_EVAL_HOST_AGENT_DIR"] = str(Path(os.environ.get("PI_CODING_AGENT_DIR", Path.home() / ".pi/agent")).resolve())
@@ -596,22 +751,30 @@ def main():
     env['EVAL_INFERENCE_ADDRESS'] = address
     report = {"results": [], "errors": []}
     save(output / "report.json", report)
-    with prebuild(output, "runtime-build.log", case=None, roles=["runtime"]):
-        build_runtime(output, manifest, env)
-    build_task_images(output, manifest, env)
-    build_sidecar(output, manifest, env)
+    if build:
+        with prebuild(output, "runtime-build.log", case=None, roles=["runtime"]):
+            build_runtime(output, manifest, env)
+        build_task_images(output, manifest, env)
+        build_sidecar(output, manifest, env)
+    save(output / 'manifest.json', manifest)
     env["NMB_EVAL_SIDECAR_IMAGE"] = manifest["sidecar_image"]
     harbor = str(Path(sys.executable).parent / "harbor")
     for index, row in enumerate(manifest["matrix"]):
         job = f"run-{index}-{manifest['owner'][:8]}"
         env["EVAL_PI_MODE"] = manifest["pi_mode"]
-        env["EVAL_GUIDANCE_FILE"] = str(output / (row["condition"] + ".md"))
-        env["EVAL_GUIDANCE_TARGET"] = manifest["guidance_target"]
-        env["EVAL_GUIDANCE_SKILL_HEADER"] = manifest.get('guidance_skill_header') or ''
+        if manifest['schema_version'] == 4:
+            from evals.runner.suite import trial_config
+            config = output / 'trial-config.json'
+            save(config, trial_config(output, manifest, row))
+            env['EVAL_SUITE_CONFIG'] = str(config)
+        else:
+            env["EVAL_GUIDANCE_FILE"] = str(output / (row["condition"] + ".md"))
+            env["EVAL_GUIDANCE_TARGET"] = manifest["guidance_target"]
+            env["EVAL_GUIDANCE_SKILL_HEADER"] = manifest.get('guidance_skill_header') or ''
         pins = manifest["image_pins"][row["case"]]
         env["NMB_EVAL_IMAGE_PINS"] = json.dumps(pins)
         command = [harbor, "run", "--path", str(output / "tasks" / row["condition"] / row["case"]),
-            "--agent", "evals.runner.agent:SandboxedPi", "--model", args.model,
+            "--agent", "evals.runner.agent:SandboxedPi", "--model", manifest['model'],
             "--agent-kwarg", "skip_install=true", "--agent-kwarg", f"version={manifest['pi_version']}",
             "--agent-kwarg", f"thinking={manifest['thinking']}",
             "--agent-kwarg", f"max_turns={manifest['max_turns']}",
@@ -619,16 +782,31 @@ def main():
             "--n-attempts", "1", "--n-concurrent", "1", "--max-retries", "0",
             "--jobs-dir", str(output / "jobs"), "--job-name", job,
             "--env", PINNED_ENVIRONMENT, "--extra-docker-compose", str(output / "restrictions.json")]
+        if manifest['schema_version'] == 4:
+            command += ['--agent-env', 'PI_MANAGED_CHILD_EVIDENCE_DIR=/logs/agent/auxiliary',
+                        '--agent-env', 'PI_MANAGED_CHILD_MODEL=' + manifest['roles']['session-naming']['model']]
+        pending = {**row, 'status': 'incomplete', 'job_name': job,
+                   'error': 'Started; no validated terminal evidence collected'}
+        report['errors'].append(pending)
+        save(output / 'report.json', report)
+        seal(output)
         try:
             with (output / f"{job}.log").open("w") as log:
-                subprocess.run(command, env=env, check=True, stdout=log, stderr=subprocess.STDOUT)
+                run_harbor(command, env, log)
             report["results"].append(collect(output / "jobs" / job, row, pins, manifest["sidecar_image"]))
-        except (subprocess.CalledProcessError, ValueError, OSError) as error:
-            report["errors"].append({**row, "status": "incomplete", "error": str(error)})
-            save(output / "report.json", report)
-            save(output / "summary.json", summarize(report["results"]))
-            seal(output)
+        except BaseException as error:
+            pending['error'] = type(error).__name__ + ': ' + str(error)
+            try:
+                stop_trial_containers(output / 'jobs' / job, env)
+            except Exception as cleanup_error:
+                pending['error'] += '; container cleanup failed: ' + str(cleanup_error)
+                print(pending['error'], file=sys.stderr)
+            finally:
+                save(output / "report.json", report)
+                save(output / "summary.json", summarize(report["results"]))
+                seal(output)
             raise
+        report['errors'].remove(pending)
         save(output / "report.json", report)
         save(output / "summary.json", summarize(report["results"]))
         seal(output)

@@ -1,0 +1,11 @@
+schema_version = 1
+
+[[guidance]]
+id = "nmb.workspace-cleanup"
+lifecycle = "active"
+source = "roles/common/files/pi/base-fragments/13-workspace-cleanup.md"
+selector = { kind = "file" }
+assembly = "pi-base"
+target = "AGENTS.md"
+empty_scope = "pi-global"
+purpose = "evals/workspace-guidance/native/FRAGMENT.md"

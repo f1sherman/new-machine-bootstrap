@@ -1,0 +1,300 @@
+"""Render a private standalone HTML preview; never publish or change scores."""
+import argparse
+from contextlib import redirect_stdout
+from html import escape
+import io
+import json
+from pathlib import Path
+import re
+import tomllib
+
+from evals.runner.run import ROOT, audit, digest, save, summarize
+
+TEMPLATE = 'roles/common/files/config/skills/common/eval-design/report-template.html'
+
+
+def fill(text, values):
+    return re.sub(r'\{\{([A-Z_]+)\}\}',
+        lambda match: (escape(str(values[match[1]]), quote=True)
+            .replace('{', '&#123;').replace('}', '&#125;')) if match[1] in values else match[0], text)
+
+
+def block(text, name):
+    start, end = '<!-- Repeat ' + name + ' -->', '<!-- End ' + name + ' -->'
+    left, middle = text.split(start, 1)
+    body, right = middle.split(end, 1)
+    return left, body, right
+
+
+def repeat(text, name, values):
+    left, body, right = block(text, name)
+    return left + ''.join(fill(body, value) for value in values) + right
+
+
+def key(row):
+    return tuple(row.get(name) for name in ('block', 'case', 'repeat', 'condition'))
+
+
+def observations(manifest, report):
+    saved = {}
+    for row in report['results'] + report['errors']:
+        if row.get('phase') == 'image-prebuild':
+            continue
+        if key(row) in saved:
+            raise ValueError('Duplicate recorded trial; preserve and review the original evidence')
+        saved[key(row)] = row
+    planned = {key(row) for row in manifest['matrix']}
+    if saved.keys() - planned:
+        raise ValueError('Recorded rows are outside the frozen matrix')
+    return [{**row, **saved.get(key(row), {'status': 'unstarted'}), '_index': index}
+            for index, row in enumerate(manifest['matrix'])]
+
+
+def task_limits(run, manifest):
+    limits = {}
+    for row in manifest['matrix']:
+        identity = f"{row['condition']}/{row['case']}"
+        if identity in limits:
+            continue
+        file = run / 'tasks' / row['condition'] / row['case'] / 'task.toml'
+        config = tomllib.loads(file.read_text()) if file.is_file() else {}
+        limits[identity] = {role: config.get(role, {}).get('timeout_sec')
+                            for role in ('agent', 'verifier')}
+    return limits
+
+
+def native_output(run, row):
+    manifest = json.loads((run / 'manifest.json').read_text())
+    evidence = row.get('evidence')
+    if not evidence:
+        job = run / 'jobs' / f"run-{row['_index']}-{manifest['owner'][:8]}"
+        found = list(job.rglob('pi.txt'))
+        if len(found) != 1:
+            return 'No native output recorded for this row.'
+        trial = found[0].parent.parent
+    else:
+        trial = (run / evidence).resolve()
+    if not trial.is_relative_to(run):
+        return 'Original evidence path is unavailable in this retained run.'
+    file = trial / 'agent/pi.txt'
+    if not file.is_file():
+        return 'Native output is unavailable.'
+    lines = []
+    turn_starts, settlement = 0, None
+    for line in file.read_text().splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if event.get('type') == 'turn_start':
+            turn_starts += 1
+        elif event.get('type') == 'agent_settled':
+            settlement = event.get('aborted')
+        if event.get('type') != 'message_end':
+            continue
+        message = event.get('message', {})
+        if message.get('role') not in ('assistant', 'toolResult'):
+            continue
+        for part in message.get('content', []):
+            if part.get('type') == 'text':
+                lines.append(message['role'] + ': ' + part['text'])
+            elif part.get('type') == 'toolCall':
+                lines.append('tool ' + part.get('name', '') + ': ' + json.dumps(part.get('arguments', {})))
+    lines.append('Native settlement: ' + json.dumps({'aborted': settlement,
+        'turn_start_events': turn_starts, 'model_turn_limit': manifest.get('max_turns')}))
+    assessment = trial / 'verifier/assessment.json'
+    if assessment.is_file():
+        lines += ['Verifier observations:', assessment.read_text()]
+    return '\n'.join(lines) or 'No readable text or tool evidence is available.'
+
+
+def render(run, output):
+    run = run.resolve()
+    manifest = json.loads((run / 'manifest.json').read_text())
+    report = json.loads((run / 'report.json').read_text()) if (run / 'report.json').exists() else {'results': [], 'errors': []}
+    rows = observations(manifest, report)
+    verified, audit_note = False, 'Not audited.'
+    try:
+        with redirect_stdout(io.StringIO()):
+            audit(run)
+        verified, audit_note = True, 'Read-only audit passed.'
+    except (ValueError, OSError, KeyError) as error:
+        audit_note = 'Not verified: ' + str(error)
+    complete = verified and all(row.get('status') == 'complete' for row in rows)
+    separate = manifest.get('result_contract') == 'task-cost-v1'
+    cost_known = complete and all(row.get('cost', {}).get('status') == 'complete' for row in rows)
+    for row in rows:
+        if 'checks' in row:
+            row['display_checks'] = row['checks']
+            continue
+        job = run / 'jobs' / row.get('job_name', f"run-{row['_index']}-{manifest['owner'][:8]}")
+        if not job.resolve().is_relative_to((run / 'jobs').resolve()):
+            raise ValueError('Original score path escapes the retained run')
+        originals = []
+        for file in job.rglob('result.json'):
+            try:
+                value = json.loads(file.read_text())
+                if value.get('task_name') and value.get('verifier_result'):
+                    originals.append(value['verifier_result'].get('rewards'))
+            except (ValueError, OSError):
+                continue
+        row['display_checks'] = ({'unvalidated_original_checks': originals[0]}
+                                 if len(originals) == 1 else 'Unavailable')
+    template = run / 'inputs/source' / TEMPLATE
+    if not template.is_file():
+        template = ROOT / TEMPLATE
+    text = template.read_text()
+    # Remove the template's author instructions, not its visible section structure.
+    text = re.sub(r'<!--.*?-->', '', text, count=1, flags=re.DOTALL)
+    text = repeat(text, 'round section', [{'ROUND_NAME': 'Frozen comparison',
+        'ROUND_DESCRIPTION': f"{len(rows)} planned rows. {audit_note} Every original row remains visible."}])
+    wording = []
+    bases = set()
+    for item in manifest.get('blocks', []):
+        base = run / 'inputs/blocks' / item['id'] / 'current-home/.pi/agent/AGENTS.md'
+        base_hash = digest(base)
+        if base_hash not in bases:
+            bases.add(base_hash)
+            wording.append({'CONDITION_NAME': 'Shared current global guidance ' + base_hash,
+                            'CONDITION_WORDING': base.read_text()})
+        entry = manifest['inventory']['guidance'][item['guidance_id']]
+        selected = run / 'inputs/source' / entry['source']
+        purpose = run / 'inputs/source' / entry['purpose']
+        wording.append({'CONDITION_NAME': item['guidance_id'] + ' purpose and coverage',
+                        'CONDITION_WORDING': purpose.read_text()})
+        wording.append({'CONDITION_NAME': item['guidance_id'],
+            'CONDITION_WORDING': 'Current source: ' + selected.read_text()
+                + '\nWithout removes only this registered source unit and its compiled projections. '
+                  'Empty scope: ' + item['empty_scope']})
+    if not wording:
+        wording = [{'CONDITION_NAME': name, 'CONDITION_WORDING': (run / f'{name}.md').read_text()}
+                   for name in manifest['condition_hashes']]
+    text = repeat(text, 'wording block', wording)
+    result_row = '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{RESULT_VALUE}}</td></tr>'
+    text = text.replace(result_row, ''.join(fill(result_row, {
+        'CONDITION_NAME': f"{row.get('block', 'legacy')} / {row.get('case_id', row['case'])} / r{row['repeat']} / {row['condition']}",
+        'RESULT_VALUE': row['status'] + ' ' + json.dumps(row['display_checks'])
+            + ('; total cost: ' + row.get('cost', {}).get('status', 'unverified') if separate else '')}) for row in rows))
+    cost_row = '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{COST_VALUE}}</td></tr>'
+    costs = []
+    if complete and (not separate or cost_known):
+        summary = summarize(report['results'])
+        pairs = (summary['cost']['successful_matched_total_usage'] if separate
+                 else summary['successful_matched_usage'])
+        for pair in pairs:
+            alias = manifest.get('aliases', {}).get(pair['case'])
+            identity = f"{alias['block']} / {alias['case_id']}" if alias else pair['case']
+            change = {name: pair['alternative'][name] - value
+                      for name, value in pair['current'].items()}
+            costs.append({'CONDITION_NAME': f"{identity} / r{pair['repeat']} / {pair['condition']}",
+                          'COST_VALUE': json.dumps({'current': pair['current'],
+                              'alternative': pair['alternative'], 'change': change})})
+    text = text.replace(cost_row, ''.join(fill(cost_row, item) for item in costs) if costs else
+                        fill(cost_row, {'CONDITION_NAME': 'No comparison', 'COST_VALUE':
+                            'Unknown naming usage; no matched total-cost or savings claim.'
+                            if separate and complete and not cost_known else 'Unavailable'}))
+    grouped = {}
+    for row in rows:
+        grouped.setdefault(row.get('case_id', row['case']), []).append(row)
+    text = repeat(text, 'case link', [{'CASE_KEY': f'case-{i:03d}', 'CASE_TITLE': case}
+                                      for i, case in enumerate(grouped)])
+    left, case_template, right = block(text, 'case section')
+    sections = []
+    for index, (case, case_rows) in enumerate(grouped.items()):
+        sample = case_rows[0]
+        metadata = manifest.get('inventory', {}).get('cases', {}).get(case, {})
+        task = run / 'tasks' / sample['condition'] / sample['case']
+        section = repeat(case_template, 'saved run', [{
+            'RUN_LABEL': f"{row.get('block', 'legacy')} / {row['condition']} / repetition {row['repeat']}",
+            'RUN_ID': str(key(row)),
+            'RUN_REASON': json.dumps({'status': row['status'], 'original_checks': row['display_checks'],
+                'error': row.get('error'), 'superseded_scores': row.get('regrades', []),
+                'auxiliary': [{k: v for k, v in call.items()
+                               if row.get('passed') or k != 'usage'}
+                              for call in row.get('auxiliary', [])],
+                'cost': row.get('cost') if row.get('passed') else
+                        {'status': row.get('cost', {}).get('status', 'unverified')},
+                'main_usage': row.get('usage') if row.get('passed') else 'Failure usage stays private'}),
+            'RUN_OUTPUT': native_output(run, row)} for row in case_rows])
+        table_row = '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{CASE_VALUE}}</td></tr>'
+        section = section.replace(table_row, ''.join(fill(table_row, {
+            'CONDITION_NAME': f"{row.get('block', 'legacy')} / {row['condition']} / r{row['repeat']}",
+            'CASE_VALUE': row['status'] + ' ' + json.dumps(row['display_checks'])
+                + ('; total cost: ' + row.get('cost', {}).get('status', 'unverified') if separate else '')}) for row in case_rows))
+        section = fill(section, {'CASE_KEY': f'case-{index:03d}', 'CASE_TITLE': case,
+            'CASE_METADATA': json.dumps(metadata.get('coverage', [])),
+            'CASE_PURPOSE': ('Provenance: ' + metadata['provenance']
+                + '. See the linked guidance purpose and gaps in Wording. '
+                'Only the listed behavior/check links are credited.' if metadata else
+                'Historical case; consult its original purpose record.'),
+            'CASE_INPUT_LABEL': 'Frozen task', 'CASE_INPUT': (task / 'instruction.md').read_text(),
+            'CASE_GRADING': 'Original named binary checks. Native tools/results and verifier observations are below.',
+            'CASE_RESULT': 'All planned rows are listed, including incomplete and unstarted rows.',
+            'CASE_TABLE_CAPTION': 'Original observations', 'CASE_METRIC': 'Status and checks'})
+        sections.append(section)
+    text = left + ''.join(sections) + right
+    calibration_file = run / 'calibration.json'
+    calibration = json.loads(calibration_file.read_text()) if calibration_file.exists() else None
+    calibration_summary = ({'status': calibration.get('status'),
+        'inference_calls': calibration.get('inference_calls'),
+        'native_startup': calibration.get('native_startup', {}).get('status', 'Unavailable'),
+        'native_auxiliary': calibration.get('native_auxiliary', 'Unavailable'),
+        'cases': [{'case': item.get('case_id', item['case']), 'observations': item['observations']}
+                  for item in calibration['results']], 'error': calibration.get('error')}
+        if calibration else 'Unavailable')
+    values = {'REPORT_TITLE': 'Native guidance comparison',
+        'TAKEAWAY': ('Complete audited behavioral matrix; total cost unknown. No savings claim.'
+            if separate and complete and not cost_known else
+            'Complete audited matrix; human review is required.' if complete else
+            'Incomplete or unverified evidence: no guidance disposition.'),
+        'PURPOSE': 'Retest linked user workflows with current guidance, one exact removal, and the declared empty control.',
+        'MODEL': json.dumps(manifest.get('roles', {'candidate': {'model': manifest['model'], 'thinking': manifest['thinking']}})),
+        'ENVIRONMENT': json.dumps({'source': manifest.get('source_commit'), 'profile': manifest.get('profile'),
+                                  'pi': manifest['pi_version'], 'harbor': manifest['harbor_version'],
+                                  'max_model_turns': manifest.get('max_turns'),
+                                  'task_limits_seconds': task_limits(run, manifest)}),
+        'GRADING': 'Calibration: ' + json.dumps(calibration_summary)
+            + '. Calibration is not a native behavioral pilot or migration admission.',
+        'COST_SUMMARY': ('Task validity and cost completeness are separate. Normal naming cancellation can leave '
+            'a verified task grade with unknown auxiliary usage, never zero. Unknown usage blocks matched '
+            'total-cost and savings claims. Main usage in details is an observed subtotal, not total cost. '
+            if separate else 'External naming usage is separate in saved details. ')
+            + 'Only matched successful rows are compared. Harbor input includes cache; do not add cache again. '
+            'Native summaries are already included in main-process totals. No failure usage is displayed.',
+        'COST_CAPTION': ('Successful matched total native usage' if separate and cost_known else
+            'No savings claim' if separate or not complete else 'Successful matched main-agent usage'),
+        'COST_METRIC': 'Current and alternative native usage',
+        'RESULTS_SUMMARY': audit_note + ' Passing ablations are valid observations. No automatic removal follows.',
+        'RESULTS_CAPTION': 'Every condition and repetition', 'RESULT_METRIC': 'Status and original checks',
+        'DECISION': 'No automatic disposition. Review complete native evidence and coverage with the parent. '
+            'Draft migration remains unadmitted until a complete reviewed pilot and published report are accepted.',
+        'SOURCE_NOTE': f"Source {manifest.get('source_commit', 'historical')}; manifest SHA-256 {digest(run / 'manifest.json')}; "
+            f"template SHA-256 {digest(template)}. Private preview only. The parent owns safe disclosure, static publication, "
+            'exact PR-head attestation, publisher receipt, and readable hosted delivery. Provider reasoning is excluded.'}
+    text = fill(text, values)
+    text = re.sub(r'<!--.*?-->', '', text, flags=re.DOTALL)
+    if re.search(r'\{\{[A-Z_]+\}\}', text):
+        raise ValueError('Unfilled report template slot')
+    output.mkdir(parents=True, exist_ok=False)
+    file = output / 'report.html'
+    file.write_text(text)
+    save(output / 'report-receipt.json', {'source_commit': manifest.get('source_commit'),
+        'manifest_sha256': digest(run / 'manifest.json'), 'template_sha256': digest(template),
+        'html_sha256': digest(file), 'audited_complete': complete,
+        'cost_status': ('complete' if cost_known else 'unknown') if separate else 'historical main-only',
+        'publication': 'not performed'})
+    return file
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--run', type=Path, required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    args = parser.parse_args()
+    if not args.output.resolve().is_relative_to(ROOT / 'tmp'):
+        parser.error('Keep private report previews under this checkout tmp/')
+    print(render(args.run, args.output.resolve()))
+
+
+if __name__ == '__main__':
+    main()

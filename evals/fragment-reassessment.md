@@ -1,6 +1,8 @@
 # Evaluate one guidance fragment
 
-Process revision: 1.
+Process revision: 3. This revision separates task validity from cost completeness;
+reset the three-evaluation streak when it is accepted. Infrastructure work is not
+a fragment evaluation.
 
 Use this runbook to review existing guidance after a model or workflow change, or to test new guidance. A **guidance fragment** is one independently removable unit of deployed instructions. Leave controls enforced by code in place.
 
@@ -25,7 +27,9 @@ Freeze the agreed plan, cases, checks, settings and limits before inference. Rec
 
 ## 3. Finish the comparison
 
-Run without the fragment first. Then complete the matched comparison against current guidance and an empty target. For new guidance, compare the version containing it against the unchanged prior version; keep the empty control distinct unless it is physically the same input. Keep all other instructions, runtime guards, tasks, tools and grading fixed. Verify effective settings in native records.
+Complete matched current, exact single-fragment removal, and empty-target runs.
+The maintained suite rotates condition order across cases and repetitions. Do not
+impose a universal without-first order on regression runs. For new guidance, compare the version containing it against the unchanged prior version; keep the empty control distinct unless it is physically the same input. Keep all other instructions, runtime guards, tasks, tools and grading fixed. Verify effective settings in native records.
 
 Require a grade and usable evidence for every planned row. A scored failure is evidence; a missed start, missing grade, or exhausted run without a complete result is not. Preserve all attempts. Diagnose and fix setup or measurement issues before deciding. Regrade saved outputs if the grader was wrong. If a changed design or limit requires fresh inference, get approval for a new bounded comparison and label it separately. Never replace a scored failure with a retry. If the agreed bounds cannot deliver a complete evaluation, report the blocker and leave the guidance unchanged.
 
@@ -36,6 +40,52 @@ Require a grade and usable evidence for every planned row. A scored failure is e
 - If needed guidance passes all required checks, ask Brian whether to tune it for lower token use. Keep the evaluation fixed and compare tokens only on matched successful tasks. A rewrite must improve on the prior wording and preserve required passes.
 
 The child returns a reviewed, standalone report built from the `eval-design` HTML template, runnable fixtures and evidence. Show all rows, including calibration, failures and incomplete attempts. The parent verifies the report in a browser and arranges publication through the approved static HTML publisher. Verify the hosted page renders and link it for the reviewed PR head before requesting a disposition. If hosting is blocked, provide the standalone HTML in BB and name the blocker. A Markdown companion does not satisfy the HTML requirement or count toward the streak.
+
+## Maintained native-suite migration
+
+Keep the stable identity and purpose locator in `evals/guidance.toml`. Add
+controller-only `case.toml` coverage to ordinary Harbor tasks and a schema 2
+`study.toml` for the migration. A case can protect several guidance IDs. Each
+selected ID gets an independent block with all linked cases and all their checks.
+No multi-ID removal is supported by this interface.
+
+Use `--suite migrated` for every accepted link in the selected profile, or
+`--guidance ID` for every accepted link to one ID across packages. Unsupported
+capabilities, missing sources, duplicate IDs, and empty selection are errors.
+Historical schema 1 studies remain historical; do not relabel them as migrated.
+Use `--pilot --guidance ID` to include draft links for the first admission.
+
+Stage from a full source commit, calibrate the frozen plan, and show the parent
+the actual calibration and exact matrix before inference. The approval receipt
+pins that calibrated manifest, roles, count, and expiry; a file is not authority
+without the parent's actual approval. Execution reuses the approved image IDs.
+Never rebuild or replace a started draw. Keep every original score when regrading.
+
+The initial profile is NMB-owned native Pi Linux, not Brian's complete host or BB
+stack. Both production global assemblers, canonical skills and links, packages,
+and runtime guards remain installed. Exact removal also changes backing copies.
+Record profile gaps and explicitly pinned auxiliary naming calls. New frozen
+`task-cost-v1` plans separate behavioral results from cost. A settled native task
+with verified roles, isolation and substantive grading keeps its original grade
+when independently corroborated normal naming cancellation leaves usage unknown.
+Missing or contradictory task evidence and unexplained auxiliary errors remain
+incomplete. Unknown usage is never zero and blocks matched total-cost and savings
+claims, not an otherwise valid task grade. Keep behavioral status, cost status,
+original checks and cancellation evidence visible. Earlier plans and reports keep
+their original contract; do not reclassify historical attempts.
+
+A package's `admission.toml` starts with draft links. Mark a link migrated only
+after complete actual calibration, accepted native fidelity, a reviewed complete
+pilot, and a published HTML report for the reviewed PR head. Record calibration,
+pilot and report hashes, publication receipt/head, and parent acceptance. Passing
+ablations are valid observations and do not prevent admission. They do not
+authorize removal. Keep untested safeguards and uncovered purposes visible.
+
+Render a standalone preview with `python -m evals.runner.report`. The parent
+reviews its bytes and readable content, publishes with the approved static
+publisher, and records the source hash, publisher receipt, and freshly verified
+PR head. Publisher normalization need not preserve byte equality. A changed head
+needs renewed attestation. No publication or complete pilot means no admission.
 
 ## 5. Agree, ship and count
 

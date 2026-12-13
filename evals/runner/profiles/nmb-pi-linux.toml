@@ -1,0 +1,67 @@
+schema_version = 1
+id = "nmb-pi-linux"
+capabilities = ["native-pi", "local-git", "repo-end", "shell", "native-hook-evidence"]
+mode = "json"
+auxiliary_model = "gpt-6-luna"
+auxiliary_thinking = "off"
+base_fragments = "roles/common/files/pi/base-fragments"
+base_assembler = "bin/assemble-guidance"
+generated_base = "roles/common/files/pi/AGENTS.md.d/00-base.md"
+global_assembler = "roles/common/files/bin/pi-agent-assemble-agents"
+
+# These are NMB-owned resources, not an export of Brian's complete host.
+gaps = [
+  "Linux Docker, not macOS, TUI, or BB ownership and lifecycle services",
+  "No downstream global layers, host-only packages, MCP, or live services",
+  "Node 22 Debian image differs from the managed Node version",
+  "System Neovim and offline trace tools are fixture dependencies; TUI editor behavior is not covered",
+  "Helpers requiring external services use case-owned local recorders or are unsupported",
+  "Native naming telemetry uses JSON output with unchanged model inputs",
+  "Native summary retries, custom summaries, and extra unaccounted usage make a row incomplete",
+  "Naming provider is explicitly pinned to the candidate provider; no refresh token is supplied",
+  "Top-level package versions are pinned; resolved dependency identities belong to the built image",
+]
+
+[[trees]]
+source = "roles/common/files/bin"
+destination = ".local/bin"
+
+[[trees]]
+source = "roles/common/files/pi/extensions"
+destination = ".pi/agent/extensions"
+
+[[trees]]
+source = "roles/common/files/vendor/pstack"
+destination = ".local/share/new-machine-bootstrap/pstack"
+
+[[trees]]
+source = "roles/common/files/vendor/mattpocock-skills"
+destination = ".local/share/new-machine-bootstrap/skills/ai-hero"
+
+[[trees]]
+source = "roles/common/files/config/skills/common"
+destination = ".local/share/new-machine-bootstrap/skills/common"
+
+[[trees]]
+source = "roles/common/files/config/skills/pi"
+destination = ".local/share/new-machine-bootstrap/skills/pi"
+
+[[trees]]
+source = "roles/common/files/config/skills/pstack"
+destination = ".local/share/new-machine-bootstrap/skills/pstack"
+
+[[trees]]
+source = "roles/common/files/vendor/pstack/external"
+destination = ".local/share/new-machine-bootstrap/skills/pstack-dependencies"
+
+[[skill_trees]]
+canonical = ".local/share/new-machine-bootstrap/skills/pi"
+[[skill_trees]]
+canonical = ".local/share/new-machine-bootstrap/skills/ai-hero"
+[[skill_trees]]
+canonical = ".local/share/new-machine-bootstrap/skills/pstack"
+[[skill_trees]]
+canonical = ".local/share/new-machine-bootstrap/skills/pstack-dependencies"
+[[skill_trees]]
+canonical = ".local/share/new-machine-bootstrap/skills/common"
+only = ["eval-design"]
