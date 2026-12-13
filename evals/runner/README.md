@@ -7,7 +7,7 @@ check effort by role; pass the exact model and effort explicitly.
 
 ## Architecture
 
-The Python entry point stages a study and asks Harbor **0.26.0** to execute each
+The Python entry point stages a study and asks the [pinned Harbor release](requirements.txt) to execute each
 trial. Harbor owns container setup, the native Pi process, native session logs,
 artifact transfer, verification, and teardown. There is no host-side model loop.
 
@@ -87,7 +87,8 @@ unsupported. No host firewall or Docker-daemon change is required.
 UV_CACHE_DIR="$PWD/tmp/uv-cache" \
   uv venv tmp/harbor-venv --python 3.13
 UV_CACHE_DIR="$PWD/tmp/uv-cache" \
-  uv pip install --python tmp/harbor-venv/bin/python 'harbor==0.26.0'
+  uv pip install --python tmp/harbor-venv/bin/python \
+  -r evals/runner/requirements.txt
 ```
 
 ## Stage, execute, audit

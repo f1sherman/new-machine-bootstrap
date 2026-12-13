@@ -30,26 +30,20 @@
     repo: 'https://github.com/sorin-ionescu/prezto.git'
     recursive: yes
     update: yes
+    version: '{{ tool_versions.git_commits.prezto }}'
+    refspec: '{{ tool_versions.git_commits.prezto }}'
     depth: 1
 
 - name: Clone vim config repository
   git:
     dest: '{{ ansible_facts["user_dir"] }}/.vim'
     repo: 'https://github.com/f1sherman/dotvim.git'
+    version: '{{ tool_versions.git_commits.dotvim }}'
     update: yes
     force: no
 
-- name: Create nvim autoload directory
-  file:
-    path: '{{ ansible_facts["user_dir"] }}/.local/share/nvim/site/autoload'
-    state: directory
-    mode: 0755
-
-- name: Download vim-plug for neovim
-  get_url:
-    url: https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim
-    dest: '{{ ansible_facts["user_dir"] }}/.local/share/nvim/site/autoload/plug.vim'
-    mode: 0644
+- name: Install pinned Vim and Neovim plugins
+  import_tasks: install_vim_plugins.yml
 
 - name: Create ~/.config/nvim directory
   file:
@@ -76,23 +70,18 @@
     state: link
   when: dotvim_vimrc.stat.exists
 
+- name: Generate help tags for the pinned Neovim plugins
+  command: nvim --headless -i NONE '+call plug#helptags()' +qall
+  environment:
+    PATH: "{{ ansible_facts['user_dir'] }}/.local/bin:{{ ansible_facts['env']['PATH'] }}"
+  changed_when: false
+  when: dotvim_vimrc.stat.exists
+
 - name: Create nvim sessions directory
   file:
     path: '{{ ansible_facts["user_dir"] }}/.local/share/nvim/sessions'
     state: directory
     mode: 0755
-
-- name: Initialize nvim and install/update plugins
-  command: '{{ item }}'
-  changed_when: false
-  environment:
-    PATH: "{{ ansible_facts['user_dir'] }}/.local/bin:{{ ansible_facts['env']['PATH'] }}"
-  with_items:
-    - nvim --headless +qall
-    - nvim --headless +PlugInstall +qall
-    - nvim --headless +PlugUpdate +qall
-    - nvim --headless +PlugUpgrade +qall
-    - nvim --headless +PlugClean! +qall
 
 - name: Create dotfile subdirectories
   file:
@@ -720,13 +709,15 @@
   register: claude_vim_mode_result
   changed_when: claude_vim_mode_result.stdout.strip() == 'changed'
 
-- name: Install or update Claude Code CLI to latest version
-  shell: curl -fsSL https://claude.ai/install.sh | bash -s -- latest
-  changed_when: false
-  register: claude_install
-  failed_when:
-    - claude_install.rc != 0
-    - "'Text file busy' not in claude_install.stderr"
+- name: Install the pinned Claude Code CLI
+  import_tasks: install_claude.yml
+  vars:
+    claude_version: '{{ tool_versions.runtimes.claude_code }}'
+    claude_binary: '{{ ansible_facts["user_dir"] }}/.local/share/claude/versions/{{ claude_version }}'
+    claude_release_url: 'https://downloads.claude.ai/claude-code-releases/{{ claude_version }}'
+    claude_platform: >-
+      {{ {'Darwin': 'darwin', 'Debian': 'linux'}[ansible_facts['os_family']] }}-{{
+         {'x86_64': 'x64', 'arm64': 'arm64', 'aarch64': 'arm64'}[ansible_facts['architecture']] }}
 
 - name: Check if Claude settings.json exists
   stat:
@@ -759,10 +750,6 @@
       allow: "{{ existing_permissions_converted.allow | difference(claude_permissions_allow_remove | default([])) | union(claude_permissions.allow) | unique | sort }}"
       deny: "{{ claude_permissions.deny | unique | sort }}"
 
-- name: Set ccstatusline version
-  set_fact:
-    ccstatusline_version: "2.0.21"
-
 - name: Install BB-aware Claude statusline command
   template:
     src: claude-statusline.j2
@@ -771,7 +758,7 @@
 
 - name: Merge model, statusLine, and permissions into Claude settings
   set_fact:
-    merged_settings: "{{ claude_settings | combine({'model': 'sonnet[1m]', 'effortLevel': 'max', 'statusLine': {'type': 'command', 'command': (ansible_facts['user_dir'] ~ '/.local/bin/claude-statusline') | quote, 'padding': 0}, 'permissions': merged_permissions | combine({'defaultMode': 'acceptEdits'})}, recursive=True) }}"
+    merged_settings: "{{ claude_settings | combine({'model': 'sonnet[1m]', 'effortLevel': 'max', 'env': {'DISABLE_AUTOUPDATER': '1'}, 'statusLine': {'type': 'command', 'command': (ansible_facts['user_dir'] ~ '/.local/bin/claude-statusline') | quote, 'padding': 0}, 'permissions': merged_permissions | combine({'defaultMode': 'acceptEdits'})}, recursive=True) }}"
 
 - name: Write merged Claude settings.json
   copy:
@@ -780,13 +767,10 @@
     mode: '0600'
     backup: yes
 
-- name: Install Claude Code plugins
-  command: claude plugin install {{ item }} --scope user
-  loop:
-    - pr-review-toolkit@claude-plugins-official
-  register: claude_plugin_result
-  changed_when: "'already installed' not in (claude_plugin_result.stdout | default(''))"
-  failed_when: false
+- name: Install the pinned Claude review plugin
+  import_tasks: install_claude_review_plugin.yml
+  vars:
+    claude_review_marketplace: '{{ ansible_facts["user_dir"] }}/.local/share/new-machine-bootstrap/claude-marketplace'
 
 - name: Create ~/.claude/hooks directory
   file:
@@ -1334,15 +1318,10 @@
 - name: Install managed mise npm tools through aube
   command: >-
     {{ mise_bin }} install --yes
-    'npm:@openai/codex@latest'
+    'npm:@openai/codex@{{ tool_versions.runtimes.codex }}'
     {{ ('npm:@earendil-works/pi-coding-agent@' ~ tool_versions.runtimes.pi_coding_agent) if common_manage_pi_runtime else '' }}
   environment:
     AUBE_PARANOID: "true"
-    # Codex tracks "latest", so a release under the 24h paranoid age gate would
-    # otherwise hard-fail the install (strict mode won't fall back). Codex also
-    # ships its binary as same-day per-platform packages, and aube gates the
-    # whole declared optionalDependencies graph regardless of host platform, so
-    # every platform package must be exempted alongside the meta package.
     AUBE_MINIMUM_RELEASE_AGE_EXCLUDE: "@openai/codex,@openai/codex-darwin-arm64,@openai/codex-darwin-x64,@openai/codex-linux-x64,@openai/codex-linux-arm64,@openai/codex-win32-x64,@openai/codex-win32-arm64"
     MISE_NPM_PACKAGE_MANAGER: aube
     PATH: "{{ ansible_facts['user_dir'] }}/.local/bin:{{ ansible_facts['env']['PATH'] }}"

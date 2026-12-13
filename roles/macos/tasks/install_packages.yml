@@ -120,7 +120,7 @@
 - name: Install mise (Developer-ID build)
   shell: |
     set -o pipefail
-    curl -fsSL https://mise.run | sh
+    curl -fsSL "https://github.com/jdx/mise/releases/download/${MISE_VERSION}/install.sh" | sh
   args:
     executable: /bin/bash
   environment:
@@ -156,15 +156,17 @@
     state: directory
     mode: 0755
 
-- name: Check if llm-anthropic plugin is installed
-  shell: llm plugins | jq -e '.[] | select(.name == "llm-anthropic")' > /dev/null 2>&1
+- name: Check installed llm-anthropic plugin version
+  shell: llm plugins | jq -r '.[] | select(.name == "llm-anthropic") | .version'
   register: llm_anthropic_plugin_check
   changed_when: false
   failed_when: false
 
 - name: Install llm-anthropic plugin
-  command: llm install llm-anthropic
-  when: llm_anthropic_plugin_check.rc != 0
+  command: 'llm install llm-anthropic=={{ tool_versions.runtimes.llm_anthropic }}'
+  when:
+    - not ansible_check_mode
+    - llm_anthropic_plugin_check.stdout | default('') != tool_versions.runtimes.llm_anthropic
 
 - name: Check if Anthropic API key is configured in llm
   shell: llm keys list 2>/dev/null | grep -q '^anthropic$'

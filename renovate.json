@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended"],
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
   "minimumReleaseAge": "7 days",
   "labels": ["dependencies"],
   "gitIgnoredAuthors": ["pr-upkeeper@brianjohn.com"],
@@ -20,6 +20,26 @@
     },
     {
       "customType": "regex",
+      "description": "Pinned source checkouts in vars/tool_versions.yml",
+      "managerFilePatterns": ["/^vars/tool_versions\\.yml$/"],
+      "matchStrings": [
+        "# renovate: git-ref=(?<depName>[^\\s]+) branch=(?<currentValue>[^\\s]+)\\n\\s+[a-z_]+: (?<currentDigest>[0-9a-f]{40})"
+      ],
+      "datasourceTemplate": "custom.github-{{currentValue}}-commit",
+      "versioningTemplate": "exact"
+    },
+    {
+      "customType": "regex",
+      "description": "Pinned Vim plugin checkouts",
+      "managerFilePatterns": ["/^vars/vim_plugins\\.yml$/"],
+      "matchStrings": [
+        "(?<depName>[^\\s]+/[^\\s]+): \\{branch: (?<currentValue>[^\\s,]+), commit: (?<currentDigest>[0-9a-f]{40})\\}"
+      ],
+      "datasourceTemplate": "custom.github-{{currentValue}}-commit",
+      "versioningTemplate": "exact"
+    },
+    {
+      "customType": "regex",
       "description": "Pinned tool versions in vars/tool_versions.yml",
       "managerFilePatterns": [
         "/^vars/tool_versions\\.yml$/"
@@ -30,6 +50,12 @@
     }
   ],
   "customDatasources": {
+    "github-master-commit": {
+      "defaultRegistryUrlTemplate": "https://api.github.com/repos/{{packageName}}/commits/master",
+      "transformTemplates": [
+        "{\"releases\": [{\"version\": \"master\", \"digest\": sha, \"releaseTimestamp\": commit.committer.date}]}"
+      ]
+    },
     "github-main-commit": {
       "defaultRegistryUrlTemplate": "https://api.github.com/repos/{{packageName}}/commits/main",
       "transformTemplates": [

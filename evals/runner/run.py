@@ -18,7 +18,7 @@ import uuid
 import toml
 
 ROOT = Path(__file__).resolve().parents[2]
-HARBOR_VERSION = "0.26.0"
+HARBOR_VERSION = Path(__file__).with_name("requirements.txt").read_text().strip().removeprefix("harbor==")
 TLS_TIMEOUT_MARKER = 'EVAL_PRECREDENTIAL_TLS_TIMEOUT'
 
 IMAGE_POLICIES = {"candidate": "allowlist", "verifier": "no-network"}

@@ -152,7 +152,7 @@ end
       "vars" => {
         "mise_bin" => mise,
         "ansible_facts" => {"user_dir" => home, "os_family" => platform, "env" => {"PATH" => ENV.fetch("PATH")}},
-        "tool_versions" => {"runtimes" => {"pi_coding_agent" => "1.0.2", "pi_chord" => "1.0.0", "node" => "22.19.0", "ruby" => "3.4.0", "aube" => "1.0.0"}},
+        "tool_versions" => {"runtimes" => {"pi_coding_agent" => "1.0.2", "pi_chord" => "1.0.0", "codex" => "0.177.3", "node" => "22.19.0", "ruby" => "3.4.0", "aube" => "1.0.0"}},
         "common_aube_global_tools_node_path_macos" => {"stdout" => File.join(home, "node")},
         "common_aube_global_tools_node_path_linux" => {"stdout" => File.join(home, "node")}
       },

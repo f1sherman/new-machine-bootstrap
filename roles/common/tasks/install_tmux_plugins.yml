@@ -1,0 +1,33 @@
+---
+- name: Check for the existing tmux-continuum checkout on macOS
+  stat:
+    path: '{{ ansible_facts["user_dir"] }}/.tmux/plugins/tmux-continuum/.git'
+  register: continuum_checkout
+  when: ansible_facts['os_family'] == 'Darwin'
+
+- name: Reset provisioned tmux-continuum stubs before checkout
+  command: >-
+    git restore -- scripts/handle_tmux_automatic_start/osx_enable.sh
+    scripts/handle_tmux_automatic_start/osx_disable.sh
+  args:
+    chdir: '{{ ansible_facts["user_dir"] }}/.tmux/plugins/tmux-continuum'
+  when: continuum_checkout.stat.exists | default(false)
+  changed_when: false
+
+- name: Check out pinned tmux plugins
+  git:
+    repo: 'https://github.com/tmux-plugins/{{ item.name }}.git'
+    dest: '{{ ansible_facts["user_dir"] }}/.tmux/plugins/{{ item.name }}'
+    version: '{{ item.version }}'
+    # Check mode sees the stubs because it skips the restore command.
+    force: '{{ ansible_check_mode and item.name == "tmux-continuum" and ansible_facts["os_family"] == "Darwin" }}'
+  loop:
+    - { name: tpm, version: '{{ tool_versions.git_tags.tpm }}' }
+    - { name: tmux-resurrect, version: '{{ tool_versions.git_commits.tmux_resurrect }}' }
+    - { name: tmux-continuum, version: '{{ tool_versions.git_commits.tmux_continuum }}' }
+
+- name: Install tmux-resurrect Neovim restore strategy
+  copy:
+    src: '{{ playbook_dir }}/roles/common/files/tmux-resurrect-strategies/nvim_nmb.sh'
+    dest: '{{ ansible_facts["user_dir"] }}/.tmux/plugins/tmux-resurrect/strategies/nvim_nmb.sh'
+    mode: '0755'
