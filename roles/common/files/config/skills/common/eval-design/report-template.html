@@ -61,6 +61,8 @@ pre { white-space:pre-wrap; background:#f6f8f8; padding:.65rem; font-size:.87rem
 <nav aria-label="Report sections"><ul>
 <li><a href="#summary">Summary</a></li>
 <li><a href="#results">Results tables</a></li>
+<li><a href="#next-steps">Next steps</a></li>
+<li><a href="#checks">All checks</a></li>
 <li><a href="#cases">Case results</a></li>
 </ul></nav>
 </header>
@@ -89,6 +91,9 @@ pre { white-space:pre-wrap; background:#f6f8f8; padding:.65rem; font-size:.87rem
 </section>
 <h3>Grading</h3>
 <p>{{GRADING}}</p>
+<!-- State the unit (run, case or condition), required checks, thresholds and how skipped or incomplete results affect the verdict. -->
+<p><strong>What counts as an overall pass:</strong> {{OVERALL_PASS_RULE}}</p>
+<p>See <a href="#checks">all checks and their pass criteria</a>.</p>
 <h3>Wording</h3>
 <!-- Repeat wording block -->
 <p><strong>{{CONDITION_NAME}}</strong></p>
@@ -116,8 +121,45 @@ pre { white-space:pre-wrap; background:#f6f8f8; padding:.65rem; font-size:.87rem
 </tbody>
 </table>
 </div>
+<h4>What the results mean</h4>
+<!-- Give counts and denominators by condition. Mark untested areas explicitly. -->
+<ul>
+<li><strong>Outcome quality:</strong> {{OUTCOME_RESULTS}}</li>
+<li><strong>Protocol:</strong> {{PROTOCOL_RESULTS}}</li>
+<li><strong>Safety:</strong> {{SAFETY_RESULTS}}</li>
+</ul>
+<h4>Grader errors and incomplete runs</h4>
+<!-- Identify affected runs and checks, missing evidence and any corrected grades. Count ungradable results separately from behavior failures. -->
+<p>{{GRADER_ERRORS}}</p>
+<p>{{OTHER_INCOMPLETE_RUNS}}</p>
 <h3>Decision</h3>
 <p>{{DECISION}}</p>
+<h3 id="next-steps">Recommended next steps</h3>
+<!-- Repeat for each distinct failure or gap. For grader defects, describe how to regrade the saved outputs across conditions. -->
+<p><strong>{{AFFECTED_CHECKS_AND_RUNS}}:</strong> {{OBSERVED_PROBLEM}}</p>
+<p><strong>Action:</strong> {{RECOMMENDED_ACTION}}<br>
+<strong>How to confirm the fix:</strong> {{SUCCESS_EVIDENCE}}</p>
+<!-- End next step -->
+</section>
+
+<section id="checks" class="panel">
+<h2>All checks</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Check definitions">
+<table>
+<caption>What each check measures and how it passes</caption>
+<thead><tr><th scope="col">Check ID</th><th scope="col">Area</th><th scope="col">Meaning</th><th scope="col">Pass criteria</th></tr></thead>
+<tbody>
+<!-- Repeat for every defined check, including passing, optional and skipped checks. Use the exact ID, plain language and observable evidence. Note where the rule applies. -->
+<tr>
+<th scope="row"><code>{{CHECK_ID}}</code></th>
+<td>{{CHECK_AREA}}</td>
+<td>{{CHECK_MEANING}}</td>
+<td>{{CHECK_PASS_CRITERIA}}</td>
+</tr>
+<!-- End check -->
+</tbody>
+</table>
+</div>
 </section>
 
 <section id="cases" class="panel">
@@ -154,6 +196,9 @@ pre { white-space:pre-wrap; background:#f6f8f8; padding:.65rem; font-size:.87rem
 <!-- Repeat saved run -->
 <p><strong>{{RUN_LABEL}}</strong> <span class="meta">{{RUN_ID}}</span></p>
 <p><strong>Grading note:</strong> {{RUN_REASON}}</p>
+<!-- Repeat for each check. Preserve original scores and label any regrades separately. -->
+<p><code>{{CHECK_ID}}</code> — <strong>{{CHECK_SCORE}}</strong>: {{CHECK_REASON}}</p>
+<!-- End run check -->
 <pre>{{RUN_OUTPUT}}</pre>
 <!-- End saved run -->
 </details>
