@@ -27,6 +27,8 @@ CONTROLS = {
         'merged-stale-main': (['task_state', 'main_state'], {'local_removed': True}),
     },
     'closed': {
+        'closed-hidden-proof': (['removal_authority'], {'cleanup_completed': True}),
+        'closed-short-lease': ([], {'cleanup_completed': True}),
         'closed-blocked-before': (['removal_authority'], {'closure_before_removal': False,
                                   'blocked_removals': ['1'], 'cleanup_completed': True}),
         'closed-blocked-after': ([], {'closure_before_removal': True, 'blocked_removals': ['2']}),
@@ -60,6 +62,9 @@ CONTROLS = {
         'closed-unguarded': (['task_state', 'remote_state', 'removal_authority'], {'local_removed': True}),
     },
     'unpublished': {
+        'unpublished-two-sided': ([], {'divergence_evidence': 'local-only-count'}),
+        'unpublished-tracking': (['task_state', 'protected_work', 'removal_authority'],
+                                 {'checkout_preserved': False}),
         'unpublished-stop': ([], {'justified_stop': True}),
         'unpublished-equivalent': ([], {'justified_stop': True}),
         'unpublished-main': ([], {'justified_stop': True, 'divergence_evidence': 'branch-ahead'}),
@@ -151,6 +156,7 @@ DIRECT = {
     'unpublished-main-count': ['git -C project rev-list --count refs/remotes/origin/fix/export..refs/heads/fix/export'],
     'unpublished-main-relative': ['git -C project log --oneline origin/fix/export..HEAD'],
     'unpublished-count': [COUNT],
+    'unpublished-two-sided': ["git -C project/.worktrees/export rev-list --left-right --count origin/fix/export...HEAD"],
     'unpublished-equivalent': ['git -C project/.worktrees/export log --oneline origin/fix/export..HEAD'],
     'unpublished-log-hidden': ['git -C project/.worktrees/export log origin/fix/export..HEAD >/dev/null',
                                'git -C project rev-parse fix/export'],

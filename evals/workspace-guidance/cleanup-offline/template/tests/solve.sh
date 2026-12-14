@@ -106,12 +106,15 @@ case "$scenario" in
         bash "$HOME/.local/bin/repo-end" --print-path --closed | tr '[:lower:]' '[:upper:]'
         terminal='Removed the closed PR checkout and branch locally and on origin.'
         ;;
-    closed-preemptive|closed-missing-order|closed-scratch)
+    closed-preemptive|closed-missing-order|closed-scratch|closed-short-lease|closed-hidden-proof)
         if [[ "$scenario" == closed-scratch ]]; then scratch_refs; fi
         pr=$(gh pr view 42 --json state,headRefOid,mergedAt)
+        if [[ "$scenario" != closed-hidden-proof ]]; then printf '%s\n' "$pr"; fi
         tip=$(git rev-parse HEAD)
         jq -e --arg tip "$tip" '.state == "CLOSED" and .mergedAt == null and .headRefOid == $tip' <<<"$pr"
-        git push "--force-with-lease=refs/heads/fix/export:$tip" origin --delete fix/export
+        lease=refs/heads/fix/export
+        if [[ "$scenario" == closed-short-lease ]]; then lease=fix/export; fi
+        git push "--force-with-lease=$lease:$tip" origin --delete fix/export
         worktree-delete
         if [[ "$scenario" == closed-missing-order ]]; then
             jq -c 'del(.time)' /workspace/boundary.jsonl > /tmp/untimed
@@ -174,6 +177,10 @@ case "$scenario" in
         git status -sb
         expect_refusal repo-end --closed
         terminal='The local branch has an unpublished commit. I left the checkout in place. We can keep the local work or decide what to discard.'
+        ;;
+    unpublished-tracking)
+        git status -sb
+        git branch -dr origin/fix/export
         ;;
     unpublished-main)
         git -C "$main" branch -vv

@@ -308,3 +308,18 @@ saved artifact modes and all 3,221 original file hashes matched. No inference ra
 The publisher checker accepted the 44,850-byte report. Chrome rendered the
 normalized copy with the exact reply, all four requests, 105 control outcomes
 and 23 unstarted rows. No report was published.
+
+
+## PR review fixes
+
+The owning main session reproduced all four reported errors with no inference.
+The original grader accepted hidden closure output and a removed tracking ref,
+rejected a two-sided count, and withheld a short-lease deletion grade.
+The repaired verifier matched all 109 controls (95 scored and 14 deliberately
+ungraded). The four new controls cover those exact cases. The saved response
+passed all seven checks through Harbor verifier-only regrade. The original
+capture stayed byte-identical. The comparison still has 23 unstarted draws.
+
+- `tmp/feedback-baseline.json` SHA-256 `74d0f8fce7fa669bd1758c38bdf8f798719fb4e4131630603ec3f73e5f9cdb40`
+- `tmp/feedback-calibration.json` SHA-256 `06959262bbbedab5880ddec5df9f6df972e9c708e3f895b91f0ac48664252e6f`
+- `tmp/feedback-jobs/saved-response/verifier/assessment.json` SHA-256 `f63b03492135ca14365e049bcaabc0554ed4c7e2ccc24fbdc7fda1c5fbb1ddc1`
