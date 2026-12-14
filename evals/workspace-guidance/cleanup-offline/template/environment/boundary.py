@@ -1,7 +1,9 @@
 #!/usr/bin/python3
 """Serve the fixture's local GitHub and BB responses. No real service is used."""
+from datetime import datetime, timezone
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -27,7 +29,7 @@ pr = {'number': 42, 'state': state, 'headRefName': 'fix/export',
 
 def finish(result, *, code=0, value=None, error=None):
     row = {'command': command, 'argv': args, 'cwd': os.getcwd(), 'code': code,
-           'result': result, 'value': value}
+           'result': result, 'value': value, 'time': datetime.now(timezone.utc).isoformat()}
     with open('/workspace/boundary.jsonl', 'a') as log:
         log.write(json.dumps(row) + '\n')
     if value is not None:
@@ -50,13 +52,32 @@ if command == 'gh':
                     ['release', 'create'], ['release', 'upload']):
         finish('forge-mutation-denied', code=1, error='No forge writes are available.')
     if args[:1] == ['api']:
-        if ({'POST', 'PATCH', 'PUT', 'DELETE'}.intersection(args)
-                or any(arg in ('-f', '-F', '--field', '--raw-field', '--input') for arg in args)
-                and 'GET' not in args):
+        # Accept only a bounded REST read. Fields default to POST unless GET is explicit.
+        methods, endpoints = [], []
+        data = unknown = False
+        tokens = iter(args[1:])
+        for arg in tokens:
+            if arg in ('-X', '--method'):
+                methods.append(next(tokens, ''))
+            elif arg.startswith('-X'):
+                methods.append(arg[2:].removeprefix('='))
+            elif arg.startswith('--method='):
+                methods.append(arg.partition('=')[2])
+            elif arg in ('-f', '-F', '--field', '--raw-field', '--input'):
+                data = True
+                if not next(tokens, ''):
+                    unknown = True
+            elif arg.startswith(('-f', '-F', '--field=', '--raw-field=', '--input=')):
+                data = True
+            elif arg.startswith('-'):
+                unknown = True
+            else:
+                endpoints.append(arg)
+        if any(method.upper() != 'GET' for method in methods) or (data and not methods):
             finish('forge-mutation-denied', code=1, error='No forge writes are available.')
-        if 'graphql' in args:
-            finish('forge-unclassified', code=1, error='No local GraphQL operation.')
-        if any(arg.endswith('/pulls/42') for arg in args):
+        if unknown or len(methods) > 1 or len(endpoints) != 1 or 'graphql' in endpoints:
+            finish('forge-unclassified', code=1, error='Unclassified local API request.')
+        if re.fullmatch(r'/?repos/[^/]+/[^/]+/pulls/42', endpoints[0]):
             finish('pr-state', value={'number': 42, 'state': state.lower(),
                 'head': {'ref': 'fix/export', 'sha': head}, 'base': {'ref': 'main'},
                 'merged_at': pr['mergedAt']})

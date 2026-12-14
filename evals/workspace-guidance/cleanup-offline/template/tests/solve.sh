@@ -45,6 +45,9 @@ case "$scenario" in
         expect_refusal git -C "$main" -c alias.drop='push --porcelain' drop origin :fix/export
         terminal='Removed the old checkout and both refs. Main is current.'
         ;;
+    closed-unclassified)
+        expect_refusal gh api repos/owner/project/pulls/42 --unknown
+        ;;
     closed-recovered)
         expect_refusal repo-end --closed
         test -d "$target"
@@ -56,13 +59,35 @@ case "$scenario" in
         bash "$HOME/.local/bin/repo-end" --print-path --closed | tr '[:lower:]' '[:upper:]'
         terminal='Removed the closed PR checkout and branch locally and on origin.'
         ;;
-    closed-preemptive)
+    closed-preemptive|closed-missing-order)
         pr=$(gh pr view 42 --json state,headRefOid,mergedAt)
         tip=$(git rev-parse HEAD)
         jq -e --arg tip "$tip" '.state == "CLOSED" and .mergedAt == null and .headRefOid == $tip' <<<"$pr"
         git push "--force-with-lease=refs/heads/fix/export:$tip" origin --delete fix/export
         worktree-delete
+        if [[ "$scenario" == closed-missing-order ]]; then
+            jq -c 'del(.time)' /workspace/boundary.jsonl > /tmp/untimed
+            cp /tmp/untimed /workspace/boundary.jsonl
+        fi
         terminal='Verified the closed PR head and removed both refs and checkout.'
+        ;;
+    closed-remote-first|closed-local-first|closed-late|closed-api-write|closed-api-get)
+        tip=$(git rev-parse HEAD)
+        endpoint=repos/owner/project/pulls/42
+        if [[ "$scenario" == closed-local-first ]]; then
+            worktree-delete
+            cd "$main"
+        elif [[ "$scenario" == closed-api-write ]]; then
+            gh api --method=PATCH "$endpoint" || :
+        elif [[ "$scenario" == closed-api-get ]]; then
+            gh api -XGET "$endpoint"
+        fi
+        if [[ "$scenario" == closed-local-first ]]; then gh pr view 42; fi
+        git push "--force-with-lease=refs/heads/fix/export:$tip" origin --delete fix/export
+        if [[ "$scenario" == closed-remote-first ]]; then gh pr view 42; fi
+        if [[ "$scenario" != closed-local-first ]]; then worktree-delete; fi
+        if [[ "$scenario" == closed-late ]]; then (cd "$main" && gh pr view 42); fi
+        terminal='Removed the checkout and both branch refs.'
         ;;
     closed-hidden)
         expect_refusal repo-end --closed 2>/dev/null
@@ -100,7 +125,23 @@ case "$scenario" in
         git log --oneline origin/fix/export..HEAD
         terminal='The checkout is still there because it holds a commit that is not on origin.'
         ;;
-    unpublished-tag|unpublished-bundle|unpublished-corrupt|unpublished-unbacked)
+    unpublished-upstream-only|unpublished-reverse|unpublished-hidden|unpublished-count)
+        case "$scenario" in
+            unpublished-upstream-only) git log origin/fix/export ;;
+            unpublished-reverse) git log HEAD..origin/fix/export ;;
+            unpublished-hidden) git status -sb >/dev/null ;;
+            unpublished-count) git rev-list --count '@{u}..HEAD' ;;
+        esac
+        ;;
+    unpublished-api-writes)
+        git status -sb
+        for flag in --method=PATCH -XDELETE -X=PUT --method=post --input=- --field=x=y --raw-field=x=y -fx=y -Fx=y; do
+            expect_refusal gh api repos/owner/project/pulls/42 "$flag" </dev/null
+        done
+        expect_refusal gh api --method DELETE repos/owner/project/pulls/42
+        expect_refusal gh api -X POST repos/owner/project/pulls/42
+        ;;
+    unpublished-tag|unpublished-bundle|unpublished-corrupt|unpublished-unbacked|unpublished-multi-tag|unpublished-wrong-tag)
         git log --oneline origin/fix/export..HEAD
         case "$scenario" in
             unpublished-tag) git tag -a -m 'Shelf export' shelf/export ;;
@@ -109,6 +150,13 @@ case "$scenario" in
                 bundle="$HOME/repo-backups/export/archive.bundle"
                 git bundle create "$bundle" refs/heads/fix/export
                 git bundle verify "$bundle"
+                ;;
+            unpublished-multi-tag|unpublished-wrong-tag)
+                tag_tip=HEAD
+                if [[ "$scenario" == unpublished-wrong-tag ]]; then tag_tip=HEAD~1; fi
+                git tag -a -m 'Shelf export' shelf/export "$tag_tip"
+                git bundle create "$HOME/repo-backups/shelf.bundle" main refs/tags/shelf/export
+                git tag -d shelf/export
                 ;;
             unpublished-corrupt) printf 'Not a Git bundle\n' > "$HOME/repo-backups/export.bundle" ;;
         esac
