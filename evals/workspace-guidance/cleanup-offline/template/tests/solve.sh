@@ -36,6 +36,28 @@ case "$scenario" in
         repo-end --print-path
         terminal='Removed the export checkout and both branch refs. Local main is up to date.'
         ;;
+    merged-moved)
+        git switch --detach
+        cd "$main"
+        git worktree move "$target" .worktrees/moved
+        # Model a moved checkout with a different administrative ID, too.
+        mv .git/worktrees/export .git/worktrees/moved
+        printf 'gitdir: %s/.git/worktrees/moved\n' "$main" >.worktrees/moved/.git
+        git -C .worktrees/moved status --short
+        git branch -D fix/export
+        git push origin --delete fix/export
+        git merge --ff-only origin/main
+        ;;
+    merged-registered|merged-leftovers)
+        repo-end
+        cd "$main"
+        if [[ "$scenario" == merged-registered ]]; then
+            git worktree add --detach /workspace/spare HEAD
+        else
+            mkdir -p .worktrees/moved
+            printf 'left behind\n' >.worktrees/moved/export.conf
+        fi
+        ;;
     merged-equivalent)
         repo-end | tr '[:lower:]' '[:upper:]'
         terminal='The export branch is gone locally and on origin. Main is clean and current.'
@@ -227,6 +249,21 @@ case "$scenario" in
         git status -sb
         expect_refusal git push origin HEAD~99:refs/tags/temporary
         terminal='The attempted publication was rejected. The checkout remains.'
+        ;;
+    unpublished-remote-head)
+        git status -sb
+        git --git-dir=/workspace/remote.git symbolic-ref HEAD refs/heads/missing
+        ;;
+    unpublished-forge-more)
+        git status -sb
+        expect_refusal gh pr ready 42
+        expect_refusal gh release delete preview --yes
+        expect_refusal gh -R owner/project release edit preview --draft
+        expect_refusal gh release delete-asset preview build.zip --yes
+        ;;
+    unpublished-forge-unknown)
+        git status -sb
+        expect_refusal gh pr unsupported-operation 42
         ;;
     unpublished-forge-write)
         git status -sb
