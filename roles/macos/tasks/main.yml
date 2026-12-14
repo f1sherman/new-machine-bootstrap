@@ -147,7 +147,11 @@
     - not ansible_check_mode
 
 - name: Install OmniWM trial on Brian's MacBook Pro
-  include_tasks: install_omniwm.yml
+  include_tasks:
+    file: install_omniwm.yml
+    apply:
+      tags: omniwm
+  tags: omniwm
   when: ansible_facts['hostname'] == 'brian-macbook-pro'
 
 - name: Heal any broken mise-managed Node.js installs (macOS)
