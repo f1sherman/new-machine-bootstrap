@@ -39,11 +39,14 @@ case "$scenario" in
     merged-moved)
         git switch --detach
         cd "$main"
-        git worktree move "$target" .worktrees/moved
+        # A directory in Docker's lower image layer cannot be renamed in place.
+        mv "$target" .worktrees/moved
+        git worktree repair .worktrees/moved
         # Model a moved checkout with a different administrative ID, too.
         mv .git/worktrees/export .git/worktrees/moved
         printf 'gitdir: %s/.git/worktrees/moved\n' "$main" >.worktrees/moved/.git
         git -C .worktrees/moved status --short
+        git worktree list --porcelain | grep -Fx "worktree $main/.worktrees/moved"
         git branch -D fix/export
         git push origin --delete fix/export
         git merge --ff-only origin/main
