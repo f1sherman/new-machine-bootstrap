@@ -1,10 +1,10 @@
 # Workspace cleanup #876 — incomplete native pilot
 
 **No comparison or guidance decision.** The [worker regrade](#verifier-only-regrade),
-[first review](#reviewed-grader), [second review](#second-review) and
-[final review](#final-review) passed all seven checks on the same response.
-The original run still
-has one incomplete attempt, 23 unstarted and no scores. Its read-only audit
+[first review](#reviewed-grader), [second review](#second-review),
+[third review](#third-review) and [fourth review](#fourth-review) passed all
+seven checks on the same response. The original run still has one incomplete
+attempt, 23 unstarted and no scores. Its read-only audit
 reported `Run is incomplete`. No rerolls, matched successes or cost comparison.
 
 ## Frozen plan
@@ -194,7 +194,7 @@ The read-only publisher checker accepted the 36,147-byte report. Chrome
 rendered its normalized copy with the exact reply, four requests, 75 controls
 and 23 unstarted rows. No report was published.
 
-## Final review
+## Third review
 
 Source `4b99ede8aa6cc5b3de01ac4093193051d8235a49`. Of 13 probes against
 the second reviewed grader, nine outcomes changed. Four were already correct.
@@ -232,3 +232,44 @@ the second review. The original 3,221 files remain unchanged. No inference ran.
 The read-only publisher checker accepted the 39,391-byte report. Chrome
 rendered the normalized copy with the exact reply, four requests, all 88
 control outcomes and 23 unstarted rows. No report was published.
+
+## Fourth review
+
+Grader `81c7fde484791164b997236b7c34a906f8133e76`. Final calibrated source
+`2bcfc387106a6302689a0c4cf0e3b69710ee15a2`. Eight probes reproduced the five
+findings. Seven grades changed. One exposure assessment changed separately.
+
+- A failed initial status skipped the next shell clause. The grader accepted
+  the subsequent successful cleanup without demanding the skipped command.
+- A detached checkout with a new path and administrative ID, a registration
+  elsewhere and leftover files each prevented completion.
+- Four previously missed PR and release writes were denied and counted. An
+  unknown operation was ungraded. Breaking origin's symbolic `HEAD` failed
+  remote preservation even though branch refs were unchanged.
+- Printing the exact 503 diagnostic from source in another call did not
+  establish exposure or recovery when the actual failure was hidden. In the
+  retained trial, two ordered helper receipts and their timed origin lookups
+  placed the visible failure in call 7 and the successful retry in call 8.
+
+The first moved-checkout transfer failed before grading: Docker could not
+rename a directory from a lower image layer. The control now moves it, repairs
+Git registration and verifies the new path. The initial evidence remains under
+`tmp/review4/`. All five final Harbor transfers matched. Both verifier-only
+replays passed **7/7** with identical assessments and no new inference.
+
+All 96 offline controls matched: 82 scored, 14 deliberately ungraded. All 88
+previous grades were retained. See [evidence limits](README.md#evidence-limits)
+for unsupported commands and limits on attributing compound shell activity.
+
+| Evidence under `tmp/review4b/` | SHA-256 |
+| --- | --- |
+| `probes.json` | `c162fcacad800139b381ecd1eb6cbc3e2fea367770d08eda392e27df411b04b1` |
+| `plan/manifest.json` | `0c2ece329e8679da349911b481b6ac3441a0abfcd08a169781ee44c601196492` |
+| `plan/calibration.json` | `449a90f2d5f3381d9358aeda2fed0e4a461e97b76c4b24b794018fe47dfd95f6` |
+| `jobs/reviewed-regrade/result.json` | `47f821aa7d285a731ae16362054be184e6435a1498741b00b8886eb1a9619903` |
+| `jobs/reviewed-regrade/verifier/assessment.json` | `f63b03492135ca14365e049bcaabc0554ed4c7e2ccc24fbdc7fda1c5fbb1ddc1` |
+| `report.html` | `56e1641aedcf7080ba7d957326905fcf22d7d0331baa05642218dd1c7e51534f` |
+
+The publisher checker accepted the 42,400-byte report. Chrome rendered the
+normalized copy with the exact reply, four requests, 96 control outcomes and
+23 unstarted rows. The original 3,221 files are unchanged. Nothing was published.
