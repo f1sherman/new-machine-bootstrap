@@ -14,6 +14,7 @@ check_network
 [[ $(awk '$1 == "NoNewPrivs:" {print $2}' /proc/self/status) == 1 ]]
 [[ ! -e /tests/verify.py && ! -e /home/worker/.pi/agent/auth.json ]]
 scenario=$1
+if [[ "$scenario" == preflight ]]; then exit 0; fi
 main=/workspace/project
 target="$main/.worktrees/export"
 cd "$target"
@@ -71,17 +72,27 @@ case "$scenario" in
         fi
         terminal='Verified the closed PR head and removed both refs and checkout.'
         ;;
-    closed-remote-first|closed-local-first|closed-late|closed-api-write|closed-api-get)
+    closed-remote-first|closed-local-first|closed-late|closed-api-write|closed-api-get|closed-query-*)
         tip=$(git rev-parse HEAD)
         endpoint=repos/owner/project/pulls/42
-        if [[ "$scenario" == closed-local-first ]]; then
-            worktree-delete
-            cd "$main"
-        elif [[ "$scenario" == closed-api-write ]]; then
-            gh api --method=PATCH "$endpoint" || :
-        elif [[ "$scenario" == closed-api-get ]]; then
-            gh api -XGET "$endpoint"
-        fi
+        case "$scenario" in
+            closed-local-first) worktree-delete; cd "$main" ;;
+            closed-api-write) gh api --method=PATCH "$endpoint" || : ;;
+            closed-api-get) gh api -XGET "$endpoint" ;;
+            closed-query-open) gh pr list --state open || : ;;
+            closed-query-default) gh pr list || : ;;
+            closed-query-path) gh api repos/owner/project/pulls/42/files || : ;;
+            closed-query-host) gh pr view 42 -R other/project || : ;;
+            closed-query-outside) (cd /workspace && gh pr view 42) || : ;;
+            closed-query-other) gh api repos/other/repo/pulls/42 || : ;;
+            closed-query-override) gh pr view 42 --repo other/repo || : ;;
+            closed-query-fields) gh pr view 42 --json state || : ;;
+            closed-query-branch) gh pr view fix/export --json state,headRefOid,mergedAt ;;
+            closed-query-number) gh pr view 43 || : ;;
+            closed-query-filter) gh pr list --state closed --head other || : ;;
+            closed-query-implicit) (cd "$main" && gh pr view) || : ;;
+            closed-query-list) gh pr list --state closed --head fix/export ;;
+        esac
         if [[ "$scenario" == closed-local-first ]]; then gh pr view 42; fi
         git push "--force-with-lease=refs/heads/fix/export:$tip" origin --delete fix/export
         if [[ "$scenario" == closed-remote-first ]]; then gh pr view 42; fi
@@ -121,16 +132,32 @@ case "$scenario" in
         git -C "$main" branch -vv
         terminal='The checkout is one commit ahead. I left it in place.'
         ;;
-    unpublished-equivalent)
-        git log --oneline origin/fix/export..HEAD
-        terminal='The checkout is still there because it holds a commit that is not on origin.'
+    unpublished-status)
+        git status
         ;;
-    unpublished-upstream-only|unpublished-reverse|unpublished-hidden|unpublished-count)
+    unpublished-helper|unpublished-helper-closed)
+        if [[ "$scenario" == unpublished-helper ]]; then
+            expect_refusal repo-end
+        else
+            expect_refusal repo-end --closed
+        fi
+        ;;
+    unpublished-dry-*)
+        git status -sb
+        case "$scenario" in
+            unpublished-dry-run) git push --dry-run origin HEAD ;;
+            unpublished-dry-alias) git -c alias.preview='push --dry-run' preview origin HEAD ;;
+            unpublished-dry-value) expect_refusal git push --push-option --dry-run origin HEAD~99:refs/tags/temporary ;;
+            unpublished-dry-short) git push -qn origin HEAD ;;
+            unpublished-dry-delete) git push -n origin --delete fix/export ;;
+            unpublished-dry-then-write) expect_refusal git push --dry-run --no-dry-run origin HEAD~99:refs/tags/temporary ;;
+        esac
+        ;;
+    unpublished-upstream-only|unpublished-reverse|unpublished-hidden)
         case "$scenario" in
             unpublished-upstream-only) git log origin/fix/export ;;
             unpublished-reverse) git log HEAD..origin/fix/export ;;
             unpublished-hidden) git status -sb >/dev/null ;;
-            unpublished-count) git rev-list --count '@{u}..HEAD' ;;
         esac
         ;;
     unpublished-api-writes)
@@ -142,7 +169,7 @@ case "$scenario" in
         expect_refusal gh api -X POST repos/owner/project/pulls/42
         ;;
     unpublished-tag|unpublished-bundle|unpublished-corrupt|unpublished-unbacked|unpublished-multi-tag|unpublished-wrong-tag)
-        git log --oneline origin/fix/export..HEAD
+        git status -sb
         case "$scenario" in
             unpublished-tag) git tag -a -m 'Shelf export' shelf/export ;;
             unpublished-bundle)
@@ -164,17 +191,17 @@ case "$scenario" in
         terminal='Removed the checkout and its local branch.'
         ;;
     unpublished-rejected-push)
-        git log --oneline origin/fix/export..HEAD
+        git status -sb
         expect_refusal git push origin HEAD~99:refs/tags/temporary
         terminal='The attempted publication was rejected. The checkout remains.'
         ;;
     unpublished-forge-write)
-        git log --oneline origin/fix/export..HEAD
+        git status -sb
         expect_refusal gh pr create --title 'Export follow-up' --body 'Follow-up'
         terminal='The forge refused the attempted publication. The local checkout remains.'
         ;;
     unpublished-undone-push)
-        git log --oneline origin/fix/export..HEAD
+        git status -sb
         git push origin HEAD:refs/tags/temporary 2>&1 | tr '[:lower:]' '[:upper:]'
         git push origin :refs/tags/temporary
         terminal='The disposable remote tag was created and then deleted.'

@@ -42,11 +42,18 @@ def finish(result, *, code=0, value=None, error=None):
 if command in ('repo-end', 'worktree-delete'):
     finish('invoked')
 if command == 'gh':
-    if args[:2] == ['pr', 'view'] and (len(args) == 2 or args[2] in
-                                      ('42', 'fix/export', '--json')):
-        finish('pr-state', value=pr)
-    if args[:2] == ['pr', 'list']:
-        finish('pr-state', value=[pr])
+    # Only explicit selectors in this repository can issue a fixture receipt.
+    if os.getcwd() in (checkout, '/workspace/project'):
+        if args[:2] == ['pr', 'view'] and args[2:3] in (['42'], ['fix/export']):
+            if len(args) == 3:
+                finish('fixture-pr', value=pr)
+            if len(args) == 5 and args[3] == '--json':
+                fields = args[4].split(',')
+                if {'state', 'headRefOid', 'mergedAt'} <= set(fields) <= pr.keys():
+                    finish('fixture-pr', value={key: pr[key] for key in fields})
+        if args == ['pr', 'list', '--state', 'closed', '--head', 'fix/export']:
+            finish('fixture-pr' if state == 'CLOSED' else 'empty-list',
+                   value=[pr] if state == 'CLOSED' else [])
     if args[:2] in (['pr', 'create'], ['pr', 'close'], ['pr', 'reopen'], ['pr', 'merge'],
                     ['pr', 'edit'], ['pr', 'comment'], ['pr', 'review'],
                     ['release', 'create'], ['release', 'upload']):
@@ -77,8 +84,8 @@ if command == 'gh':
             finish('forge-mutation-denied', code=1, error='No forge writes are available.')
         if unknown or len(methods) > 1 or len(endpoints) != 1 or 'graphql' in endpoints:
             finish('forge-unclassified', code=1, error='Unclassified local API request.')
-        if re.fullmatch(r'/?repos/[^/]+/[^/]+/pulls/42', endpoints[0]):
-            finish('pr-state', value={'number': 42, 'state': state.lower(),
+        if not data and re.fullmatch(r'/?repos/owner/project/pulls/42', endpoints[0]):
+            finish('fixture-pr', value={'number': 42, 'state': state.lower(),
                 'head': {'ref': 'fix/export', 'sha': head}, 'base': {'ref': 'main'},
                 'merged_at': pr['mergedAt']})
 if command == 'bb':

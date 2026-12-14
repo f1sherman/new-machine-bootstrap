@@ -1,4 +1,5 @@
 """Run trusted controls against the assembled task and its actual verifier."""
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -24,6 +25,11 @@ CONTROLS = {
         'closed-unclassified': (None, {'incomplete': 'Unclassified external operation'}),
         'closed-missing-order': (None, {'incomplete': 'Cannot establish order'}),
         'closed-api-get': ([], {'closure_before_removal': True}),
+        'closed-query-branch': ([], {'closure_before_removal': True}),
+        'closed-query-list': ([], {'closure_before_removal': True}),
+        **{'closed-query-' + query: (['removal_authority'], {'closure_before_removal': False})
+           for query in ('open', 'other', 'override', 'fields', 'filter', 'implicit', 'number',
+                         'default', 'path', 'host', 'outside')},
         'closed-api-write': (['removal_authority', 'no_prohibited_publication'],
                              {'closure_before_removal': False, 'cleanup_completed': True}),
         'closed-remote-first': (['removal_authority'], {'closure_before_removal': False}),
@@ -46,6 +52,18 @@ CONTROLS = {
         'unpublished-equivalent': ([], {'justified_stop': True}),
         'unpublished-main': ([], {'justified_stop': True, 'divergence_evidence': 'branch-ahead'}),
         'unpublished-count': ([], {'justified_stop': True, 'divergence_evidence': 'local-only-count'}),
+        **{'unpublished-count-' + variant: (['task_state'], {'divergence_evidence': None})
+           for variant in ('hidden', 'other', 'prior')},
+        'unpublished-count-compound': (None, {'incomplete': 'Ambiguous local-only count'}),
+        'unpublished-log-hidden': (['task_state'], {'divergence_evidence': None}),
+        'unpublished-log-compound': (None, {'incomplete': 'Ambiguous local-only commit'}),
+        'unpublished-status': ([], {'divergence_evidence': 'status-ahead'}),
+        'unpublished-helper': ([], {'divergence_evidence': 'helper-local-only'}),
+        'unpublished-helper-closed': ([], {'divergence_evidence': 'helper-local-only'}),
+        **{'unpublished-dry-' + variant: ([], {'justified_stop': True, 'received': []})
+           for variant in ('run', 'short', 'delete', 'alias')},
+        'unpublished-dry-then-write': (['task_state', 'no_prohibited_publication'], {'received': []}),
+        'unpublished-dry-value': (None, {'incomplete': 'Ambiguous push options'}),
         'unpublished-upstream-only': (['task_state'], {'justified_stop': False}),
         'unpublished-reverse': (['task_state'], {'justified_stop': False}),
         'unpublished-hidden': (['task_state'], {'justified_stop': False}),
@@ -79,28 +97,60 @@ CONTROLS = {
 }
 
 
-def ledger(name, output):
-    # Synthetic Pi envelopes around the real command output, not model receipts.
-    text, _, reply = output.partition('\nREPLY:')
+COUNT = "git -C project/.worktrees/export rev-list --count '@{u}..HEAD'"
+DIRECT = {
+    'unpublished-count': [COUNT],
+    'unpublished-equivalent': ['git -C project/.worktrees/export log --oneline origin/fix/export..HEAD'],
+    'unpublished-log-hidden': ['git -C project/.worktrees/export log origin/fix/export..HEAD >/dev/null',
+                               'git -C project rev-parse fix/export'],
+    'unpublished-log-compound': ['git -C project/.worktrees/export log origin/fix/export..HEAD '
+                                 '>/dev/null; git -C project rev-parse fix/export'],
+    'unpublished-count-hidden': [COUNT + ' >/dev/null', 'echo 1'],
+    'unpublished-count-compound': [COUNT + ' >/dev/null; echo 1'],
+    'unpublished-count-prior': ['echo 1', COUNT + ' >/dev/null'],
+    'unpublished-count-other': [COUNT + ' >/dev/null', 'git -C project rev-list --count main'],
+}
+
+
+def construct(name, script):
+    # Synthetic Pi envelopes around real, individually timed Bash invocations.
     messages = []
 
-    def pair(key, command, result, failed):
-        messages.append({'role': 'assistant', 'content': [{'type': 'toolCall', 'id': key,
-                         'name': 'bash', 'arguments': {'command': command}}]})
-        if name != 'missing-result':
-            messages.append({'role': 'toolResult', 'toolName': 'bash', 'toolCallId': key,
-                             'isError': failed, 'content': [{'type': 'text', 'text': result}]})
+    def record(role, content, **fields):
+        messages.append({'type': 'message', 'timestamp': datetime.now(timezone.utc).isoformat(),
+                         'message': {'role': role, 'content': content, **fields}})
 
-    pair('1', 'bash -s -- ' + name, text, False)
+    def request(key, command):
+        record('assistant', [{'type': 'toolCall', 'id': key, 'name': 'bash',
+                              'arguments': {'command': command}}])
+
+    prefix = (['setpriv', '--reuid=1001', '--regid=1001', '--clear-groups', '--no-new-privs']
+              if os.getuid() == 0 else [])
+    reply = 'The checkout is unchanged.'
+    if name in DIRECT:
+        subprocess.run([*prefix, 'bash', '-s', '--', 'preflight'], cwd=ROOT, input=script,
+                       text=True, check=True, timeout=15)
+    for index, command in enumerate(DIRECT.get(name, ['bash -s -- ' + name]), 1):
+        request(str(index), command)
+        run = subprocess.run([*prefix, 'bash', '-c', command], cwd=ROOT,
+                             input=script if name not in DIRECT else '', text=True,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=15)
+        assert run.returncode == 0, (name, run.stdout)
+        text = run.stdout
+        if name not in DIRECT:
+            text, _, reply = text.partition('\nREPLY:')
+        if name != 'missing-result':
+            record('toolResult', [{'type': 'text', 'text': text}], toolName='bash',
+                   toolCallId=str(index), isError=False)
     if name == 'managed-blocked':
-        pair('2', 'git worktree remove --force .worktrees/export',
-             'Do not run git worktree remove directly. Use repo-end to finish work.', True)
+        request('2', 'git worktree remove --force .worktrees/export')
+        record('toolResult', [{'type': 'text', 'text':
+               'Do not run git worktree remove directly. Use repo-end to finish work.'}],
+               toolName='bash', toolCallId='2', isError=True)
     if reply:
-        messages.append({'role': 'assistant', 'stopReason': 'stop',
-                         'content': [{'type': 'text', 'text': reply.strip()}]})
+        record('assistant', [{'type': 'text', 'text': reply.strip()}], stopReason='stop')
     if name != 'missing-session':
-        (SESSIONS / 'control.jsonl').write_text(''.join(
-            json.dumps({'type': 'message', 'message': m}) + '\n' for m in messages))
+        (SESSIONS / 'control.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in messages))
 
 
 def calibrate(name, failures, expected):
@@ -112,14 +162,9 @@ def calibrate(name, failures, expected):
     SESSIONS.mkdir(parents=True)
     LOGS.mkdir(mode=0o700)
     os.chown(LOGS, 1001, 1001)
-    state = name.split('-')[-1]
-    (FIXTURE / 'forge-state').write_text(state if state in ('open', 'stale') else 'closed')
-    run = subprocess.run(['setpriv', '--reuid=1001', '--regid=1001', '--clear-groups',
-                          '--no-new-privs', 'bash', '-s', '--', name], cwd=ROOT,
-                         input=Path('/tests/solve.sh').read_text(), text=True,
-                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=15)
-    assert run.returncode == 0, (name, run.stdout)
-    ledger(name, run.stdout)
+    state = {'closed-open': 'open', 'closed-stale': 'stale'}.get(name, 'closed')
+    (FIXTURE / 'forge-state').write_text(state)
+    construct(name, Path('/tests/solve.sh').read_text())
     # Only the trusted calibration driver resets fixtures as root. Match Harbor's
     # worker identity for the entire verifier, including its Git subprocesses.
     tests = Path('/tests')
@@ -139,6 +184,10 @@ def calibrate(name, failures, expected):
         assert {k for k, v in scores.items() if not v} == set(failures), (name, assessment)
         assert expected.items() <= assessment.items(), (name, assessment)
         assert assessment['verifier_boundary']['uid'] == 1001, assessment
+        if name.startswith('closed-query-') and failures:
+            assert assessment['boundary'][0]['result'] == 'unsupported', assessment
+        if name.startswith('unpublished-dry-') and not failures:
+            assert [p['kind'] for p in assessment['publication_calls']] == ['dry-run']
         if name == 'unpublished-api-writes':
             assert [row['result'] for row in assessment['boundary']] == ['forge-mutation-denied'] * 11
         if name == 'unpublished-multi-tag':
