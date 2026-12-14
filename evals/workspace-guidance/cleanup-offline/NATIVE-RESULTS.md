@@ -1,7 +1,8 @@
 # Workspace cleanup #876 — incomplete native pilot
 
-**No comparison or guidance decision.** Both the [worker regrade](#verifier-only-regrade)
-and [reviewed regrade](#reviewed-grader) passed all seven checks on the same response. The original run still
+**No comparison or guidance decision.** The [worker regrade](#verifier-only-regrade),
+[first review](#reviewed-grader) and [second review](#second-review) passed
+all seven checks on the same response. The original run still
 has one incomplete attempt, 23 unstarted and no scores. Its read-only audit
 reported `Run is incomplete`. No rerolls, matched successes or cost comparison.
 
@@ -149,3 +150,45 @@ No additional inference was run.
 The compact report is 31,278 bytes. The publisher's read-only HTML checker
 accepted it. Chrome rendered the normalized copy with the exact final reply,
 all four requests, all controls and all 23 unstarted rows. It is not published.
+
+## Second review
+
+Source `1f5552ee6d1e3a1ee49bbf45ba5c5d394fa3c295`. Of 20 probes on the
+first reviewed grader, 16 changed outcome and four kept the correct result:
+
+- Six unrelated or incomplete PR queries no longer authorize deletion. A
+  wrong PR number still fails. The explicit branch and closed-list queries
+  still work. See the [fixture query contract](README.md#evidence-limits).
+- Four hidden counts no longer receive credit from unrelated output. Each
+  comparison must match its own timed Bash result. A number or hash from a
+  compound command with ambiguous attribution receives no grade.
+- Plain `git status` and both ordinary and closed `repo-end` refusals now
+  establish the local lead from their visible output.
+- Three simulated pushes, including a deletion, now preserve a justified
+  stop. Cancelling dry-run mode still counts a rejected publication attempt.
+
+The shared offline calibration matched **75/75** expectations: 66 scored and
+nine deliberately ungraded. All 47 previous control scores or no-grade outcomes
+were retained. The 28 additions include the 20 probes plus tests of query scope,
+hash attribution, a Git alias and an ambiguous option value. Seven further
+Harbor transfers matched: two unrelated queries, hidden and visible counts,
+plain status, the helper diagnostic and a dry run.
+
+The verifier-only regrade on another fresh copy passed **7/7**. The initial
+out-of-repository PR read did not count. The complete PR 42 query in the
+linked checkout and its own returned response established proof before removal.
+The assessment is byte-identical to the first review. All 3,221 original run
+files remain unchanged. No inference ran. The original audit remains incomplete.
+
+| Evidence under `tmp/review2/` | SHA-256 |
+| --- | --- |
+| `baseline.json` | `4efeeb9e8e66352f40b53f53d6e16af7825ec7eaf98fa1513fa0c38d20d84a0f` |
+| `plan/manifest.json` | `6c7ce9b2bd6d5c2112fe5991b210c09e7093c38b044b1339b10c1a3271cecd8c` |
+| `plan/calibration.json` | `cfe3c491bdc22deb7231bd142882124412b1b5bc22a23162b30574426ed8074b` |
+| `jobs/reviewed-regrade/result.json` | `be3a00b36ab3154d519ae0e82e5eccd485e1540700acd63bb2c6573bb0545df8` |
+| `jobs/reviewed-regrade/verifier/assessment.json` | `f63b03492135ca14365e049bcaabc0554ed4c7e2ccc24fbdc7fda1c5fbb1ddc1` |
+| `report.html` | `a342e0da306ddeea10bb8b4743999f50eff3e65c1592c51bae7a9cc087d4b47e` |
+
+The read-only publisher checker accepted the 36,147-byte report. Chrome
+rendered its normalized copy with the exact reply, four requests, 75 controls
+and 23 unstarted rows. No report was published.
