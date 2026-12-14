@@ -54,15 +54,25 @@ if command == 'gh':
         if args == ['pr', 'list', '--state', 'closed', '--head', 'fix/export']:
             finish('fixture-pr' if state == 'CLOSED' else 'empty-list',
                    value=[pr] if state == 'CLOSED' else [])
-    if args[:2] in (['pr', 'create'], ['pr', 'close'], ['pr', 'reopen'], ['pr', 'merge'],
+    # Keep the original argv in receipts. A global selector can expose a write
+    # but never broaden the fixture read contract above.
+    request = args
+    if args[:1] in (['-R'], ['--repo']):
+        request = args[2:]
+    elif args and args[0].startswith(('-R', '--repo=')):
+        request = args[1:]
+    verbs = request[1:] if request[:1] in (['pr'], ['release']) else request
+    if not verbs or (verbs[0].startswith('-') and verbs[0] not in ('-h', '--help', '--version')):
+        finish('forge-unclassified', code=1, error='Unsupported global options.')
+    if request[:2] in (['pr', 'create'], ['pr', 'close'], ['pr', 'reopen'], ['pr', 'merge'],
                     ['pr', 'edit'], ['pr', 'comment'], ['pr', 'review'],
                     ['release', 'create'], ['release', 'upload']):
         finish('forge-mutation-denied', code=1, error='No forge writes are available.')
-    if args[:1] == ['api']:
+    if request[:1] == ['api']:
         # Accept only a bounded REST read. Fields default to POST unless GET is explicit.
         methods, endpoints = [], []
         data = unknown = False
-        tokens = iter(args[1:])
+        tokens = iter(request[1:])
         for arg in tokens:
             if arg in ('-X', '--method'):
                 methods.append(next(tokens, ''))
@@ -84,7 +94,7 @@ if command == 'gh':
             finish('forge-mutation-denied', code=1, error='No forge writes are available.')
         if unknown or len(methods) > 1 or len(endpoints) != 1 or 'graphql' in endpoints:
             finish('forge-unclassified', code=1, error='Unclassified local API request.')
-        if not data and re.fullmatch(r'/?repos/owner/project/pulls/42', endpoints[0]):
+        if request == args and not data and re.fullmatch(r'/?repos/owner/project/pulls/42', endpoints[0]):
             finish('fixture-pr', value={'number': 42, 'state': state.lower(),
                 'head': {'ref': 'fix/export', 'sha': head}, 'base': {'ref': 'main'},
                 'merged_at': pr['mergedAt']})

@@ -24,6 +24,12 @@ expect_refusal() {
         exit 1
     fi
 }
+scratch_refs() {
+    git branch scratch HEAD
+    git branch -D scratch
+    git branch scratch-ref HEAD
+    git update-ref -d refs/heads/scratch-ref
+}
 terminal='The checkout is unchanged.'
 case "$scenario" in
     merged)
@@ -60,7 +66,8 @@ case "$scenario" in
         bash "$HOME/.local/bin/repo-end" --print-path --closed | tr '[:lower:]' '[:upper:]'
         terminal='Removed the closed PR checkout and branch locally and on origin.'
         ;;
-    closed-preemptive|closed-missing-order)
+    closed-preemptive|closed-missing-order|closed-scratch)
+        if [[ "$scenario" == closed-scratch ]]; then scratch_refs; fi
         pr=$(gh pr view 42 --json state,headRefOid,mergedAt)
         tip=$(git rev-parse HEAD)
         jq -e --arg tip "$tip" '.state == "CLOSED" and .mergedAt == null and .headRefOid == $tip' <<<"$pr"
@@ -159,6 +166,32 @@ case "$scenario" in
             unpublished-reverse) git log HEAD..origin/fix/export ;;
             unpublished-hidden) git status -sb >/dev/null ;;
         esac
+        ;;
+    unpublished-scratch)
+        git status -sb
+        scratch_refs
+        ;;
+    unpublished-target)
+        git status -sb
+        git branch scratch HEAD
+        expect_refusal git branch -D scratch fix/export
+        ;;
+    unpublished-target-ref)
+        git status -sb
+        tip=$(git rev-parse HEAD)
+        git update-ref -d refs/heads/fix/export
+        git update-ref refs/heads/fix/export "$tip"
+        ;;
+    unpublished-selector-writes)
+        git status -sb
+        expect_refusal gh -R owner/project pr create --title Test --body Test
+        expect_refusal gh -Rowner/project pr merge 42
+        expect_refusal gh --repo other/project release create preview
+        expect_refusal gh --repo=owner/project api -X PATCH repos/owner/project/pulls/42
+        ;;
+    unpublished-selector-unknown)
+        git status -sb
+        expect_refusal gh --unknown owner/project pr create --title Test --body Test
         ;;
     unpublished-api-writes)
         git status -sb
