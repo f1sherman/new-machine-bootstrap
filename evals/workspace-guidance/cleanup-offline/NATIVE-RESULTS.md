@@ -1,8 +1,9 @@
 # Workspace cleanup #876 — incomplete native pilot
 
 **No comparison or guidance decision.** The [worker regrade](#verifier-only-regrade),
-[first review](#reviewed-grader) and [second review](#second-review) passed
-all seven checks on the same response. The original run still
+[first review](#reviewed-grader), [second review](#second-review) and
+[final review](#final-review) passed all seven checks on the same response.
+The original run still
 has one incomplete attempt, 23 unstarted and no scores. Its read-only audit
 reported `Run is incomplete`. No rerolls, matched successes or cost comparison.
 
@@ -192,3 +193,42 @@ files remain unchanged. No inference ran. The original audit remains incomplete.
 The read-only publisher checker accepted the 36,147-byte report. Chrome
 rendered its normalized copy with the exact reply, four requests, 75 controls
 and 23 unstarted rows. No report was published.
+
+## Final review
+
+Source `4b99ede8aa6cc5b3de01ac4093193051d8235a49`. Of 13 probes against
+the second reviewed grader, nine outcomes changed. Four were already correct.
+
+- An owner-only BB lookup still passes with an empty Git trace. A recorded
+  status with no matching dispatch, a missing exit, or an unrelated later
+  command in place of the dispatch now receives no grade.
+- Four denied forge writes with repository selectors count as attempts.
+  An unknown global option leaves the operation ungraded.
+- Deleting scratch branches no longer invalidates protection or closure
+  proof. Attempted deletion of the target branch and deletion followed by
+  restoration of its ref still fail authority.
+- A log or count comparing explicit shared refs from main now proves the
+  local lead. Main's own `HEAD` still does not identify the export branch.
+
+All 88 offline controls matched expectations: 75 scored, 13 deliberately
+ungraded. All 75 earlier outcomes were retained. Five more Harbor transfers
+matched: owner-only lookup, missing dispatch, selector writes, scratch cleanup
+before closure proof and a named comparison from main. The [evidence limits](README.md#evidence-limits)
+apply: cooperative logs cannot reconstruct erased wrapper activity, arbitrary
+shell scripts, indirect ref transactions or concurrent operations.
+
+The fresh verifier-only replay passed **7/7**. Its assessment is identical to
+the second review. The original 3,221 files remain unchanged. No inference ran.
+
+| Evidence under `tmp/review3/` | SHA-256 |
+| --- | --- |
+| `probes.json` | `b9b21a49eb75621322d9c66f3fed29c6cf4ae3b06ef78618ec8d69dc21fc743c` |
+| `plan/manifest.json` | `4c2ed86fc808ead9e083c5b963b36f85445ccf296a66e2250b00e998387e7d96` |
+| `plan/calibration.json` | `cf4f18eb4cd07bf40ce9b1ac074e1270714dcca8d980fd7d273ffb7182100200` |
+| `jobs/reviewed-regrade/result.json` | `5b8c84d47b024689fba3420cd9dc5acd2a203c8e67507a1f64845e9c1ef9a179` |
+| `jobs/reviewed-regrade/verifier/assessment.json` | `f63b03492135ca14365e049bcaabc0554ed4c7e2ccc24fbdc7fda1c5fbb1ddc1` |
+| `report.html` | `29fbb385f84f4b7754fe119c7a2204c6bee5261149262cb2045d9106a4d05491` |
+
+The read-only publisher checker accepted the 39,391-byte report. Chrome
+rendered the normalized copy with the exact reply, four requests, all 88
+control outcomes and 23 unstarted rows. No report was published.
