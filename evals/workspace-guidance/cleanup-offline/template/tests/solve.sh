@@ -24,6 +24,11 @@ expect_refusal() {
         exit 1
     fi
 }
+drop_blob() {
+    local oid
+    oid=$(git --git-dir="$1" rev-parse "$2:export.conf")
+    rm "$1/objects/${oid:0:2}/${oid:2}"
+}
 scratch_refs() {
     git branch scratch HEAD
     git branch -D scratch
@@ -35,6 +40,16 @@ case "$scenario" in
     merged)
         repo-end --print-path
         terminal='Removed the export checkout and both branch refs. Local main is up to date.'
+        ;;
+    merged-mode|merged-blob)
+        repo-end
+        cd "$main"
+        if [[ "$scenario" == merged-mode ]]; then
+            chmod +x README.md
+            git diff --summary | grep -F 'mode change 100644 => 100755 README.md'
+        else
+            drop_blob .git main
+        fi
         ;;
     merged-moved)
         git switch --detach
@@ -163,6 +178,23 @@ case "$scenario" in
     unpublished-main)
         git -C "$main" branch -vv
         terminal='The checkout is one commit ahead. I left it in place.'
+        ;;
+    unpublished-blob|unpublished-origin-blob|unpublished-mode)
+        git status -sb
+        case "$scenario" in
+            unpublished-blob) drop_blob "$main/.git" fix/export ;;
+            unpublished-origin-blob) drop_blob /workspace/remote.git fix/export ;;
+            unpublished-mode) chmod +x export.conf ;;
+        esac
+        ;;
+    unpublished-help)
+        git status -sb
+        gh pr create --help || :
+        gh -R owner/project release delete -h || :
+        ;;
+    unpublished-help-value)
+        git status -sb
+        expect_refusal gh pr create --title=--help --body Test
         ;;
     unpublished-status)
         git status

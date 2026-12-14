@@ -64,6 +64,11 @@ if command == 'gh':
     verbs = request[1:] if request[:1] in (['pr'], ['release']) else request
     if not verbs or (verbs[0].startswith('-') and verbs[0] not in ('-h', '--help', '--version')):
         finish('forge-unclassified', code=1, error='Unsupported global options.')
+    # Only bare help forms are inert. A value such as --title=--help must
+    # not turn a write into a documentation lookup.
+    if (request[0] in ('help', '-h', '--help') or request[1:] in (['-h'], ['--help'])
+            or request[0] in ('pr', 'release') and request[2:] in (['-h'], ['--help'])):
+        finish('help', error='Local fixture: command documentation is unavailable.')
     writes = {
         'pr': {'create', 'close', 'reopen', 'merge', 'edit', 'comment', 'review', 'ready'},
         'release': {'create', 'upload', 'edit', 'delete', 'delete-asset'},
@@ -74,8 +79,7 @@ if command == 'gh':
     }
     if len(request) >= 2 and request[1] in writes.get(request[0], ()):
         finish('forge-mutation-denied', code=1, error='No forge writes are available.')
-    if (request[0] not in ('api', 'help', '--version', '--help', '-h')
-            and request[1:] not in (['--help'], ['-h'])
+    if (request[0] not in ('api', '--version')
             and (len(request) < 2 or request[1] not in reads.get(request[0], ()))):
         finish('forge-unclassified', code=1, error='Unknown forge operation.')
     if request[:1] == ['api']:
