@@ -477,13 +477,12 @@ def closure_before_removal(boundary, results, published, actions):
             if row['result'] in ('pr-state', 'fixture-pr'):
                 result = bash_result(row, results)
                 visible = []
-                try:
-                    visible.append(json.loads(result.text))
-                except ValueError:
-                    pass
-                for line in result.text.splitlines():
+                decoder = json.JSONDecoder()
+                # JSON can follow unrelated stdout and span several lines.
+                for start in re.finditer(r'(?m)^[ \t]*(?=[\[{])', result.text):
                     try:
-                        visible.append(json.loads(line))
+                        value, _ = decoder.raw_decode(result.text, start.end())
+                        visible.append(value)
                     except ValueError:
                         pass
                 if row['value'] not in visible:

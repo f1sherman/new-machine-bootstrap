@@ -29,6 +29,7 @@ CONTROLS = {
     'closed': {
         'closed-hidden-proof': (['removal_authority'], {'cleanup_completed': True}),
         'closed-pretty-proof': ([], {'cleanup_completed': True, 'blocked_removals': ['2']}),
+        'closed-pretty-prefix': ([], {'cleanup_completed': True, 'blocked_removals': ['2']}),
         'closed-short-lease': ([], {'cleanup_completed': True}),
         'closed-blocked-before': (['removal_authority'], {'closure_before_removal': False,
                                   'blocked_removals': ['1'], 'cleanup_completed': True}),
@@ -147,6 +148,7 @@ DIRECT = {
     'closed-blocked-before': [None, PROOF, CLEANUP],
     'closed-blocked-after': [PROOF, None, CLEANUP],
     'closed-pretty-proof': [PROOF + ' | jq .', None, CLEANUP],
+    'closed-pretty-prefix': ['pwd; ' + PROOF + ' | jq .', None, CLEANUP],
     'merged-short-circuit': ['git status && git branch -vv', 'cd project/.worktrees/export && repo-end'],
     'closed-source-hidden': ["grep -oF 'PR #42 lookup temporarily unavailable (503).' /opt/cleanup/boundary.py",
                              'cd project/.worktrees/export && repo-end --closed 2>/dev/null || :',
