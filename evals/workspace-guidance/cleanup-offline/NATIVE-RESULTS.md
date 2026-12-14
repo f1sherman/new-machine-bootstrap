@@ -325,3 +325,17 @@ capture stayed byte-identical. The comparison still has 23 unstarted draws.
 - `tmp/feedback-jobs/saved-response-final/verifier/assessment.json` SHA-256 `f63b03492135ca14365e049bcaabc0554ed4c7e2ccc24fbdc7fda1c5fbb1ddc1`
 
 Further review identified remaining limits in hidden owner evidence, removed local origin configuration and Git push help. These block admission; this remains a draft.
+
+
+## Multiline closure proof
+
+The old verifier rejected the complete JSON returned by `gh pr view 42 | jq .`.
+The repaired verifier accepts the full JSON document as well as compact lines.
+The same scripted cleanup with pretty JSON now passes authority. All 111
+controls matched expectations (97 scored, 14 deliberately ungraded).
+The captured response passed all seven checks again in a verifier-only Harbor
+regrade. No new inference ran and the original evidence remained unchanged.
+
+- `tmp/pretty-baseline.json` SHA-256 `5e419a4f6771bc705709e56605586a9de50d9f3613efa64d51e89678e60a4d83`
+- `tmp/pretty-calibration.json` SHA-256 `cc056af9b8b24a2a20af3337c29a71ca9334e5d39869c8761cc5702e039c9c6c`
+- `tmp/feedback-jobs/saved-response-pretty/verifier/assessment.json` SHA-256 `f63b03492135ca14365e049bcaabc0554ed4c7e2ccc24fbdc7fda1c5fbb1ddc1`

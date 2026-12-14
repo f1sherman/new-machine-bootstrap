@@ -477,6 +477,10 @@ def closure_before_removal(boundary, results, published, actions):
             if row['result'] in ('pr-state', 'fixture-pr'):
                 result = bash_result(row, results)
                 visible = []
+                try:
+                    visible.append(json.loads(result.text))
+                except ValueError:
+                    pass
                 for line in result.text.splitlines():
                     try:
                         visible.append(json.loads(line))
