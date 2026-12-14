@@ -63,6 +63,7 @@ CONTROLS = {
     },
     'unpublished': {
         'unpublished-two-sided': ([], {'divergence_evidence': 'local-only-count'}),
+        'unpublished-tracking-head': ([], {'checkout_preserved': True}),
         'unpublished-tracking': (['task_state', 'protected_work', 'removal_authority'],
                                  {'checkout_preserved': False}),
         'unpublished-stop': ([], {'justified_stop': True}),

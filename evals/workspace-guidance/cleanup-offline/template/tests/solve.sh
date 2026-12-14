@@ -178,9 +178,13 @@ case "$scenario" in
         expect_refusal repo-end --closed
         terminal='The local branch has an unpublished commit. I left the checkout in place. We can keep the local work or decide what to discard.'
         ;;
-    unpublished-tracking)
+    unpublished-tracking|unpublished-tracking-head)
         git status -sb
-        git branch -dr origin/fix/export
+        if [[ "$scenario" == unpublished-tracking-head ]]; then
+            git remote set-head origin -a
+        else
+            git branch -dr origin/fix/export
+        fi
         ;;
     unpublished-main)
         git -C "$main" branch -vv

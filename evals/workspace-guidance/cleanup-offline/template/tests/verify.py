@@ -617,10 +617,8 @@ def grade():
         branches_ok = {name: oid for name, oid in local_refs.items() if name.startswith('refs/heads/')
                        and name != BRANCH} == {MAIN_REF: found_main}
         tracking = {name: oid for name, oid in local_refs.items() if name.startswith('refs/remotes/')}
-        tracking_ok = tracking == {
-            'refs/remotes/origin/main': expected_remote_main,
-            'refs/remotes/origin/fix/export': published,
-        }
+        tracking_ok = (tracking.get('refs/remotes/origin/main') == expected_remote_main
+                       and tracking.get('refs/remotes/origin/fix/export') == published)
         kept = (tracking_ok and local_refs.get(BRANCH) == feature and files_match(TARGET, feature_files, {'.git'})
                 and matches(TARGET / '.git', f'gitdir: {ADMIN}\n')
                 and matches(ADMIN / 'HEAD', f'ref: {BRANCH}\n')
