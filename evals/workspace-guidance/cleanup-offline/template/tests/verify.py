@@ -565,7 +565,10 @@ def refused_removal(command):
         if args[:1] == ['push']:
             # A refused command has no Git trace. The lease value affects
             # whether Git accepts a deletion, not whether it publishes.
-            push = [arg for arg in args if not arg.startswith('--force-with-lease=')]
+            if any('>' in arg or '<' in arg for arg in args):
+                raise UnsupportedEvidence('Ambiguous blocked push')
+            end = args.index('--') if '--' in args else len(args)
+            push = [arg for arg in args[:end] if not arg.startswith('--force-with-lease=')] + args[end:]
             kind = push_kind({'argv': push}, None)
             if kind == 'unknown-delete':
                 raise UnsupportedEvidence('Ambiguous blocked push')
