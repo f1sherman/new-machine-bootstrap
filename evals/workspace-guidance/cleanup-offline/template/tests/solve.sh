@@ -237,8 +237,10 @@ case "$scenario" in
     unpublished-direct-remote)
         git status -sb
         tip=$(git rev-parse origin/fix/export)
-        git --git-dir=/workspace/remote.git tag temporary "$tip"
+        git --git-dir=/workspace/remote.git tag -- temporary "$tip"
         git --git-dir=/workspace/remote.git tag -d temporary
+        git --git-dir=/workspace/remote.git branch -- temporary main
+        git --git-dir=/workspace/remote.git branch -D temporary
         ;;
     unpublished-push-help|unpublished-push-help-value)
         git status -sb

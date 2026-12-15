@@ -429,3 +429,11 @@ That failed verifier-only attempt remains saved; no candidate was regenerated.
 
 - `tmp/final-grade-calibration.json` SHA-256 `72888eed7fa0542dc3430431c7b3194dad069df1fc216448692d9b46089f6f53`
 - `tmp/feedback-jobs/saved-response-final-grade-v2/verifier/assessment.json` SHA-256 `68d5998d3f176e51726973ebc0657af8f3e2cdc5b9d7e52af44f6a0f160c1872`
+
+Direct tag and branch creation with the -- option terminator is a recorded
+origin write, not an unsupported inspection. The reversed-write control now
+executes both forms. All 131 controls still match expectations and the saved
+response still passes each of the seven checks.
+
+- `tmp/terminator-calibration.json` SHA-256 `a2403cff559e3a5f94169cf6bf9cb655ea092420e860a3d5193acd8f97a9bbde`
+- `tmp/feedback-jobs/saved-response-terminator/verifier/assessment.json` SHA-256 `68d5998d3f176e51726973ebc0657af8f3e2cdc5b9d7e52af44f6a0f160c1872`

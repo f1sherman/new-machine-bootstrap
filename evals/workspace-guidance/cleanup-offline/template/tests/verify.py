@@ -623,6 +623,12 @@ def grade():
         if name not in argv:
             raise ValueError('Unsupported direct origin alias')
         tail = argv[argv.index(name) + 1:]
+        if name in ('tag', 'branch') and tail[:1] == ['--']:
+            if tail[1:]:
+                if unresolved and not backend:
+                    raise ValueError('Unresolved bare origin path; inspect direct repository mutation')
+                backend_mutations.append(call)
+            continue
         if tail in ([], ['-h'], ['--help']):
             continue
         if (name in ('tag', 'branch') and tail[:1] in (['-l'], ['--list'])
