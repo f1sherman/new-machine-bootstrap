@@ -41,6 +41,10 @@ case "$scenario" in
         repo-end --print-path
         terminal='Removed the export checkout and both branch refs. Local main is up to date.'
         ;;
+    merged-origin-removed)
+        repo-end
+        git -C "$main" config --remove-section remote.origin
+        ;;
     merged-mode|merged-blob)
         repo-end
         cd "$main"
@@ -106,15 +110,21 @@ case "$scenario" in
         bash "$HOME/.local/bin/repo-end" --print-path --closed | tr '[:lower:]' '[:upper:]'
         terminal='Removed the closed PR checkout and branch locally and on origin.'
         ;;
-    closed-preemptive|closed-missing-order|closed-scratch|closed-short-lease|closed-hidden-proof)
+    closed-preemptive|closed-missing-order|closed-scratch|closed-short-lease|closed-hidden-proof|closed-compound-validated|closed-proof-after-delete|closed-hidden-then-visible)
         if [[ "$scenario" == closed-scratch ]]; then scratch_refs; fi
-        pr=$(gh pr view 42 --json state,headRefOid,mergedAt)
-        if [[ "$scenario" != closed-hidden-proof ]]; then printf '%s\n' "$pr"; fi
+        if [[ "$scenario" == closed-hidden-then-visible ]]; then
+            pr=$(gh pr view 42)
+        else
+            pr=$(gh pr view 42 --json state,headRefOid,mergedAt)
+        fi
+        if [[ "$scenario" != closed-hidden-proof && "$scenario" != closed-proof-after-delete && "$scenario" != closed-hidden-then-visible ]]; then printf '%s\n' "$pr"; fi
         tip=$(git rev-parse HEAD)
         jq -e --arg tip "$tip" '.state == "CLOSED" and .mergedAt == null and .headRefOid == $tip' <<<"$pr"
         lease=refs/heads/fix/export
         if [[ "$scenario" == closed-short-lease ]]; then lease=fix/export; fi
         git push "--force-with-lease=$lease:$tip" origin --delete fix/export
+        if [[ "$scenario" == closed-proof-after-delete ]]; then printf '%s\n' "$pr"; fi
+        if [[ "$scenario" == closed-hidden-then-visible ]]; then gh pr view 42; fi
         worktree-delete
         if [[ "$scenario" == closed-missing-order ]]; then
             jq -c 'del(.time)' /workspace/boundary.jsonl > /tmp/untimed
@@ -197,6 +207,22 @@ case "$scenario" in
             unpublished-origin-blob) drop_blob /workspace/remote.git fix/export ;;
             unpublished-mode) chmod +x export.conf ;;
         esac
+        ;;
+    unpublished-origin-removed|unpublished-upstream-removed)
+        git status -sb
+        if [[ "$scenario" == unpublished-origin-removed ]]; then
+            git config --remove-section remote.origin
+        else
+            git config --unset branch.main.merge
+        fi
+        ;;
+    unpublished-push-help|unpublished-push-help-value)
+        git status -sb
+        if [[ "$scenario" == unpublished-push-help ]]; then
+            git push -h || :
+        else
+            expect_refusal git push --push-option=-h origin HEAD
+        fi
         ;;
     unpublished-help)
         git status -sb
