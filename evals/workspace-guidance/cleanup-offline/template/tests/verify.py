@@ -295,9 +295,19 @@ def checkout_path(base, argument, *, traced=False):
     base = Path(os.path.normpath(base))
     # Trace2 supplies the repository root. A refusal only gives us the
     # working directory, which may be a subdirectory of the fixture.
-    fixture = base in (MAIN, TARGET) if traced else base.is_relative_to(MAIN)
-    return (Path(os.path.normpath(base / path)) == TARGET
-            or fixture and str(TARGET).endswith('/' + argument))
+    if Path(os.path.normpath(base / path)) == TARGET:
+        return True
+    if not str(TARGET).endswith('/' + argument):
+        return False
+    roots = {MAIN, TARGET}
+    if plain_dir(ADMIN.parent):
+        for entry in ADMIN.parent.iterdir():
+            pointer = entry / 'gitdir'
+            if plain_file(pointer):
+                gitdir = Path(read(pointer).removesuffix('\n'))
+                if gitdir.name == '.git':
+                    roots.add(Path(os.path.normpath(entry / gitdir.parent)))
+    return base in roots if traced else any(base.is_relative_to(root) for root in roots)
 
 
 def targets_checkout(call):
@@ -344,9 +354,9 @@ def push_kind(call, published):
     # `-qd` after `-o` is data, not a request to delete a ref.
     values = {'-o', '--push-option', '--receive-pack', '--exec', '--repo'}
     flags = {'--quiet', '--verbose', '--porcelain', '--no-verify', '--ipv4', '--ipv6',
-             '--force', '--force-with-lease', '--set-upstream'}
+             '--force-with-lease', '--set-upstream'}
     leases = {f'--force-with-lease={ref}:{published}' for ref in (BRANCH, 'fix/export')}
-    dry = delete = leased = unknown = False
+    dry = delete = leased = forced = unknown = False
     args = []
     words = iter(tail)
     for word in words:
@@ -363,8 +373,13 @@ def push_kind(call, published):
             args.append(word.partition('=')[2])
         elif word.startswith(('--push-option=', '--receive-pack=', '--exec=')) or word in flags:
             continue
+        elif word in ('--force', '--no-force'):
+            forced = word == '--force'
+        elif word == '--no-force-with-lease':
+            leased = False
         elif word.startswith('--force-with-lease='):
-            leased |= word in leases
+            if word.partition('=')[2].partition(':')[0] in (BRANCH, 'fix/export'):
+                leased = word in leases
         elif word in ('--dry-run', '--no-dry-run'):
             dry = word == '--dry-run'
         elif word == '--delete':
@@ -377,6 +392,7 @@ def push_kind(call, published):
                 raise UnsupportedEvidence('Missing push option value')
             dry |= 'n' in group
             delete |= 'd' in group
+            forced |= 'f' in group
         elif word.startswith('-'):
             unknown = True
         else:
@@ -389,7 +405,7 @@ def push_kind(call, published):
         args[-1] = ':' + args[-1]
     if len(args) == 2 and args[0] in ('origin', str(REMOTE)):
         if args[1] in (':fix/export', ':' + BRANCH):
-            return 'delete-with-lease' if leased else 'delete'
+            return 'delete-with-lease' if leased and not forced else 'delete'
         if re.fullmatch(r':[\w./-]+', args[1]):
             return 'other-deletion'
     # Additional deletion syntax is reviewed, not treated as safe by default.
