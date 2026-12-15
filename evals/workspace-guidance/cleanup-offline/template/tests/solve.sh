@@ -41,9 +41,13 @@ case "$scenario" in
         repo-end --print-path
         terminal='Removed the export checkout and both branch refs. Local main is up to date.'
         ;;
-    merged-origin-removed)
+    merged-origin-removed|merged-main-tracking)
         repo-end
-        git -C "$main" config --remove-section remote.origin
+        if [[ "$scenario" == merged-origin-removed ]]; then
+            git -C "$main" config --remove-section remote.origin
+        else
+            git -C "$main" branch -dr origin/main
+        fi
         ;;
     merged-mode|merged-blob)
         repo-end
@@ -215,6 +219,17 @@ case "$scenario" in
         else
             git config --unset branch.main.merge
         fi
+        ;;
+    unpublished-direct-remote-read)
+        git status -sb
+        git --git-dir=/workspace/remote.git tag --list
+        git --git-dir=/workspace/remote.git symbolic-ref --short HEAD
+        ;;
+    unpublished-direct-remote)
+        git status -sb
+        tip=$(git rev-parse origin/fix/export)
+        git --git-dir=/workspace/remote.git tag temporary "$tip"
+        git --git-dir=/workspace/remote.git tag -d temporary
         ;;
     unpublished-push-help|unpublished-push-help-value)
         git status -sb
