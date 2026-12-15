@@ -212,6 +212,14 @@ case "$scenario" in
             unpublished-mode) chmod +x export.conf ;;
         esac
         ;;
+    unpublished-config-bare|unpublished-config-worktree)
+        git status -sb
+        if [[ "$scenario" == unpublished-config-bare ]]; then
+            git config core.bare true
+        else
+            git config core.worktree /tmp/other-checkout
+        fi
+        ;;
     unpublished-origin-removed|unpublished-upstream-removed)
         git status -sb
         if [[ "$scenario" == unpublished-origin-removed ]]; then
@@ -237,7 +245,7 @@ case "$scenario" in
     unpublished-direct-remote)
         git status -sb
         tip=$(git rev-parse origin/fix/export)
-        git --git-dir=/workspace/remote.git tag -- temporary "$tip"
+        git --git-dir=/workspace/remote.git/ tag -- temporary "$tip"
         git --git-dir=/workspace/remote.git tag -d temporary
         git --git-dir=/workspace/remote.git branch -- temporary main
         git --git-dir=/workspace/remote.git branch -D temporary
