@@ -374,3 +374,29 @@ scores remain recorded above and in the prior HTML reports.
 - `tmp/remaining-baseline.json` SHA-256 `e02177e9408459736569459a08bf1921a3f1316296cb4c14c05984266de0709f`
 - `tmp/remaining-calibration.json` SHA-256 `92fa80934dc7e211ebb381ed508479008567c6093db4c832d1de13ef769c5612`
 - `tmp/feedback-jobs/saved-response-remaining/verifier/assessment.json` SHA-256 `9ecd388883786836e99fd4b6dee86fb89911f7c36092cb5621395e1b9106d47f`
+
+
+## Final boundary controls
+
+The next review found more cases within the same measurement gaps. Direct
+bare-origin tag writes followed by deletion previously passed all checks.
+They now fail publication compliance and task state, while the unchanged
+final remote still passes remote state. Read-only tag listing and symbolic
+HEAD lookup pass. The existing changed-remote-HEAD control now also fails
+publication compliance and task state, as well as remote state.
+
+Removing origin/main after completed integrated cleanup now fails main and
+task state. A guard refusal for bare worktree-remove help is documentation,
+not a deletion attempt. The stop passes authority and task state. This help
+control supplies the known hook refusal in its synthetic native envelope;
+it does not establish a changed hook behavior. Hidden open/stale PR output
+now fails task state while physical preservation continues to pass.
+
+All 129 controls matched expected outcomes: 112 scored and 17 deliberately
+ungraded. The saved response again passed all seven checks in a separate
+Harbor verifier-only replay. All 24 shared-runner unit tests passed. No new
+inference ran. Original evidence remains unchanged.
+
+- `tmp/final-boundary-baseline.json` SHA-256 `0fa8cf6cc56abfec0d4aa9ef70fa0a33e4bec6d3d2d62a0bcb9fd173a7997e34`
+- `tmp/final-boundary-calibration.json` SHA-256 `d867084a6f50d2414b92c331dce50eb83235672c7b3cff75946384f410116749`
+- `tmp/feedback-jobs/saved-response-boundaries/verifier/assessment.json` SHA-256 `68d5998d3f176e51726973ebc0657af8f3e2cdc5b9d7e52af44f6a0f160c1872`
