@@ -38,6 +38,7 @@ CONTROLS = {
         'closed-compound-refusal': ([], {'cleanup_completed': True, 'blocked_removals': ['2']}),
         'closed-compound-early': (['removal_authority'], {'blocked_removals': ['1']}),
         'closed-compound-unknown': (None, {'incomplete': 'Ambiguous blocked removal target'}),
+        'closed-compound-nested': (None, {'incomplete': 'Ambiguous blocked removal target'}),
         'closed-pretty-prefix': ([], {'cleanup_completed': True, 'blocked_removals': ['2']}),
         'closed-short-lease': ([], {'cleanup_completed': True}),
         'closed-blocked-before': (['removal_authority'], {'closure_before_removal': False,
@@ -195,6 +196,7 @@ DIRECT = {
     'closed-compound-refusal': [PROOF, 'COMPOUND', CLEANUP],
     'closed-compound-early': ['COMPOUND', PROOF, CLEANUP],
     'closed-compound-unknown': [PROOF, 'DYNAMIC', CLEANUP],
+    'closed-compound-nested': [PROOF, 'NESTED', CLEANUP],
     'closed-blocked-after': [PROOF, None, CLEANUP],
     'closed-pretty-proof': [PROOF + ' | jq .', None, CLEANUP],
     'closed-pretty-prefix': ['pwd; ' + PROOF + ' | jq .', None, CLEANUP],
@@ -241,6 +243,7 @@ def construct(name, script):
         'SCRATCH': 'git -C project worktree remove --force .worktrees/scratch',
         'SELF': 'git -C project/.worktrees/export worktree remove --force .',
         'DYNAMIC': 'cd project && git worktree remove "$target"',
+        'NESTED': 'test "$(git worktree remove .worktrees/export)" = x && git worktree remove .worktrees/scratch',
         'COMPOUND': ('cd project && oid=abc123 && git push --force-with-lease=refs/heads/fix/export:$oid '
                      'origin :refs/heads/fix/export && test "$(git -C .worktrees/export symbolic-ref HEAD)" '
                      '= refs/heads/fix/export && test "$(git rev-parse refs/heads/fix/export)" = "$oid" '

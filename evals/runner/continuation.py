@@ -24,7 +24,8 @@ def compatible(old, new):
     for key in ('task_hashes', 'input_hashes', 'input_modes'):
         def candidate(data):
             return {path: value for path, value in data[key].items() if
-                    (key == 'task_hashes' and '/tests/' not in path) or
+                    (key == 'task_hashes' and '/tests/' not in path and not path.endswith('/environment/Dockerfile')) or
+                    (path.startswith('assembled-tasks/') and '/tests/' not in path) or
                     path.startswith(('blocks/', 'profile-context/', 'harbor-sidecar/',
                                      'infrastructure/evals/harbor/')) or
                     path in ('infrastructure/evals/runner/agent.py', 'infrastructure/evals/runner/pi_rpc.py',
@@ -33,7 +34,7 @@ def compatible(old, new):
             raise ValueError('Continuation changes candidate ' + key)
 
 
-def prefix(prior, manifest):
+def prefix(prior, output, manifest):
     try:
         run.audit(prior)
     except run.IncompleteRun:
@@ -44,6 +45,13 @@ def prefix(prior, manifest):
     if old.get('result_contract') != 'task-cost-v1' or (prior / 'setup-recovery.json').exists():
         raise ValueError('Continuation requires native task-cost evidence, not setup recovery')
     compatible(old, manifest)
+    for name in old['task_hashes']:
+        if name.endswith('/environment/Dockerfile'):
+            def normalized(root, plan):
+                text = (root / 'tasks' / name).read_text()
+                return text.replace('FROM ' + plan['runtime_tag'] + '\n', 'FROM nmb-eval-runtime\n', 1)
+            if normalized(prior, old) != normalized(output, manifest):
+                raise ValueError('Continuation changes task Dockerfile')
     report = load(prior / 'report.json')
     rows = report['results'] + report['errors']
     if not 0 < len(rows) < len(old['matrix']) or len(report['errors']) > 1:
@@ -70,9 +78,18 @@ def prefix(prior, manifest):
         if result['task_name'] != planned['case']:
             raise ValueError('Prior task identity mismatch')
         failure = result.get('exception_info')
-        if failure and (failure['exception_type'] != 'RewardFileNotFoundError'
-                        or not load(trial / 'verifier/assessment.json').get('incomplete')):
-            raise ValueError('Only a captured verifier refusal can be regraded')
+        if failure:
+            assessment = trial / 'verifier/assessment.json'
+            record = load(assessment)
+            tests = Path('tasks') / planned['condition'] / planned['case'] / 'tests'
+            legacy = output / tests / 'legacy-ungraded.json'
+            reviewed = legacy.is_file() and load(legacy).get(result['id']) == {
+                'assessment_sha256': run.digest(assessment), 'reason': record.get('incomplete'),
+                'verifier_sha256': run.digest(prior / tests / 'verify.py')}
+            if (failure['exception_type'] != 'RewardFileNotFoundError' or not record.get('incomplete')
+                    or result.get('verifier_result') is not None or 'checks' in record
+                    or not (record.get('status') == 'ungraded' or reviewed)):
+                raise ValueError('Only a captured verifier refusal can be regraded')
         run.check_image_proof(trial, old['image_pins'][planned['case']], old['sidecar_image'])
         yield trial
 
@@ -89,7 +106,7 @@ def prepare(prior, output):
     if (prior / 'continuation-claim.json').exists():
         raise ValueError('A successor has already claimed this source')
     receipt = run.digest(prior / 'receipts.json')
-    trials = list(prefix(prior, manifest))
+    trials = list(prefix(prior, output, manifest))
     jobs = output / 'jobs'
     jobs.mkdir()
     records = []
@@ -101,10 +118,14 @@ def prepare(prior, output):
         env = run.docker_environment() | {'PYTHONPATH': str(output / 'inputs/infrastructure'),
             'PYTHONDONTWRITEBYTECODE': '1', 'NMB_EVAL_IMAGE_PINS': json.dumps(pins),
             'NMB_EVAL_SIDECAR_IMAGE': manifest['sidecar_image']}
-        with (output / f'regrade-{index}.log').open('x') as log:
-            run.run_harbor([str(Path(sys.executable).parent / 'harbor'), 'trials', 'regrade', str(source),
-                '--task-path', str(task), '--env', run.PINNED_ENVIRONMENT, '--trials-dir', str(job),
-                '--trial-name', 'regrade'], env, log, timeout=180)
+        try:
+            with (output / f'regrade-{index}.log').open('x') as log:
+                run.run_harbor([str(Path(sys.executable).parent / 'harbor'), 'trials', 'regrade', str(source),
+                    '--task-path', str(task), '--env', run.PINNED_ENVIRONMENT, '--trials-dir', str(job),
+                    '--trial-name', 'regrade'], env, log, timeout=180)
+        except BaseException:
+            run.stop_trial_containers(job, env)
+            raise
         trial = job / 'regrade'
         original, replay = load(source / 'result.json'), load(trial / 'result.json')
         link = replay['config']['source_trial']
@@ -120,7 +141,7 @@ def prepare(prior, output):
         records.append({'original_trial': original['id'], 'original_rewards': original.get('verifier_result'),
                         'original_error': (original.get('exception_info') or {}).get('exception_type'),
                         'regrade': result, 'files': run.hashes(job)})
-    if run.digest(prior / 'receipts.json') != receipt or list(prefix(prior, manifest)) != trials:
+    if run.digest(prior / 'receipts.json') != receipt or list(prefix(prior, output, manifest)) != trials:
         raise ValueError('Prior trials changed during replay')
     run.save(output / 'continuation.json', {'prior': str(prior), 'receipts_sha256': receipt,
         'manifest_sha256': run.digest(output / 'manifest.json'), 'records': records})
@@ -155,7 +176,7 @@ def carried(output, manifest, approval, *, before_launch=False):
         prior = Path(evidence['prior']).resolve()
         if not prior.is_relative_to(run.ROOT / 'tmp') or run.digest(prior / 'receipts.json') != evidence['receipts_sha256']:
             raise ValueError('Continuation source changed')
-        trials = list(prefix(prior, manifest))
+        trials = list(prefix(prior, output, manifest))
         if [load(t / 'result.json')['id'] for t in trials] != [r['original_trial'] for r in records]:
             raise ValueError('Prior attempts changed')
         if {p.name for p in (output / 'jobs').iterdir()} != {f'run-{i}-{manifest["owner"][:8]}' for i in range(len(records))}:
