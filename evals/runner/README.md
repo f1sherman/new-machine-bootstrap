@@ -289,8 +289,13 @@ start a successor. The sealed Harbor trial URI must still name its original
 directory. For historical refusals without an explicit `ungraded` marker,
 the frozen package must independently identify the reviewed trial ID,
 verifier hash, assessment hash and exact reason in `tests/legacy-ungraded.json`.
-A new result records the original scores or error separately in
-`continuation.json`. Keep both reports. Regrading is not a new model draw.
+Replay requires the installed Harbor version to match both the frozen plan
+and the runner pin. New runs seal directory entries and file modes in
+`artifact-layout.json` alongside file hashes. Older runs without this seal
+remain readable but cannot authorize another continuation. Each new
+`continuation.json` retains the ordered trial IDs with their own rewards,
+errors and collection statuses, plus the new replay ID and grade. Keep all
+reports. Regrading is not a new model draw.
 
 Review the exact regrades, remaining rows and calibration. In the new approval
 include `continuation_sha256` for that file and set `trial_count` to the

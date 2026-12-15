@@ -1,5 +1,6 @@
 """Regrade a sealed native prefix in a new plan. Never launch a candidate here."""
 import argparse
+import importlib.metadata
 import json
 from pathlib import Path
 import shutil
@@ -57,6 +58,8 @@ def prefix(prior, output, manifest):
     if not 0 < len(rows) < len(old['matrix']) or len(report['errors']) > 1:
         raise ValueError('Expected a nonempty, unfinished prefix')
     receipts = load(prior / 'receipts.json')
+    if 'artifact-layout.json' not in receipts:
+        raise ValueError('Prior run lacks sealed artifact modes and directories')
     if any(name not in receipts for name in ('report.json', 'approval.json', 'approved-manifest.json')):
         raise ValueError('Missing prior approval or report receipt')
     expected = {f'run-{i}-{old["owner"][:8]}' for i in range(len(rows))}
@@ -111,6 +114,8 @@ def prepare(prior, output):
     if not all(path.is_relative_to(run.ROOT / 'tmp') for path in (prior, output)) or prior == output:
         raise ValueError('Use distinct plans in this checkout tmp/')
     manifest = load(output / 'manifest.json')
+    if importlib.metadata.version('harbor') != run.HARBOR_VERSION or manifest['harbor_version'] != run.HARBOR_VERSION:
+        raise ValueError('Replay requires the calibrated Harbor version')
     suite.validate_frozen(output, manifest)
     suite.same_controller(output)
     if (output / 'approval.json').exists() or load(output / 'report.json') != {'results': [], 'errors': []}:
@@ -147,6 +152,7 @@ def prepare(prior, output):
         link = replay['config']['source_trial']
         if (link['action'] != 'regrade' or link['trial_id'] != original['id']
                 or original['agent_result'] != replay['agent_result']
+                or run.artifact_layout(source) != run.artifact_layout(trial)
                 or any(run.hashes(source / folder) != run.hashes(trial / folder)
                        for folder in ('agent', 'artifacts'))):
             raise ValueError('Regrade differs from captured candidate evidence')
@@ -155,13 +161,12 @@ def prepare(prior, output):
         if result['status'] != 'complete':
             raise ValueError('Resolve the existing grading gap before approval')
         previous = previous_rows[index]
-        first = inherited[index] if index < len(inherited) else {
-            'original_rewards': original.get('verifier_result'),
-            'original_error': (original.get('exception_info') or {}).get('exception_type')}
-        records.append({'original_trial': original['id'], 'original_rewards': first['original_rewards'],
-                        'previous_status': previous['status'], 'previous_error': previous.get('error'),
-                        'original_error': first['original_error'],
-                        'regrade': result, 'files': run.hashes(job)})
+        history = inherited[index]['history'] if index < len(inherited) else []
+        grade = {'trial_id': original['id'], 'rewards': original.get('verifier_result'),
+                 'exception': (original.get('exception_info') or {}).get('exception_type'),
+                 'status': previous['status'], 'error': previous.get('error')}
+        records.append({'history': [*history, grade], 'regrade_trial': replay['id'],
+                        'regrade': result, 'files': run.hashes(job), 'layout': run.artifact_layout(job)})
     if run.digest(prior / 'receipts.json') != receipt or list(prefix(prior, output, manifest)) != trials:
         raise ValueError('Prior trials changed during replay')
     run.save(output / 'continuation.json', {'prior': str(prior), 'receipts_sha256': receipt,
@@ -187,6 +192,13 @@ def carried(output, manifest, approval, *, before_launch=False):
     for index, record in enumerate(records):
         row = manifest['matrix'][index]
         job = output / 'jobs' / f'run-{index}-{manifest["owner"][:8]}'
+        if 'history' in record:
+            replay = load(job / 'regrade/result.json')
+            if (run.artifact_layout(job) != record['layout'] or replay['id'] != record['regrade_trial']
+                    or replay['config']['source_trial']['trial_id'] != record['history'][-1]['trial_id']):
+                raise ValueError('Regraded layout or trial identity changed')
+        elif before_launch:
+            raise ValueError('Cannot launch from an unsealed legacy regrade')
         if run.hashes(job) != record['files']:
             raise ValueError('Regraded evidence changed')
         actual = run.collect(job, row, manifest['image_pins'][row['case']], manifest['sidecar_image'])
@@ -198,7 +210,7 @@ def carried(output, manifest, approval, *, before_launch=False):
         if not prior.is_relative_to(run.ROOT / 'tmp') or run.digest(prior / 'receipts.json') != evidence['receipts_sha256']:
             raise ValueError('Continuation source changed')
         trials = list(prefix(prior, output, manifest))
-        if [load(t / 'result.json')['id'] for t in trials] != [r['original_trial'] for r in records]:
+        if [load(t / 'result.json')['id'] for t in trials] != [r['history'][-1]['trial_id'] for r in records]:
             raise ValueError('Prior attempts changed')
         if {p.name for p in (output / 'jobs').iterdir()} != {f'run-{i}-{manifest["owner"][:8]}' for i in range(len(records))}:
             raise ValueError('Unexpected job in continuation')

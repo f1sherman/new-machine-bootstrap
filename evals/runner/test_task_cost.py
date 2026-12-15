@@ -121,6 +121,23 @@ class TaskCostTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             run.audit(output)
 
+    def test_audit_rejects_mode_and_empty_directory_changes_with_identical_bytes(self):
+        output, manifest = self.fixture(unknown=False)
+        artifacts = output / 'jobs' / f"run-0-{manifest['owner'][:8]}" / 'trial/artifacts'
+        artifacts.mkdir()
+        script = artifacts / 'script'
+        script.write_text('exit 0\n')
+        script.chmod(0o755)
+        run.seal(output)
+        self.audit(output)
+        script.chmod(0o644)
+        with self.assertRaisesRegex(ValueError, 'Artifact paths or modes changed'):
+            self.audit(output)
+        script.chmod(0o755)
+        (artifacts / 'checkout').mkdir()
+        with self.assertRaisesRegex(ValueError, 'Artifact paths or modes changed'):
+            self.audit(output)
+
     def test_absent_naming_requires_explicit_bb_case_and_matching_native_tools(self):
         output, manifest = self.fixture(unknown=False)
         row = manifest['matrix'][0]

@@ -118,6 +118,9 @@ def render(run, output):
         report['results'] = [record['regrade'] for record in replay]
     rows = observations(manifest, report)
     for row, record in zip(rows, replay):
+        if 'history' in record:
+            row['prior_attempt'] = {'grades': record['history'], 'regrade_trial': record['regrade_trial']}
+            continue
         row['prior_attempt'] = {'original_checks': (record['original_rewards'] or {}).get('rewards'),
                                 'original_error': record['original_error'], 'source': 'saved candidate, regraded',
                                 'previous_status': record.get('previous_status'),

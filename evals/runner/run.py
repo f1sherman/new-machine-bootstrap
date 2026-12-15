@@ -400,10 +400,25 @@ def audit_recovery_origin(output):
             raise ValueError('Recovery origin evidence changed: ' + name)
 
 
+def artifact_layout(root):
+    """Capture paths and permissions that affect grading but not byte hashes."""
+    entries = {}
+    for folder in sorted(root.glob('**/artifacts')):
+        if not folder.is_dir() or not (folder.parent / 'result.json').is_file():
+            continue
+        for path in [folder, *folder.rglob('*')]:
+            if path.is_symlink() or not (path.is_file() or path.is_dir()):
+                raise ValueError(f'Unsupported artifact entry: {path}')
+            entries[str(path.relative_to(root))] = path.stat().st_mode
+    return entries
+
+
 def seal(output):
     audit_recovery_origin(output)
     files = [output / "manifest.json", output / "report.json", output / "summary.json"]
-    files += [output / 'setup-recovery.json', output / 'continuation.json']
+    layout = output / 'artifact-layout.json'
+    save(layout, artifact_layout(output / 'jobs'))
+    files += [output / 'setup-recovery.json', output / 'continuation.json', layout]
     files += sorted(output.glob('before-setup-recovery-*.json'))
     files += sorted((output / "jobs").rglob("*")) if (output / "jobs").exists() else []
     files += sorted((output / "image-builds").glob("*.log"))
@@ -427,6 +442,9 @@ def audit(output):
         file = (output / name).resolve()
         if not file.is_relative_to(output) or digest(file) != expected:
             raise ValueError("Evidence changed: " + name)
+    if ('artifact-layout.json' in receipts and
+            artifact_layout(output / 'jobs') != json.loads((output / 'artifact-layout.json').read_text())):
+        raise ValueError('Artifact paths or modes changed')
     manifest = json.loads((output / "manifest.json").read_text())
     report = json.loads((output / "report.json").read_text())
     if not report["results"] and any(row.get("phase") == "image-prebuild" for row in report["errors"]):

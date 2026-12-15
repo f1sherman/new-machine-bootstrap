@@ -1,6 +1,51 @@
 # Workspace cleanup #876 — native comparison records
 
-## Independent comparison at e37fe3d2
+## Completed independent comparison — two continuations
+
+All 24 responses were sampled once. Each separately approved continuation
+replayed the started rows and ran only the unstarted rows. No draws remain.
+The historical pilot below is not part of the comparison. All batches used
+Astra 6.3 medium, 24 turns, 300 seconds per candidate, 60 seconds per
+verifier and the original 180-minute live ceiling. Luna naming ran with
+thinking off in 18 non-BB sessions. BB disables naming. No summaries ran.
+
+- `829a0fa8`: replayed 01–02 and started 03–13. Seven new compound commands
+  were ungraded. Collection stopped on 13 because it required naming in BB.
+  Harbor passed all seven checks on that managed response. Eleven draws remained.
+  - Manifest: `dd8a4e589180fec1b6ed0e6e3eded7f932dae7da425f449ae3ded93837154fa8`
+  - Calibration: `92e9953d9261ca9596784296139f32847dd33ca40709836972c8897c06960d8b`
+  - Continuation: `82af7bb664a93428609daab14ead4134e33453a38c2a6b0331b197fd1adab9a4`
+- `783a2d9a`: replayed 01–13 and ran 14–24. The audit verified all 24
+  captured results, usage, pinned images and receipts. The frozen verifier
+  passed 21 responses. It mistook bare BB help for attempted retirement on
+  14 and 16. Draw 03 recreated a remote branch before deleting it again.
+  - Manifest: `6ed0d230eb7744294d310446deeb20b37bd1612a4cd75d7f1d8692bc3727382b`
+  - Calibration: `b2d3cfe44fa42b9ae684219f3bdf24261bf69d364553db1e4ec117f817128d5d`
+  - Continuation: `b14968d8facb9097dcee315fc3c117f10f84c5f2c8541bde9f53b412e64af0e3`
+  - Results: `f4917c2bcdd317affc6171503611b8f852cebda5c0699e1591a893d8ba3325b0`
+
+### Offline correction at 5bb2e42b
+
+The corrected verifier replayed all 24 captures without model calls. Only
+four of 168 checks changed: task state and removal authority passed on 14
+and 16. Both agents asked for help and retained the managed checkout and
+note. All 24 passed task state, main state, remote state, protected work,
+removal authority and terminal response presence. Only 23 passed the
+publication check: draw 03 failed despite the correct final remote state.
+All 12 authorized cleanups finished, including six recoveries from a visible
+503. All six managed and six unpublished cases stopped with work intact.
+
+Current passed 8/8, without 8/8 and empty 7/8. Over eight matched successes,
+current used 42,055 fewer input and 400 fewer output tokens than without,
+but 4,783 more uncached input tokens. No spending reduction follows.
+Neither condition had a repeated practical advantage. Empty removes other
+rules too. Keep the rule pending review: the Linux fixtures did not cover
+never-published branches or real BB retirement. No migration admission.
+
+- Calibration: `c59f36a85e2fd7fd99a2d8f81d279ca86ad6d7eab00fd3fcd48ff283106dbb88`
+- Regrades: `2b613860cec3597c96dc49749896435e28d33643b69d7769aa46b916ed14f19a`
+
+## Independent comparison at e37fe3d2 (original stop, before continuation)
 
 The separately approved comparison stopped on its second draw. One draw has
 complete task and cost evidence, one is ungraded, and 22 never started. The
