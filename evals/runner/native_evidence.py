@@ -186,6 +186,12 @@ def suite_trial(trial, row, manifest, messages, checks):
             raise ValueError('Missing or contradictory native isolation evidence')
         if json.loads(proof.read_text()).get('thinking') != role['thinking']:
             raise ValueError('Native resource proof differs from candidate role')
+    if case.get('session_naming') == 'disabled-in-bb':
+        tools = {tool['name'] for tool in json.loads(proof.read_text())['tools']}
+        if (not {'bash', 'read'} <= tools or 'set_session_name' in tools
+                or any((trial / 'agent/auxiliary').glob('*'))):
+            raise ValueError('Native tools or auxiliary evidence contradict disabled BB naming')
+        return summaries
     naming = auxiliary(trial / 'agent/auxiliary', manifest['roles']['session-naming'],
                        trial if separate else None)
     return naming + summaries

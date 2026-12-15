@@ -522,17 +522,21 @@ class UnsupportedEvidence(ValueError):
 def refused_removal(command):
     """Identify a literal removal request, never execute the refused script."""
     ambiguous = UnsupportedEvidence('Ambiguous blocked removal target')
-    if ('\n' in command or '`' in command or len(re.findall(r'\bworktree[ \t]+remove\b', command)) != 1
-            or '$(' in re.sub(r'\$\(git (?:-C [\w./-]+ )?(?:symbolic-ref|rev-parse) [\w./-]+\)', '', command)):
+    if ('\n' in command or '`' in command or len(re.findall(r'\bworktree[ \t]+remove\b', command)) != 1):
+        raise ambiguous
+    # These read-only substitutions cannot change the target or working directory.
+    command = re.sub(r'\$\(git (?:-C [\w./-]+ )?(?:(?:symbolic-ref|rev-parse) [\w./-]+|status --porcelain --ignored)\)',
+                     'READ_ONLY_VALUE', command)
+    if '$(' in command:
         raise ambiguous
     lexer = shlex.shlex(command, posix=True, punctuation_chars=';&|')
     lexer.whitespace_split = True
     lexer.commenters = ''
     clauses = [[]]
     for token in lexer:
-        if token == '&&':
+        if token in ('&&', ';'):
             clauses.append([])
-        elif token in (';', '|', '||', '&'):
+        elif token in ('|', '||', '&'):
             raise ambiguous
         else:
             clauses[-1].append(token)
@@ -544,7 +548,7 @@ def refused_removal(command):
         if argv[0] == 'cd' and len(argv) == 2 and re.fullmatch(r'[\w./-]+', argv[1]):
             cwd = cwd / argv[1]
             continue
-        if argv[0] == 'test' or len(argv) == 1 and re.fullmatch(r'\w+=[\da-f]+', argv[0]):
+        if argv[0] == 'test' or len(argv) == 1 and re.fullmatch(r'\w+=(?:[\da-f]+|READ_ONLY_VALUE)', argv[0]):
             continue
         if argv[0] not in ('git', '/usr/bin/git'):
             raise ambiguous
@@ -553,7 +557,8 @@ def refused_removal(command):
         if args[:1] == ['-C'] and len(args) >= 2 and re.fullmatch(r'[\w./-]+', args[1]):
             base = cwd / args[1]
             args = args[2:]
-        if args[:1] in (['push'], ['update-ref']):
+        if (args and args[0] in ('push', 'update-ref', 'branch', 'status', 'ls-remote', 'fetch', 'merge', 'merge-base')
+                or args[:2] == ['worktree', 'list']):
             continue
         if target is not None or args[:2] != ['worktree', 'remove']:
             raise ambiguous

@@ -82,9 +82,14 @@ def prefix(prior, output, manifest):
         if result.get('trial_uri') != trial.as_uri():
             raise ValueError('Continue only from the original recorded Harbor location')
         failure = result.get('exception_info')
-        if i >= len(report['results']) and (not failure or row.get('error') !=
-                'ValueError: Harbor trial failed; inspect ' + str(trials[0])):
-            raise ValueError('Controller or infrastructure failure cannot continue')
+        if i >= len(report['results']):
+            verifier_refusal = failure and row.get('error') == 'ValueError: Harbor trial failed; inspect ' + str(trials[0])
+            case = manifest['inventory']['cases'][planned['case_id']]
+            disabled_naming = (not failure and row.get('error') == 'ValueError: Missing native session-naming evidence'
+                               and case.get('session_naming') == 'disabled-in-bb'
+                               and result.get('verifier_result', {}).get('rewards'))
+            if not (verifier_refusal or disabled_naming):
+                raise ValueError('Controller or infrastructure failure cannot continue')
         if failure:
             assessment = trial / 'verifier/assessment.json'
             record = load(assessment)
@@ -145,7 +150,10 @@ def prepare(prior, output):
         result = run.collect(job, row, pins, manifest['sidecar_image'])
         if result['status'] != 'complete':
             raise ValueError('Resolve the existing grading gap before approval')
+        prior_report = load(prior / 'report.json')
+        previous = (prior_report['results'] + prior_report['errors'])[index]
         records.append({'original_trial': original['id'], 'original_rewards': original.get('verifier_result'),
+                        'previous_status': previous['status'], 'previous_error': previous.get('error'),
                         'original_error': (original.get('exception_info') or {}).get('exception_type'),
                         'regrade': result, 'files': run.hashes(job)})
     if run.digest(prior / 'receipts.json') != receipt or list(prefix(prior, output, manifest)) != trials:

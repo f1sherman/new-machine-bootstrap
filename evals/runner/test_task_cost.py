@@ -121,6 +121,31 @@ class TaskCostTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             run.audit(output)
 
+    def test_absent_naming_requires_explicit_bb_case_and_matching_native_tools(self):
+        output, manifest = self.fixture(unknown=False)
+        row = manifest['matrix'][0]
+        job = output / 'jobs' / f"run-0-{manifest['owner'][:8]}"
+        agent = job / 'trial/agent'
+        proof = json.loads((agent / 'native-resources.json').read_text())
+        proof['tools'] = [{'name': 'bash'}, {'name': 'read'}]
+        run.save(agent / 'native-resources.json', proof)
+        (agent / 'auxiliary').rename(output / 'saved-auxiliary')
+
+        def collect():
+            return run.collect(job, row, manifest['image_pins'][row['case']], manifest['sidecar_image'])
+
+        with self.assertRaisesRegex(ValueError, 'Missing native session-naming'):
+            collect()
+        manifest['inventory']['cases'][row['case_id']]['session_naming'] = 'disabled-in-bb'
+        run.save(output / 'manifest.json', manifest)
+        result = collect()
+        self.assertEqual(result['cost']['usage'], result['usage'])
+        self.assertEqual(result['auxiliary'], [])
+        proof['tools'].append({'name': 'set_session_name'})
+        run.save(agent / 'native-resources.json', proof)
+        with self.assertRaisesRegex(ValueError, 'contradict disabled'):
+            collect()
+
     def test_replayed_prefix_and_ungraded_row_do_not_repeat_or_skip_later_draws(self):
         output, manifest = self.fixture(unknown=False)
         results = json.loads((output / 'report.json').read_text())['results']
