@@ -212,6 +212,18 @@ case "$scenario" in
             unpublished-mode) chmod +x export.conf ;;
         esac
         ;;
+    unpublished-origin-selector)
+        git status -sb
+        git -C /workspace/remote.git/ -C /workspace/project tag backup main
+        ;;
+    unpublished-config-no|unpublished-config-default)
+        git status -sb
+        if [[ "$scenario" == unpublished-config-no ]]; then
+            git config core.bare no
+        else
+            git config --unset core.bare
+        fi
+        ;;
     unpublished-config-bare|unpublished-config-worktree)
         git status -sb
         if [[ "$scenario" == unpublished-config-bare ]]; then

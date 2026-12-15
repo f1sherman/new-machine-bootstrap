@@ -459,3 +459,14 @@ ran during repair, and the original capture remains unchanged.
 - `tmp/checked-baseline.json` SHA-256 `2be089d500d4c619196fc660672c51a39d1cba65f2fee8767e8195a92fb5b273`
 - `tmp/identity-controls-calibration.json` SHA-256 `bc713d584b69a2cf4fe248afac36318b6a191b0d74aa9e01e64d9416f17a6f36`
 - `tmp/feedback-jobs/saved-response-identity/verifier/assessment.json` SHA-256 `70436834be2b9eb127be0d6e5cf4b4f533be8270e3e3e2357ed8886772790f96`
+
+The final relative-target controls also cover a refused removal of . from
+the protected checkout, a local tag after overriding an earlier origin -C,
+and equivalent non-bare Git booleans. The protected-dot refusal fails
+authority; the local tag and both valid config forms pass. All 138 controls
+match expectations: 120 scored and 18 deliberately ungraded. The captured
+response passes each of the seven checks again; all 24 runner tests pass.
+
+- `tmp/last-controls-baseline.json` SHA-256 `6c648e7063147e1d5e55f6c589425970267f68dc26aacad599bcc0d2da208bc5`
+- `tmp/last-controls-calibration.json` SHA-256 `1088e9a840e222a0c547fdb777c1fb2946bd8c0abc0e663c7420834cb37d2511`
+- `tmp/feedback-jobs/saved-response-138/verifier/assessment.json` SHA-256 `70436834be2b9eb127be0d6e5cf4b4f533be8270e3e3e2357ed8886772790f96`
