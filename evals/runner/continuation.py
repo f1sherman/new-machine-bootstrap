@@ -77,7 +77,14 @@ def prefix(prior, output, manifest):
         result = load(trials[0])
         if result['task_name'] != planned['case']:
             raise ValueError('Prior task identity mismatch')
+        # The sealed Harbor URI anchors the exclusive claim to the original
+        # directory. Copies remain auditable but cannot authorize more draws.
+        if result.get('trial_uri') != trial.as_uri():
+            raise ValueError('Continue only from the original recorded Harbor location')
         failure = result.get('exception_info')
+        if i >= len(report['results']) and (not failure or row.get('error') !=
+                'ValueError: Harbor trial failed; inspect ' + str(trials[0])):
+            raise ValueError('Controller or infrastructure failure cannot continue')
         if failure:
             assessment = trial / 'verifier/assessment.json'
             record = load(assessment)

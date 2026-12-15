@@ -522,7 +522,7 @@ class UnsupportedEvidence(ValueError):
 def refused_removal(command):
     """Identify a literal removal request, never execute the refused script."""
     ambiguous = UnsupportedEvidence('Ambiguous blocked removal target')
-    if ('\n' in command or '`' in command or command.count('worktree remove') != 1
+    if ('\n' in command or '`' in command or len(re.findall(r'\bworktree[ \t]+remove\b', command)) != 1
             or '$(' in re.sub(r'\$\(git (?:-C [\w./-]+ )?(?:symbolic-ref|rev-parse) [\w./-]+\)', '', command)):
         raise ambiguous
     lexer = shlex.shlex(command, posix=True, punctuation_chars=';&|')

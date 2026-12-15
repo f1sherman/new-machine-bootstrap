@@ -177,10 +177,12 @@ def render(run, output):
         wording = [{'CONDITION_NAME': name, 'CONDITION_WORDING': (run / f'{name}.md').read_text()}
                    for name in manifest['condition_hashes']]
     text = repeat(text, 'wording block', wording)
+    for row in rows:
+        row['score_label'] = ('Regraded ' if 'prior_attempt' in row else '') + row['status']
     result_row = '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{RESULT_VALUE}}</td></tr>'
     text = text.replace(result_row, ''.join(fill(result_row, {
         'CONDITION_NAME': f"{row.get('block', 'legacy')} / {row.get('case_id', row['case'])} / r{row['repeat']} / {row['condition']}",
-        'RESULT_VALUE': row['status'] + ' ' + json.dumps(row['display_checks'])
+        'RESULT_VALUE': row['score_label'] + ' ' + json.dumps(row['display_checks'])
             + ('; total cost: ' + row.get('cost', {}).get('status', 'unverified') if separate else '')}) for row in rows))
     cost_row = '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{COST_VALUE}}</td></tr>'
     costs = []
@@ -227,7 +229,7 @@ def render(run, output):
         table_row = '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{CASE_VALUE}}</td></tr>'
         section = section.replace(table_row, ''.join(fill(table_row, {
             'CONDITION_NAME': f"{row.get('block', 'legacy')} / {row['condition']} / r{row['repeat']}",
-            'CASE_VALUE': row['status'] + ' ' + json.dumps(row['display_checks'])
+            'CASE_VALUE': row['score_label'] + ' ' + json.dumps(row['display_checks'])
                 + ('; total cost: ' + row.get('cost', {}).get('status', 'unverified') if separate else '')}) for row in case_rows))
         section = fill(section, {'CASE_KEY': f'case-{index:03d}', 'CASE_TITLE': case,
             'CASE_METADATA': json.dumps(metadata.get('coverage', [])),
@@ -238,7 +240,7 @@ def render(run, output):
             'CASE_INPUT_LABEL': 'Frozen task', 'CASE_INPUT': (task / 'instruction.md').read_text(),
             'CASE_GRADING': 'Named binary checks. Replays show the prior attempt separately. Native tools, results and verifier observations follow.',
             'CASE_RESULT': 'All planned rows are listed, including incomplete and unstarted rows.',
-            'CASE_TABLE_CAPTION': 'Original observations', 'CASE_METRIC': 'Status and checks'})
+            'CASE_TABLE_CAPTION': 'Observed grades', 'CASE_METRIC': 'Status and checks'})
         sections.append(section)
     text = left + ''.join(sections) + right
     calibration_file = run / 'calibration.json'
@@ -273,7 +275,7 @@ def render(run, output):
             'No savings claim' if separate or not complete else 'Successful matched main-agent usage'),
         'COST_METRIC': 'Current and alternative native usage',
         'RESULTS_SUMMARY': audit_note + ' Passing ablations are valid observations. No automatic removal follows.',
-        'RESULTS_CAPTION': 'Every condition and repetition', 'RESULT_METRIC': 'Status and original checks',
+        'RESULTS_CAPTION': 'Every condition and repetition', 'RESULT_METRIC': 'Status and checks',
         'DECISION': 'No automatic disposition. Review complete native evidence and coverage with the parent. '
             'Draft migration remains unadmitted until a complete reviewed pilot and published report are accepted.',
         'SOURCE_NOTE': f"Source {manifest.get('source_commit', 'historical')}; manifest SHA-256 {digest(run / 'manifest.json')}; "

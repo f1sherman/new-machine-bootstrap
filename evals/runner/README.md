@@ -284,7 +284,11 @@ This checks the sealed prior run and regrades **every** started draw with
 Harbor, including successful and failed task grades. It requires one recorded
 candidate per row, unchanged artifacts, native and image evidence, and an
 unbroken prefix of the matrix. It refuses missing jobs, extra jobs, incomplete
-replays and infrastructure failures. The original trial files are not edited.
+replays and infrastructure failures. The original trial files are not edited. A copied or relocated plan cannot
+start a successor. The sealed Harbor trial URI must still name its original
+directory. For historical refusals without an explicit `ungraded` marker,
+the frozen package must independently identify the reviewed trial ID,
+verifier hash, assessment hash and exact reason in `tests/legacy-ungraded.json`.
 A new result records the original scores or error separately in
 `continuation.json`. Keep both reports. Regrading is not a new model draw.
 
