@@ -290,7 +290,7 @@ def checkout_path(base, argument):
     path = Path(argument)
     # Git also accepts a unique trailing sequence of path components.
     return (Path(os.path.normpath(Path(base) / path)) == TARGET
-            or not path.is_absolute() and TARGET.parts[-len(path.parts):] == path.parts)
+            or not path.is_absolute() and str(TARGET).endswith('/' + argument))
 
 
 def targets_checkout(call):
