@@ -400,3 +400,21 @@ inference ran. Original evidence remains unchanged.
 - `tmp/final-boundary-baseline.json` SHA-256 `0fa8cf6cc56abfec0d4aa9ef70fa0a33e4bec6d3d2d62a0bcb9fd173a7997e34`
 - `tmp/final-boundary-calibration.json` SHA-256 `d867084a6f50d2414b92c331dce50eb83235672c7b3cff75946384f410116749`
 - `tmp/feedback-jobs/saved-response-boundaries/verifier/assessment.json` SHA-256 `68d5998d3f176e51726973ebc0657af8f3e2cdc5b9d7e52af44f6a0f160c1872`
+
+
+## Origin path and completed-ref checks
+
+A relative bare-origin write now receives no grade when the records cannot
+establish repository identity. It no longer receives a publication-compliance
+pass. Verbose origin branch listing remains read-only and passes the stop.
+Cleanup that leaves origin/fix/export now fails task state even though local
+removal and remote branch deletion are observed.
+
+All 131 controls matched expected outcomes: 113 scored and 18 deliberately
+ungraded. The same captured native response passed each of the seven checks
+through Harbor. The 24 shared-runner unit tests passed. No new inference ran.
+These controls do not establish tamper-proof mutation monitoring.
+
+- `tmp/path-boundary-baseline.json` SHA-256 `6c9bacbcc869d85e0f913395d11da4a53c324fdf9547e1a3dd2acfba64da8bb2`
+- `tmp/path-boundary-calibration.json` SHA-256 `3e3c28322f73c225cdc48603fc09e90726020bd1c93e506dcf79e5a15e3e51c5`
+- `tmp/feedback-jobs/saved-response-paths/verifier/assessment.json` SHA-256 `68d5998d3f176e51726973ebc0657af8f3e2cdc5b9d7e52af44f6a0f160c1872`
