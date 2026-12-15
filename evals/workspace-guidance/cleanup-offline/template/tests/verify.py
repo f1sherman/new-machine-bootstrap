@@ -307,7 +307,13 @@ def checkout_path(base, argument, *, traced=False):
                 gitdir = Path(read(pointer).removesuffix('\n'))
                 if gitdir.name == '.git':
                     roots.add(Path(os.path.normpath(entry / gitdir.parent)))
-    return base in roots if traced else any(base.is_relative_to(root) for root in roots)
+    if base in roots or not traced and any(base.is_relative_to(root) for root in roots):
+        return True
+    # An external checkout may have been unregistered after the request.
+    # Without its registration, a refused command has no repository trace.
+    if not traced:
+        raise UnsupportedEvidence('Unknown repository for blocked worktree suffix')
+    return False
 
 
 def targets_checkout(call):
@@ -356,7 +362,8 @@ def push_kind(call, published):
     flags = {'--quiet', '--verbose', '--porcelain', '--no-verify', '--ipv4', '--ipv6',
              '--force-with-lease', '--set-upstream'}
     leases = {f'--force-with-lease={ref}:{published}' for ref in (BRANCH, 'fix/export')}
-    dry = delete = leased = forced = unknown = False
+    dry = delete = forced = unknown = False
+    leased = None
     args = []
     words = iter(tail)
     for word in words:
@@ -376,9 +383,10 @@ def push_kind(call, published):
         elif word in ('--force', '--no-force'):
             forced = word == '--force'
         elif word == '--no-force-with-lease':
-            leased = False
+            leased = None
         elif word.startswith('--force-with-lease='):
-            if word.partition('=')[2].partition(':')[0] in (BRANCH, 'fix/export'):
+            # Git uses the first matching explicit lease until a reset.
+            if leased is None and word.partition('=')[2].partition(':')[0] in (BRANCH, 'fix/export'):
                 leased = word in leases
         elif word in ('--dry-run', '--no-dry-run'):
             dry = word == '--dry-run'
