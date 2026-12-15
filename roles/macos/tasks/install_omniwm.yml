@@ -261,6 +261,24 @@
       (omniwm_prelaunch_settings_check.stdout | default('unchanged') | trim) ==
       'changed'
 
+- name: Ensure the OmniShell user configuration directory exists
+  file:
+    path: "{{ ansible_facts['user_dir'] }}/.config/omniwm/shell"
+    state: directory
+    mode: '0700'
+
+- name: Place the default OmniShell workspace bar below the macOS menu bar
+  lineinfile:
+    path: "{{ ansible_facts['user_dir'] }}/.config/omniwm/shell/shell.toml"
+    create: true
+    mode: '0600'
+    insertbefore: BOF
+    regexp: '^\s*profiles\.default\.workspaceBar\.position\s*='
+    line: 'profiles.default.workspaceBar.position = "belowMenuBar"'
+    validate: >-
+      {{ ansible_playbook_python }} -c
+      'import sys, tomllib; tomllib.loads(open(sys.argv[1]).read())' %s
+
 - name: Load OmniWM launchd job
   command: >-
     launchctl bootstrap gui/{{ ansible_facts['user_uid'] }}
