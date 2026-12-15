@@ -122,6 +122,10 @@ def prepare(prior, output):
     jobs = output / 'jobs'
     jobs.mkdir()
     records = []
+    prior_report = load(prior / 'report.json')
+    previous_rows = prior_report['results'] + prior_report['errors']
+    prior_file = prior / 'continuation.json'
+    inherited = load(prior_file)['records'] if prior_file.exists() else []
     for index, source in enumerate(trials):
         row = manifest['matrix'][index]
         task = output / 'tasks' / row['condition'] / row['case']
@@ -150,11 +154,13 @@ def prepare(prior, output):
         result = run.collect(job, row, pins, manifest['sidecar_image'])
         if result['status'] != 'complete':
             raise ValueError('Resolve the existing grading gap before approval')
-        prior_report = load(prior / 'report.json')
-        previous = (prior_report['results'] + prior_report['errors'])[index]
-        records.append({'original_trial': original['id'], 'original_rewards': original.get('verifier_result'),
+        previous = previous_rows[index]
+        first = inherited[index] if index < len(inherited) else {
+            'original_rewards': original.get('verifier_result'),
+            'original_error': (original.get('exception_info') or {}).get('exception_type')}
+        records.append({'original_trial': original['id'], 'original_rewards': first['original_rewards'],
                         'previous_status': previous['status'], 'previous_error': previous.get('error'),
-                        'original_error': (original.get('exception_info') or {}).get('exception_type'),
+                        'original_error': first['original_error'],
                         'regrade': result, 'files': run.hashes(job)})
     if run.digest(prior / 'receipts.json') != receipt or list(prefix(prior, output, manifest)) != trials:
         raise ValueError('Prior trials changed during replay')

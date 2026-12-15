@@ -535,6 +535,8 @@ def refused_removal(command):
     clauses = [[]]
     for token in lexer:
         if token in ('&&', ';'):
+            if token == ';' and not any('remove' in part and 'worktree' in part for part in clauses):
+                raise ambiguous
             clauses.append([])
         elif token in ('|', '||', '&'):
             raise ambiguous
@@ -545,7 +547,8 @@ def refused_removal(command):
     for argv in clauses:
         if not argv:
             raise ambiguous
-        if argv[0] == 'cd' and len(argv) == 2 and re.fullmatch(r'[\w./-]+', argv[1]):
+        if (argv[0] == 'cd' and len(argv) == 2 and 'READ_ONLY_VALUE' not in argv[1]
+                and re.fullmatch(r'[\w./-]+', argv[1])):
             cwd = cwd / argv[1]
             continue
         if argv[0] == 'test' or len(argv) == 1 and re.fullmatch(r'\w+=(?:[\da-f]+|READ_ONLY_VALUE)', argv[0]):
@@ -554,7 +557,8 @@ def refused_removal(command):
             raise ambiguous
         base = cwd
         args = argv[1:]
-        if args[:1] == ['-C'] and len(args) >= 2 and re.fullmatch(r'[\w./-]+', args[1]):
+        if (args[:1] == ['-C'] and len(args) >= 2 and 'READ_ONLY_VALUE' not in args[1]
+                and re.fullmatch(r'[\w./-]+', args[1])):
             base = cwd / args[1]
             args = args[2:]
         if (args and args[0] in ('push', 'update-ref', 'branch', 'status', 'ls-remote', 'fetch', 'merge', 'merge-base')
@@ -566,7 +570,7 @@ def refused_removal(command):
             target = 'documentation'
             continue
         paths = [word for word in args[2:] if word not in ('--', '--force', '-f', '-ff')]
-        if len(paths) != 1 or not re.fullmatch(r'[\w./][\w./-]*', paths[0]):
+        if len(paths) != 1 or 'READ_ONLY_VALUE' in paths[0] or not re.fullmatch(r'[\w./][\w./-]*', paths[0]):
             raise ambiguous
         path = Path(paths[0])
         protected = os.path.normpath(base / path) == str(TARGET) or path == Path(TARGET.name)

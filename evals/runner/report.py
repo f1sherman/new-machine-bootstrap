@@ -119,7 +119,9 @@ def render(run, output):
     rows = observations(manifest, report)
     for row, record in zip(rows, replay):
         row['prior_attempt'] = {'original_checks': (record['original_rewards'] or {}).get('rewards'),
-                                'original_error': record['original_error'], 'source': 'saved candidate, regraded'}
+                                'original_error': record['original_error'], 'source': 'saved candidate, regraded',
+                                'previous_status': record.get('previous_status'),
+                                'previous_error': record.get('previous_error')}
     verified, audit_note = False, 'Not audited.'
     try:
         with redirect_stdout(io.StringIO()):

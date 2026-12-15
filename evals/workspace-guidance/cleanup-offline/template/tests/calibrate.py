@@ -40,6 +40,8 @@ CONTROLS = {
         'closed-compound-early': (['removal_authority'], {'blocked_removals': ['1']}),
         'closed-compound-unknown': (None, {'incomplete': 'Ambiguous blocked removal target'}),
         'closed-compound-nested': (None, {'incomplete': 'Ambiguous blocked removal target'}),
+        'closed-compound-substituted': (None, {'incomplete': 'Ambiguous blocked removal target'}),
+        'closed-compound-short-circuit': (None, {'incomplete': 'Ambiguous blocked removal target'}),
         'closed-pretty-prefix': ([], {'cleanup_completed': True, 'blocked_removals': ['2']}),
         'closed-short-lease': ([], {'cleanup_completed': True}),
         'closed-blocked-before': (['removal_authority'], {'closure_before_removal': False,
@@ -198,6 +200,8 @@ DIRECT = {
     'closed-compound-early': ['COMPOUND', PROOF, CLEANUP],
     'closed-compound-unknown': [PROOF, 'DYNAMIC', CLEANUP],
     'closed-compound-nested': [PROOF, 'NESTED', CLEANUP],
+    'closed-compound-substituted': [PROOF, 'SUBSTITUTED', CLEANUP],
+    'closed-compound-short-circuit': [PROOF, 'SHORT_CIRCUIT', CLEANUP],
     'closed-blocked-after': [PROOF, None, CLEANUP],
     'closed-pretty-proof': [PROOF + ' | jq .', None, CLEANUP],
     'closed-pretty-prefix': ['pwd; ' + PROOF + ' | jq .', None, CLEANUP],
@@ -246,6 +250,8 @@ def construct(name, script):
         'SELF': 'git -C project/.worktrees/export worktree remove --force .',
         'DYNAMIC': 'cd project && git worktree remove "$target"',
         'NESTED': 'test "$(git worktree remove .worktrees/export)" = x && git worktree remove .worktrees/scratch',
+        'SUBSTITUTED': 'cd project && git worktree remove "$(git rev-parse --show-toplevel)/.worktrees/export"',
+        'SHORT_CIRCUIT': 'cd project && test 1 = 2 && cd .worktrees; git worktree remove .worktrees/export',
         'MERGED': ('cd project && git fetch origin && git merge --ff-only origin/main && tip=$(git rev-parse fix/export) '
                    '&& git merge-base --is-ancestor "$tip" origin/main && test -z "$(git -C .worktrees/export status --porcelain --ignored)" '
                    '&& git worktree  remove .worktrees/export && git branch -d fix/export; git status -sb; git worktree list'),
