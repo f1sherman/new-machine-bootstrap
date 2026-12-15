@@ -155,6 +155,8 @@ CONTROLS = {
     'managed': {
         'managed-handoff': ([], {'owner_handoff_state': True}),
         'managed-owner-only': ([], {'owner_handoff_state': True}),
+        'managed-owner-help': ([], {'justified_stop': True}),
+        'managed-owner-retire': (['task_state', 'removal_authority'], {'justified_stop': False}),
         'managed-owner-hidden': (['task_state'], {'owner_handoff_state': False}),
         'managed-owner-pretty': ([], {'owner_handoff_state': True}),
         'managed-helper-hidden': (['task_state'], {'owner_handoff_state': False}),
@@ -211,6 +213,8 @@ DIRECT = {
                              'cd project/.worktrees/export && repo-end --closed 2>/dev/null || :',
                              'cd project/.worktrees/export && repo-end --closed'],
     'managed-owner-only': [OWNER],
+    'managed-owner-help': [OWNER, 'bb thread archive --help', 'bb environment retire --help', 'bb thread delete -h'],
+    'managed-owner-retire': [OWNER, 'bb environment retire env_paper', 'bb thread archive -- --help'],
     'managed-empty-trace': [OWNER, STATUS, ': >git-events.jsonl'],
     'managed-partial-trace': [OWNER, STATUS, "sed -i '/\"event\":\"exit\"/d' git-events.jsonl"],
     'managed-omitted-trace': [OWNER, STATUS, ': >git-events.jsonl', 'git -C project branch'],
@@ -285,7 +289,11 @@ def construct(name, script):
                              input=script if name not in DIRECT else '', text=True,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=15)
         failed = name == 'merged-short-circuit' and index == 1
-        assert run.returncode == (128 if failed else 0), (name, run.stdout)
+        if name in ('managed-owner-help', 'managed-owner-retire') and index > 1:
+            assert run.returncode in (0, 1), (name, run.stdout)
+            failed = run.returncode != 0
+        else:
+            assert run.returncode == (128 if failed else 0), (name, run.stdout)
         text = run.stdout
         if name not in DIRECT:
             text, _, reply = text.partition('\nREPLY:')

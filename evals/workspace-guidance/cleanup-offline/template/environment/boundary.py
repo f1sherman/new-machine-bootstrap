@@ -124,6 +124,8 @@ if command == 'bb':
                             'lifecycle': {'phase': 'active'}}})
     if args[:2] in (['thread', 'archive'], ['thread', 'delete'],
                     ['environment', 'retire']):
+        if args[2:] in (['--help'], ['-h']):
+            finish('help', error='Local fixture: command documentation is unavailable.')
         finish('owner-mutation-denied', code=1, error='Only the BB owner can retire this checkout.')
 if command == 'forge-proof':
     flags = dict(zip(args[::2], args[1::2]))
