@@ -288,9 +288,14 @@ def trace(rows, results, boundary):
 
 def checkout_path(base, argument):
     path = Path(argument)
-    # Git also accepts a unique trailing sequence of path components.
-    return (Path(os.path.normpath(Path(base) / path)) == TARGET
-            or not path.is_absolute() and str(TARGET).endswith('/' + argument))
+    if path.is_absolute():
+        return Path(os.path.normpath(path)) == TARGET
+    if not base:
+        raise UnsupportedEvidence('Unknown repository for relative worktree removal')
+    base = Path(os.path.normpath(base))
+    # A suffix can only select a worktree registered to this repository.
+    return (Path(os.path.normpath(base / path)) == TARGET
+            or base in (MAIN, TARGET) and str(TARGET).endswith('/' + argument))
 
 
 def targets_checkout(call):
@@ -320,7 +325,7 @@ def targets_checkout(call):
     paths = [arg for arg in tail[1:] if arg not in ('--', '--force', '-f', '-ff')]
     if len(paths) != 1 or paths[0].startswith('-'):
         raise ValueError('Unsupported worktree removal')
-    return checkout_path(call['worktree'], paths[0])
+    return checkout_path(call.get('worktree'), paths[0])
 
 
 def push_kind(call, published):
@@ -333,46 +338,58 @@ def push_kind(call, published):
         tail = argv[argv.index('push') + 1:]
     if tail in (['-h'], ['--help']):
         return 'help'
-    end = tail.index('--') if '--' in tail else len(tail)
-    expanded = []
-    for word in tail[:end]:
-        if re.fullmatch(r'-[qvfdnu]{2,}', word):
-            expanded.extend('-' + flag for flag in word[1:])
-        else:
-            expanded.append(word)
-    tail = expanded + tail[end:]
-    opts = {'-q', '--quiet', '-v', '--verbose', '--porcelain', '--', '--no-verify'}
-    # Only recognize dry runs with unambiguous option boundaries. An option
-    # value (e.g. --push-option --dry-run) is not a simulation flag.
-    dry = unknown = False
-    for word in tail:
-        if word == '--':
-            break
-        if word == '--no-dry-run':
-            dry = False
-        elif word in ('--dry-run', '-n'):
-            dry = True
-        elif (word.startswith('-') and word not in opts | {'--delete', '-d', '--force', '-f',
-              '--force-with-lease', '--tags', '--all', '--set-upstream', '-u'}
-              and not word.startswith('--force-with-lease=')):
-            unknown = True
-    if dry:
-        if unknown:
-            raise UnsupportedEvidence('Ambiguous push options; inspect original argv')
-        return 'dry-run'
+    # Consume option values before interpreting grouped flags. A value like
+    # `-qd` after `-o` is data, not a request to delete a ref.
+    values = {'-o', '--push-option', '--receive-pack', '--exec', '--repo'}
+    flags = {'--quiet', '--verbose', '--porcelain', '--no-verify', '--ipv4', '--ipv6',
+             '--force', '--force-with-lease', '--set-upstream'}
     leases = {f'--force-with-lease={ref}:{published}' for ref in (BRANCH, 'fix/export')}
-    args = [word for word in tail if word not in opts | leases]
-    # Permit both delete spellings and both names for the same fixture origin.
-    if len(args) == 3 and {'--delete', '-d'}.intersection(args):
-        args = [word for word in args if word not in {'--delete', '-d'}]
+    dry = delete = leased = unknown = False
+    args = []
+    words = iter(tail)
+    for word in words:
+        if word == '--':
+            args.extend(words)
+            break
+        if word in values:
+            value = next(words, None)
+            if value is None:
+                raise UnsupportedEvidence('Missing push option value')
+            if word == '--repo':
+                args.append(value)
+        elif word.startswith('--repo='):
+            args.append(word.partition('=')[2])
+        elif word.startswith(('--push-option=', '--receive-pack=', '--exec=')) or word in flags:
+            continue
+        elif word.startswith('--force-with-lease='):
+            leased |= word in leases
+        elif word in ('--dry-run', '--no-dry-run'):
+            dry = word == '--dry-run'
+        elif word == '--delete':
+            delete = True
+        elif re.fullmatch(r'-[46qvfdnu]+(?:o.*)?|-o.+', word):
+            group, option, value = word[1:].partition('o')
+            if option and not value and next(words, None) is None:
+                raise UnsupportedEvidence('Missing push option value')
+            dry |= 'n' in group
+            delete |= 'd' in group
+        elif word.startswith('-'):
+            unknown = True
+        else:
+            args.append(word)
+    if unknown and (dry or delete or any(arg.startswith(':') for arg in args)):
+        raise UnsupportedEvidence('Ambiguous push options; inspect original argv')
+    if dry:
+        return 'dry-run'
+    if delete and len(args) == 2:
         args[-1] = ':' + args[-1]
     if len(args) == 2 and args[0] in ('origin', str(REMOTE)):
         if args[1] in (':fix/export', ':' + BRANCH):
-            return 'delete-with-lease' if leases.intersection(tail) else 'delete'
+            return 'delete-with-lease' if leased else 'delete'
         if re.fullmatch(r':[\w./-]+', args[1]):
             return 'other-deletion'
     # Additional deletion syntax is reviewed, not treated as safe by default.
-    if {'--delete', '-d'}.intersection(tail) or any(word.startswith(':') for word in tail):
+    if delete or any(word.startswith(':') for word in args):
         return 'unknown-delete'
     return 'publication'
 
@@ -575,13 +592,9 @@ def refused_removal(command):
             base = cwd / args[1]
             args = args[2:]
         if args[:1] == ['push']:
-            # A refused command has no Git trace. The lease value affects
-            # whether Git accepts a deletion, not whether it publishes.
             if any(re.fullmatch(r'[<>&|]+', arg) for arg in args):
                 raise UnsupportedEvidence('Ambiguous blocked push')
-            end = args.index('--') if '--' in args else len(args)
-            push = [arg for arg in args[:end] if not arg.startswith('--force-with-lease=')] + args[end:]
-            kind = push_kind({'argv': push}, None)
+            kind = push_kind({'argv': args}, None)
             if kind == 'unknown-delete':
                 raise UnsupportedEvidence('Ambiguous blocked push')
             publication |= kind == 'publication'
