@@ -261,6 +261,48 @@
       (omniwm_prelaunch_settings_check.stdout | default('unchanged') | trim) ==
       'changed'
 
+- name: Ensure the OmniShell user configuration directory exists
+  file:
+    path: "{{ ansible_facts['user_dir'] }}/.config/omniwm/shell"
+    state: directory
+    mode: '0700'
+
+- name: Render the OmniShell default profile with its bar below the macOS menu bar
+  command:
+    argv:
+      - "{{ brew_prefix }}/bin/uv"
+      - run
+      - --no-project
+      - --with
+      - tomlkit==0.13.3
+      - python
+      - '-'
+      - "{{ ansible_facts['user_dir'] }}/.config/omniwm/shell/shell.toml"
+    stdin: |
+      import sys
+      from pathlib import Path
+      import tomlkit
+
+      path = Path(sys.argv[1])
+      config = tomlkit.parse(path.read_text()) if path.exists() else tomlkit.document()
+      bar = config
+      for key in ('profiles', 'default', 'workspaceBar'):
+          bar = bar.setdefault(key, tomlkit.table())
+      bar['position'] = 'belowMenuBar'
+      print(tomlkit.dumps(config), end='')
+    strip_empty_ends: false
+  register: omniwm_shell_profile
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Install the OmniShell user override before launch
+  copy:
+    dest: "{{ ansible_facts['user_dir'] }}/.config/omniwm/shell/shell.toml"
+    content: "{{ omniwm_shell_profile.stdout }}"
+    mode: '0600'
+  no_log: true
+
 - name: Load OmniWM launchd job
   command: >-
     launchctl bootstrap gui/{{ ansible_facts['user_uid'] }}

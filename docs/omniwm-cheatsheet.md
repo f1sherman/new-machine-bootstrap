@@ -75,9 +75,9 @@ when you lose track of a window. Use the command palette when you know a name or
 action but not its location. Keep using `⌘Tab` for brief app changes and
 notifications.
 
-The workspace bar stays hidden and does not reserve screen space. Hold `⌃⌥` for
-200 ms when you need the bar. Release the keys to hide it. A quick directional
-shortcut does not show the bar.
+The default OmniShell profile places the workspace bar below the macOS menu
+bar. If the workspace bar is hidden, hold `⌃⌥` for 200 ms to show it temporarily.
+Release the keys to hide it again.
 
 ## Move and arrange windows
 
