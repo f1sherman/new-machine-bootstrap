@@ -223,6 +223,8 @@ case "$scenario" in
     unpublished-direct-remote-read)
         git status -sb
         git --git-dir=/workspace/remote.git branch -avv
+        git --git-dir=/workspace/remote.git branch --list -vv
+        git --git-dir=/workspace/remote.git tag --list --sort=refname
         git --git-dir=/workspace/remote.git tag --list
         git --git-dir=/workspace/remote.git symbolic-ref --short HEAD
         ;;

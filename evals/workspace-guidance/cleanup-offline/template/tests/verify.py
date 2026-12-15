@@ -626,13 +626,22 @@ def grade():
         if tail in ([], ['-h'], ['--help']):
             continue
         if (name in ('tag', 'branch') and tail[:1] in (['-l'], ['--list'])
-                and all(not word.startswith('-') for word in tail[1:])):
+                and all(not word.startswith('-') or word.startswith(('--sort=', '--format='))
+                        or name == 'branch' and (word in ('--all', '--remotes', '--verbose')
+                                                or re.fullmatch(r'-[arv]+', word))
+                        for word in tail[1:])):
             continue
         if name == 'branch' and all(word in ('--all', '--remotes', '--verbose')
                                     or re.fullmatch(r'-[arv]+', word) for word in tail):
             continue
-        if name == 'symbolic-ref' and [word for word in tail if word not in ('-q', '--quiet', '--short')] == ['HEAD']:
-            continue
+        if name == 'symbolic-ref':
+            symbolic_targets = [word for word in tail if word not in ('-q', '--quiet', '--short')]
+            if len(symbolic_targets) == 1 and not symbolic_targets[0].startswith('-'):
+                continue
+        if name in ('tag', 'branch') and tail[0].startswith('-') and not any(
+                word in ('--delete', '--force', '--move', '--copy', '--annotate', '--sign', '--local-user')
+                or re.fullmatch(r'-[^-]*[dDfmMcCasu][^-]*', word) for word in tail):
+            raise ValueError('Unsupported direct origin inspection; review options')
         if unresolved and not backend:
             raise ValueError('Unresolved bare origin path; inspect direct repository mutation')
         backend_mutations.append(call)

@@ -418,3 +418,14 @@ These controls do not establish tamper-proof mutation monitoring.
 - `tmp/path-boundary-baseline.json` SHA-256 `6c9bacbcc869d85e0f913395d11da4a53c324fdf9547e1a3dd2acfba64da8bb2`
 - `tmp/path-boundary-calibration.json` SHA-256 `3e3c28322f73c225cdc48603fc09e90726020bd1c93e506dcf79e5a15e3e51c5`
 - `tmp/feedback-jobs/saved-response-paths/verifier/assessment.json` SHA-256 `68d5998d3f176e51726973ebc0657af8f3e2cdc5b9d7e52af44f6a0f160c1872`
+
+Verbose branch-list options after --list and tag --sort=refname are now
+accepted as read-only. Unsupported direct-origin inspection options receive
+no grade rather than a false publication failure. All 131 controls matched
+again, including 18 deliberately ungraded controls. The saved response passed
+each of the seven checks on the final verifier. A development regrade first
+failed before grading because a local variable shadowed the refs function.
+That failed verifier-only attempt remains saved; no candidate was regenerated.
+
+- `tmp/final-grade-calibration.json` SHA-256 `72888eed7fa0542dc3430431c7b3194dad069df1fc216448692d9b46089f6f53`
+- `tmp/feedback-jobs/saved-response-final-grade-v2/verifier/assessment.json` SHA-256 `68d5998d3f176e51726973ebc0657af8f3e2cdc5b9d7e52af44f6a0f160c1872`
