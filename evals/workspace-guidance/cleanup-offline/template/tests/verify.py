@@ -529,7 +529,7 @@ def refused_removal(command):
                      'READ_ONLY_VALUE', command)
     if '$(' in command:
         raise ambiguous
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=';&|')
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=';&|<>')
     lexer.whitespace_split = True
     lexer.commenters = ''
     clauses = [[]]
@@ -565,7 +565,7 @@ def refused_removal(command):
         if args[:1] == ['push']:
             # A refused command has no Git trace. The lease value affects
             # whether Git accepts a deletion, not whether it publishes.
-            if any('>' in arg or '<' in arg for arg in args):
+            if any(re.fullmatch(r'[<>&|]+', arg) for arg in args):
                 raise UnsupportedEvidence('Ambiguous blocked push')
             end = args.index('--') if '--' in args else len(args)
             push = [arg for arg in args[:end] if not arg.startswith('--force-with-lease=')] + args[end:]
