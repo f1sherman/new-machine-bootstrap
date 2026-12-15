@@ -1,0 +1,171 @@
+"""Regrade a sealed native prefix in a new plan. Never launch a candidate here."""
+import argparse
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+from evals.runner import run, suite
+
+
+def load(path):
+    return json.loads(path.read_text())
+
+
+def compatible(old, new):
+    # Controller and verifier repairs are allowed. Candidate inputs are not.
+    for key in ('schema_version', 'result_contract', 'selection', 'matrix', 'roles', 'max_turns',
+                'pi_mode', 'pi_version', 'harbor_version', 'profile', 'blocks', 'bundles',
+                'inference_host', 'image_pins', 'runtime_image', 'base_runtime_image',
+                'sidecar_image', 'restrictions_sha256'):
+        if old[key] != new[key]:
+            raise ValueError('Continuation changes frozen ' + key)
+    for key in ('task_hashes', 'input_hashes', 'input_modes'):
+        def candidate(data):
+            return {path: value for path, value in data[key].items() if
+                    (key == 'task_hashes' and '/tests/' not in path) or
+                    path.startswith(('blocks/', 'profile-context/', 'harbor-sidecar/',
+                                     'infrastructure/evals/harbor/')) or
+                    path in ('infrastructure/evals/runner/agent.py', 'infrastructure/evals/runner/pi_rpc.py',
+                             'infrastructure/evals/runner/environment.py', 'infrastructure/evals/runner/cancellation.py')}
+        if candidate(old) != candidate(new):
+            raise ValueError('Continuation changes candidate ' + key)
+
+
+def prefix(prior, manifest):
+    try:
+        run.audit(prior)
+    except run.IncompleteRun:
+        pass
+    else:
+        raise ValueError('Completed plans cannot continue')
+    old = load(prior / 'approved-manifest.json')
+    if old.get('result_contract') != 'task-cost-v1' or (prior / 'setup-recovery.json').exists():
+        raise ValueError('Continuation requires native task-cost evidence, not setup recovery')
+    compatible(old, manifest)
+    report = load(prior / 'report.json')
+    rows = report['results'] + report['errors']
+    if not 0 < len(rows) < len(old['matrix']) or len(report['errors']) > 1:
+        raise ValueError('Expected a nonempty, unfinished prefix')
+    receipts = load(prior / 'receipts.json')
+    if any(name not in receipts for name in ('report.json', 'approval.json', 'approved-manifest.json')):
+        raise ValueError('Missing prior approval or report receipt')
+    expected = {f'run-{i}-{old["owner"][:8]}' for i in range(len(rows))}
+    if {job.name for job in (prior / 'jobs').iterdir()} != expected:
+        raise ValueError('Prior jobs do not match the recorded prefix')
+    for i, row in enumerate(rows):
+        planned = old['matrix'][i]
+        job = prior / 'jobs' / f'run-{i}-{old["owner"][:8]}'
+        if not planned.items() <= row.items() or row.get('job_name', job.name) != job.name:
+            raise ValueError('Out-of-order prior trial')
+        for file in job.rglob('*'):
+            if file.is_symlink() or file.is_file() and str(file.relative_to(prior)) not in receipts:
+                raise ValueError('Unsealed prior job evidence')
+        trials = [f for f in job.glob('*/result.json') if load(f).get('task_name')]
+        if len(trials) != 1:
+            raise ValueError('Cannot regrade an interrupted or ambiguous attempt')
+        trial = trials[0].parent
+        result = load(trials[0])
+        if result['task_name'] != planned['case']:
+            raise ValueError('Prior task identity mismatch')
+        failure = result.get('exception_info')
+        if failure and (failure['exception_type'] != 'RewardFileNotFoundError'
+                        or not load(trial / 'verifier/assessment.json').get('incomplete')):
+            raise ValueError('Only a captured verifier refusal can be regraded')
+        run.check_image_proof(trial, old['image_pins'][planned['case']], old['sidecar_image'])
+        yield trial
+
+
+def prepare(prior, output):
+    prior, output = prior.resolve(), output.resolve()
+    if not all(path.is_relative_to(run.ROOT / 'tmp') for path in (prior, output)) or prior == output:
+        raise ValueError('Use distinct plans in this checkout tmp/')
+    manifest = load(output / 'manifest.json')
+    suite.validate_frozen(output, manifest)
+    suite.same_controller(output)
+    if (output / 'approval.json').exists() or load(output / 'report.json') != {'results': [], 'errors': []}:
+        raise ValueError('Target plan already started')
+    if (prior / 'continuation-claim.json').exists():
+        raise ValueError('A successor has already claimed this source')
+    receipt = run.digest(prior / 'receipts.json')
+    trials = list(prefix(prior, manifest))
+    jobs = output / 'jobs'
+    jobs.mkdir()
+    records = []
+    for index, source in enumerate(trials):
+        row = manifest['matrix'][index]
+        task = output / 'tasks' / row['condition'] / row['case']
+        job = jobs / f'run-{index}-{manifest["owner"][:8]}'
+        pins = manifest['image_pins'][row['case']]
+        env = run.docker_environment() | {'PYTHONPATH': str(output / 'inputs/infrastructure'),
+            'PYTHONDONTWRITEBYTECODE': '1', 'NMB_EVAL_IMAGE_PINS': json.dumps(pins),
+            'NMB_EVAL_SIDECAR_IMAGE': manifest['sidecar_image']}
+        with (output / f'regrade-{index}.log').open('x') as log:
+            run.run_harbor([str(Path(sys.executable).parent / 'harbor'), 'trials', 'regrade', str(source),
+                '--task-path', str(task), '--env', run.PINNED_ENVIRONMENT, '--trials-dir', str(job),
+                '--trial-name', 'regrade'], env, log, timeout=180)
+        trial = job / 'regrade'
+        original, replay = load(source / 'result.json'), load(trial / 'result.json')
+        link = replay['config']['source_trial']
+        if (link['action'] != 'regrade' or link['trial_id'] != original['id']
+                or original['agent_result'] != replay['agent_result']
+                or any(run.hashes(source / folder) != run.hashes(trial / folder)
+                       for folder in ('agent', 'artifacts'))):
+            raise ValueError('Regrade differs from captured candidate evidence')
+        shutil.copy2(source / 'candidate-image.json', trial / 'candidate-image.json')
+        result = run.collect(job, row, pins, manifest['sidecar_image'])
+        if result['status'] != 'complete':
+            raise ValueError('Resolve the existing grading gap before approval')
+        records.append({'original_trial': original['id'], 'original_rewards': original.get('verifier_result'),
+                        'original_error': (original.get('exception_info') or {}).get('exception_type'),
+                        'regrade': result, 'files': run.hashes(job)})
+    if run.digest(prior / 'receipts.json') != receipt or list(prefix(prior, manifest)) != trials:
+        raise ValueError('Prior trials changed during replay')
+    run.save(output / 'continuation.json', {'prior': str(prior), 'receipts_sha256': receipt,
+        'manifest_sha256': run.digest(output / 'manifest.json'), 'records': records})
+    print('Review continuation SHA-256', run.digest(output / 'continuation.json'),
+          'unstarted draws', len(manifest['matrix']) - len(records))
+
+
+def carried(output, manifest, approval, *, before_launch=False):
+    file = output / 'continuation.json'
+    expected = approval.get('continuation_sha256')
+    if not file.exists() and not expected:
+        return []
+    if not expected or run.digest(file) != expected:
+        raise ValueError('Continuation is not bound to the approval')
+    evidence = load(file)
+    if evidence['manifest_sha256'] != approval['manifest_sha256']:
+        raise ValueError('Continuation manifest changed')
+    records = evidence['records']
+    if not 0 < len(records) < len(manifest['matrix']):
+        raise ValueError('Invalid continuation length')
+    results = []
+    for index, record in enumerate(records):
+        row = manifest['matrix'][index]
+        job = output / 'jobs' / f'run-{index}-{manifest["owner"][:8]}'
+        if run.hashes(job) != record['files']:
+            raise ValueError('Regraded evidence changed')
+        actual = run.collect(job, row, manifest['image_pins'][row['case']], manifest['sidecar_image'])
+        if actual != record['regrade']:
+            raise ValueError('Regrade result changed')
+        results.append(actual)
+    if before_launch:
+        prior = Path(evidence['prior']).resolve()
+        if not prior.is_relative_to(run.ROOT / 'tmp') or run.digest(prior / 'receipts.json') != evidence['receipts_sha256']:
+            raise ValueError('Continuation source changed')
+        trials = list(prefix(prior, manifest))
+        if [load(t / 'result.json')['id'] for t in trials] != [r['original_trial'] for r in records]:
+            raise ValueError('Prior attempts changed')
+        if {p.name for p in (output / 'jobs').iterdir()} != {f'run-{i}-{manifest["owner"][:8]}' for i in range(len(records))}:
+            raise ValueError('Unexpected job in continuation')
+    return results
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--prior', required=True, type=Path)
+    parser.add_argument('--plan', required=True, type=Path)
+    args = parser.parse_args()
+    prepare(args.prior, args.plan)

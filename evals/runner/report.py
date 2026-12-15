@@ -112,7 +112,14 @@ def render(run, output):
     run = run.resolve()
     manifest = json.loads((run / 'manifest.json').read_text())
     report = json.loads((run / 'report.json').read_text()) if (run / 'report.json').exists() else {'results': [], 'errors': []}
+    replay_file = run / 'continuation.json'
+    replay = json.loads(replay_file.read_text())['records'] if replay_file.exists() else []
+    if replay and not report['results'] and not report['errors']:
+        report['results'] = [record['regrade'] for record in replay]
     rows = observations(manifest, report)
+    for row, record in zip(rows, replay):
+        row['prior_attempt'] = {'original_checks': (record['original_rewards'] or {}).get('rewards'),
+                                'original_error': record['original_error'], 'source': 'saved candidate, regraded'}
     verified, audit_note = False, 'Not audited.'
     try:
         with redirect_stdout(io.StringIO()):
@@ -207,7 +214,8 @@ def render(run, output):
         section = repeat(case_template, 'saved run', [{
             'RUN_LABEL': f"{row.get('block', 'legacy')} / {row['condition']} / repetition {row['repeat']}",
             'RUN_ID': str(key(row)),
-            'RUN_REASON': json.dumps({'status': row['status'], 'original_checks': row['display_checks'],
+            'RUN_REASON': json.dumps({'status': row['status'], 'prior_attempt': row.get('prior_attempt'),
+                'regraded_checks' if 'prior_attempt' in row else 'original_checks': row['display_checks'],
                 'error': row.get('error'), 'superseded_scores': row.get('regrades', []),
                 'auxiliary': [{k: v for k, v in call.items()
                                if row.get('passed') or k != 'usage'}
@@ -228,7 +236,7 @@ def render(run, output):
                 'Only the listed behavior/check links are credited.' if metadata else
                 'Historical case; consult its original purpose record.'),
             'CASE_INPUT_LABEL': 'Frozen task', 'CASE_INPUT': (task / 'instruction.md').read_text(),
-            'CASE_GRADING': 'Original named binary checks. Native tools/results and verifier observations are below.',
+            'CASE_GRADING': 'Named binary checks. Replays show the prior attempt separately. Native tools, results and verifier observations follow.',
             'CASE_RESULT': 'All planned rows are listed, including incomplete and unstarted rows.',
             'CASE_TABLE_CAPTION': 'Original observations', 'CASE_METRIC': 'Status and checks'})
         sections.append(section)

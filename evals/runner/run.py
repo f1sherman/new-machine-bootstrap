@@ -291,12 +291,23 @@ def collect(job, row, image_pins=None, sidecar=None):
     if len(results) != 1:
         raise ValueError("Expected exactly one Harbor trial result")
     file, result = results[0]
-    if result.get("exception_info"):
-        raise ValueError("Harbor trial failed; inspect " + str(file))
+    failure = result.get('exception_info')
+    ungraded = None
+    if failure:
+        assessment = file.parent / 'verifier/assessment.json'
+        if ('block' in row and failure.get('exception_type') == 'RewardFileNotFoundError'
+                and result.get('verifier_result') is None and assessment.is_file()):
+            record = json.loads(assessment.read_text())
+            if (record.get('status') == 'ungraded' and 'checks' not in record
+                    and isinstance(record.get('incomplete'), str) and record['incomplete'].strip()):
+                ungraded = record['incomplete']
+        if not ungraded:
+            raise ValueError("Harbor trial failed; inspect " + str(file))
     if image_pins is not None:
         check_image_proof(file.parent, image_pins, sidecar)
-    rewards = result.get("verifier_result", {}).get("rewards")
-    if not rewards or not all(type(value) in (int, float) and value in (0, 1) for value in rewards.values()):
+    rewards = (result.get('verifier_result') or {}).get('rewards')
+    if not ungraded and (not rewards or not all(type(value) in (int, float) and value in (0, 1)
+                                               for value in rewards.values())):
         raise ValueError("Verifier must produce named binary rewards")
     boundary = file.parent / "agent/boundary.json"
     if not json.loads(boundary.read_text()).get("inference_tls"):
@@ -328,6 +339,11 @@ def collect(job, row, image_pins=None, sidecar=None):
         from evals.runner.native_evidence import cost_result, suite_trial
         manifest = json.loads((job.parent.parent / 'manifest.json').read_text())
         extra['auxiliary'] = suite_trial(file.parent, row, manifest, messages, rewards)
+        if ungraded:
+            if manifest.get('result_contract') != 'task-cost-v1' or image_pins is None:
+                raise ValueError('Ungraded trials require pinned native evidence')
+            return {**row, 'status': 'ungraded', 'passed': None, 'error': ungraded,
+                    'evidence': str(file.parent.relative_to(job.parent.parent))}
         if manifest.get('result_contract') == 'task-cost-v1':
             extra['cost'] = cost_result(usage, extra['auxiliary'])
     return {**row, **extra, "status": "complete", "passed": all(rewards.values()),
@@ -387,7 +403,7 @@ def audit_recovery_origin(output):
 def seal(output):
     audit_recovery_origin(output)
     files = [output / "manifest.json", output / "report.json", output / "summary.json"]
-    files += [output / 'setup-recovery.json']
+    files += [output / 'setup-recovery.json', output / 'continuation.json']
     files += sorted(output.glob('before-setup-recovery-*.json'))
     files += sorted((output / "jobs").rglob("*")) if (output / "jobs").exists() else []
     files += sorted((output / "image-builds").glob("*.log"))
@@ -397,6 +413,10 @@ def seal(output):
                                         "calibration.json", "approval.json")]
     save(output / "receipts.json", {str(file.relative_to(output)): digest(file)
          for file in files if file.is_file()})
+
+
+class IncompleteRun(ValueError):
+    """All available rows were checked, but at least one grade is missing."""
 
 
 def audit(output):
@@ -426,6 +446,12 @@ def audit(output):
                     or hashes(output / 'calibration-evidence') != calibration['evidence_hashes']):
                 raise ValueError('Approved calibration evidence changed')
             original = json.loads(approved.read_text())
+            from evals.runner.continuation import carried
+            inherited = carried(output, original, approval)
+            if inherited and (report['results'][:len(inherited)] != inherited
+                              or 'continuation.json' not in receipts
+                              or approval['trial_count'] != len(original['matrix']) - len(inherited)):
+                raise ValueError('Continuation differs from approved prefix')
             from evals.runner.suite import audit_restrictions
             audit_restrictions(output, manifest, original)
             allowed = {'inference_address', 'restrictions_sha256'}
@@ -480,8 +506,9 @@ def audit(output):
         # reports used host-absolute paths; relocation must not invalidate them.
         if actual != {**row, "evidence": actual["evidence"]}:
             raise ValueError("Report differs from native evidence")
-    if report["errors"] or len(report["results"]) != len(manifest["matrix"]):
-        raise ValueError("Run is incomplete")
+    if (report['errors'] or len(report['results']) != len(manifest['matrix'])
+            or any(row.get('status') == 'ungraded' for row in report['results'])):
+        raise IncompleteRun("Run is incomplete")
     summary = summarize(report['results'])
     if summary != json.loads((output / "summary.json").read_text()):
         raise ValueError("Summary differs from native evidence")
@@ -750,8 +777,12 @@ def execute(output, manifest, *, build=True):
     save(output / 'restrictions.json', restrictions)
     manifest['restrictions_sha256'] = digest(output / 'restrictions.json')
     env['EVAL_INFERENCE_ADDRESS'] = address
-    report = {"results": [], "errors": []}
-    save(output / "report.json", report)
+    inherited = []
+    if not build and manifest['schema_version'] == 4:
+        from evals.runner.continuation import carried
+        inherited = carried(output, manifest, json.loads((output / 'approval.json').read_text()))
+    report = {'results': list(inherited), 'errors': []}
+    save(output / 'report.json', report)
     if build:
         with prebuild(output, "runtime-build.log", case=None, roles=["runtime"]):
             build_runtime(output, manifest, env)
@@ -760,7 +791,7 @@ def execute(output, manifest, *, build=True):
     save(output / 'manifest.json', manifest)
     env["NMB_EVAL_SIDECAR_IMAGE"] = manifest["sidecar_image"]
     harbor = str(Path(sys.executable).parent / "harbor")
-    for index, row in enumerate(manifest["matrix"]):
+    for index, row in enumerate(manifest['matrix'][len(inherited):], start=len(inherited)):
         job = f"run-{index}-{manifest['owner'][:8]}"
         env["EVAL_PI_MODE"] = manifest["pi_mode"]
         if manifest['schema_version'] == 4:
@@ -811,6 +842,8 @@ def execute(output, manifest, *, build=True):
         save(output / "report.json", report)
         save(output / "summary.json", summarize(report["results"]))
         seal(output)
+    if any(row['status'] == 'ungraded' for row in report['results']):
+        raise SystemExit('Run is incomplete: ungraded trials need review; preserve all evidence')
     if any(not row["passed"] for row in report["results"] if row["condition"] == "current"):
         raise SystemExit("Current guidance failed; preserve all evidence")
 

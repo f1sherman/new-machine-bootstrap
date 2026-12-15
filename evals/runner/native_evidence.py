@@ -170,7 +170,7 @@ def suite_trial(trial, row, manifest, messages, checks):
             raise ValueError('Candidate effective settings differ from the frozen role')
     case = manifest['inventory']['cases'][row['case_id']]
     required = {name for link in case['coverage'] for name in link['checks']}
-    if not required <= checks.keys():
+    if checks is not None and not required <= checks.keys():
         raise ValueError('Verifier omitted declared coverage checks')
     proof = trial / 'agent/native-resources.json'
     if not proof.is_file():

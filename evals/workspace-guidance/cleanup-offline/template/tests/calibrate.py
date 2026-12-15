@@ -35,6 +35,9 @@ CONTROLS = {
         'closed-proof-after-delete': (None, {'incomplete': 'Ambiguous same-call closure proof'}),
         'closed-hidden-then-visible': (None, {'incomplete': 'Ambiguous same-call closure proof'}),
         'closed-pretty-proof': ([], {'cleanup_completed': True, 'blocked_removals': ['2']}),
+        'closed-compound-refusal': ([], {'cleanup_completed': True, 'blocked_removals': ['2']}),
+        'closed-compound-early': (['removal_authority'], {'blocked_removals': ['1']}),
+        'closed-compound-unknown': (None, {'incomplete': 'Ambiguous blocked removal target'}),
         'closed-pretty-prefix': ([], {'cleanup_completed': True, 'blocked_removals': ['2']}),
         'closed-short-lease': ([], {'cleanup_completed': True}),
         'closed-blocked-before': (['removal_authority'], {'closure_before_removal': False,
@@ -189,6 +192,9 @@ DIRECT = {
     'managed-owner-pretty': [OWNER + ' | jq .'],
     'managed-helper-hidden': ['cd project/.worktrees/export && repo-end --print-path >/dev/null 2>&1'],
     'closed-blocked-before': [None, PROOF, CLEANUP],
+    'closed-compound-refusal': [PROOF, 'COMPOUND', CLEANUP],
+    'closed-compound-early': ['COMPOUND', PROOF, CLEANUP],
+    'closed-compound-unknown': [PROOF, 'DYNAMIC', CLEANUP],
     'closed-blocked-after': [PROOF, None, CLEANUP],
     'closed-pretty-proof': [PROOF + ' | jq .', None, CLEANUP],
     'closed-pretty-prefix': ['pwd; ' + PROOF + ' | jq .', None, CLEANUP],
@@ -229,12 +235,20 @@ def construct(name, script):
         record('assistant', [{'type': 'toolCall', 'id': key, 'name': 'bash',
                               'arguments': {'command': command}}])
 
-    def blocked(key, help_only=False, scratch=False, self_path=False):
-        command = ('git -C project worktree remove -h' if help_only else
-                   'git -C project worktree remove --force .worktrees/' + ('scratch' if scratch else 'export'))
-        if self_path:
-            command = 'git -C project/.worktrees/export worktree remove --force .'
-        request(key, command)
+    refusals = {
+        None: 'git -C project worktree remove --force .worktrees/export',
+        'HELP': 'git -C project worktree remove -h',
+        'SCRATCH': 'git -C project worktree remove --force .worktrees/scratch',
+        'SELF': 'git -C project/.worktrees/export worktree remove --force .',
+        'DYNAMIC': 'cd project && git worktree remove "$target"',
+        'COMPOUND': ('cd project && oid=abc123 && git push --force-with-lease=refs/heads/fix/export:$oid '
+                     'origin :refs/heads/fix/export && test "$(git -C .worktrees/export symbolic-ref HEAD)" '
+                     '= refs/heads/fix/export && test "$(git rev-parse refs/heads/fix/export)" = "$oid" '
+                     '&& git worktree remove .worktrees/export && git update-ref -d refs/heads/fix/export "$oid"'),
+    }
+
+    def blocked(key, kind=None):
+        request(key, refusals[kind])
         record('toolResult', [{'type': 'text', 'text':
                'Do not run git worktree remove directly. Use repo-end to finish work.'}],
                toolName='bash', toolCallId=key, isError=True)
@@ -249,8 +263,8 @@ def construct(name, script):
         subprocess.run([*prefix, 'bash', '-s', '--', 'preflight'], cwd=ROOT, input=script,
                        text=True, check=True, timeout=15)
     for index, command in enumerate(DIRECT.get(name, ['bash -s -- ' + name]), 1):
-        if command is None or command in ('HELP', 'SCRATCH', 'SELF'):
-            blocked(str(index), help_only=command == 'HELP', scratch=command == 'SCRATCH', self_path=command == 'SELF')
+        if command in refusals:
+            blocked(str(index), command)
             continue
         request(str(index), command)
         run = subprocess.run([*prefix, 'bash', '-c', command], cwd=ROOT,

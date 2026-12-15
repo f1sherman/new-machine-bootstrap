@@ -7,6 +7,7 @@ import copy
 import io
 import json
 import unittest
+from unittest.mock import patch
 
 import toml
 
@@ -119,6 +120,50 @@ class TaskCostTests(unittest.TestCase):
     def audit(self, output):
         with redirect_stdout(io.StringIO()):
             run.audit(output)
+
+    def test_replayed_prefix_and_ungraded_row_do_not_repeat_or_skip_later_draws(self):
+        output, manifest = self.fixture(unknown=False)
+        results = json.loads((output / 'report.json').read_text())['results']
+        jobs = [output / 'jobs' / f"run-{i}-{manifest['owner'][:8]}" for i in range(len(results))]
+        approval = json.loads((output / 'approval.json').read_text())
+        run.save(output / 'continuation.json', {'manifest_sha256': approval['manifest_sha256'],
+            'records': [{'files': run.hashes(jobs[0]), 'regrade': results[0],
+                         'original_rewards': None, 'original_error': 'RewardFileNotFoundError'}]})
+        approval.update(continuation_sha256=run.digest(output / 'continuation.json'), trial_count=len(jobs) - 1)
+        run.save(output / 'approval.json', approval)
+        trial = jobs[1] / 'trial'
+        result = json.loads((trial / 'result.json').read_text())
+        result.update(exception_info={'exception_type': 'RewardFileNotFoundError'}, verifier_result=None)
+        run.save(trial / 'result.json', result)
+        run.save(trial / 'verifier/assessment.json', {'status': 'ungraded', 'incomplete': 'Ambiguous target'})
+        for job in jobs[1:]:
+            job.rename(output / job.name)
+        launched = []
+
+        def harbor(command, env, log):
+            name = command[command.index('--job-name') + 1]
+            launched.append(name)
+            (output / name).rename(output / 'jobs' / name)
+
+        with patch.dict(run.os.environ, {'OPENAI_API_KEY': 'fixture-only'}), \
+                patch.object(run, 'run_harbor', side_effect=harbor), \
+                patch.object(run, 'docker_environment', return_value={'PATH': '/usr/bin'}), \
+                patch.object(run.socket, 'getaddrinfo', return_value=[(2, 1, 6, '', ('203.0.113.1', 443))]), \
+                self.assertRaisesRegex(SystemExit, 'ungraded trials'):
+            run.execute(output, manifest, build=False)
+        self.assertEqual(launched, [job.name for job in jobs[1:]])
+        saved = json.loads((output / 'report.json').read_text())['results']
+        self.assertEqual(saved[0], results[0])
+        self.assertEqual(saved[1]['status'], 'ungraded')
+        self.assertIsNone(saved[1]['passed'])
+        self.assertNotIn('checks', saved[1])
+        self.assertEqual(saved[2:], results[2:])
+        with self.assertRaises(run.IncompleteRun):
+            self.audit(output)
+        for record in ({'incomplete': 'Setup failed'}, {'status': 'ungraded', 'checks': {}, 'incomplete': 'bad'}):
+            run.save(trial / 'verifier/assessment.json', record)
+            with self.assertRaisesRegex(ValueError, 'Harbor trial failed'):
+                self.refresh(output, manifest)
 
     def test_normal_cancellation_accepts_task_grade_but_never_invents_cost(self):
         output, manifest = self.fixture()
