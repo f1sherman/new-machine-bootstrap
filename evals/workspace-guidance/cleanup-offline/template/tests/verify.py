@@ -334,7 +334,7 @@ def checkout_path(base, argument, *, traced=False, clones=()):
                 raise UnsupportedEvidence('Uncertain nested checkout ownership')
             return False
         if parent in roots:
-            if None in clones:
+            if parent != base and None in clones:
                 raise UnsupportedEvidence('Uncertain nested checkout ownership')
             return True
     raise UnsupportedEvidence('Unknown repository for blocked worktree suffix')
