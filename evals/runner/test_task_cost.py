@@ -17,7 +17,7 @@ from evals.runner.suite import modes
 
 
 class TaskCostTests(unittest.TestCase):
-    def fixture(self, unknown=True):
+    def fixture(self, unknown=True, executable=False):
         source = test_suite.SuiteTests()
         source.setUp()
         self.addCleanup(source.doCleanups)
@@ -53,6 +53,11 @@ class TaskCostTests(unittest.TestCase):
         usage = {'input': 10, 'output': 3, 'cacheRead': 2, 'cacheWrite': 1}
         for index, row in enumerate(manifest['matrix']):
             trial = output / 'jobs' / f"run-{index}-{manifest['owner'][:8]}" / 'trial'
+            if executable and index == 0:
+                script = trial / 'artifacts/script'
+                script.parent.mkdir(parents=True)
+                script.write_text('exit 0\n')
+                script.chmod(0o755)
             agent = trial / 'agent'
             aux = agent / 'auxiliary'
             ledger = agent / 'pi/sessions'
@@ -122,19 +127,25 @@ class TaskCostTests(unittest.TestCase):
             run.audit(output)
 
     def test_audit_rejects_mode_and_empty_directory_changes_with_identical_bytes(self):
-        output, manifest = self.fixture(unknown=False)
+        output, manifest = self.fixture(unknown=False, executable=True)
         artifacts = output / 'jobs' / f"run-0-{manifest['owner'][:8]}" / 'trial/artifacts'
-        artifacts.mkdir()
         script = artifacts / 'script'
-        script.write_text('exit 0\n')
-        script.chmod(0o755)
-        run.seal(output)
         self.audit(output)
+        original = (output / 'receipts.json').read_bytes()
+        next_trial = output / 'jobs/next/trial'
+        run.save(next_trial / 'result.json', {})
+        (next_trial / 'artifacts').mkdir()
         script.chmod(0o644)
+        with self.assertRaisesRegex(ValueError, 'before resealing'):
+            run.seal(output)
+        self.assertEqual((output / 'receipts.json').read_bytes(), original)
         with self.assertRaisesRegex(ValueError, 'Artifact paths or modes changed'):
             self.audit(output)
         script.chmod(0o755)
+        run.seal(output)
         (artifacts / 'checkout').mkdir()
+        with self.assertRaisesRegex(ValueError, 'before resealing'):
+            run.seal(output)
         with self.assertRaisesRegex(ValueError, 'Artifact paths or modes changed'):
             self.audit(output)
 

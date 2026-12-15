@@ -417,17 +417,31 @@ def seal(output):
     audit_recovery_origin(output)
     files = [output / "manifest.json", output / "report.json", output / "summary.json"]
     layout = output / 'artifact-layout.json'
-    save(layout, artifact_layout(output / 'jobs'))
+    current = artifact_layout(output / 'jobs')
+    receipts = output / 'receipts.json'
+    jobs = sorted((output / 'jobs').rglob('*'))
+    job_hashes = {str(path.relative_to(output)): digest(path) for path in jobs if path.is_file()}
+    if receipts.exists():
+        previous = json.loads(receipts.read_text())
+        if previous.get(layout.name) != digest(layout):
+            raise ValueError('Prior artifact seal changed')
+        sealed = {Path(name).parts[1] for name in previous if name.startswith('jobs/')}
+        retained = {name: mode for name, mode in current.items() if Path(name).parts[0] in sealed}
+        if retained != json.loads(layout.read_text()):
+            raise ValueError('Artifact paths or modes changed before resealing')
+        for name, expected in previous.items():
+            if name.startswith('jobs/') and '/artifacts/' in name and job_hashes.get(name) != expected:
+                raise ValueError('Artifact contents changed before resealing: ' + name)
+    save(layout, current)
     files += [output / 'setup-recovery.json', output / 'continuation.json', layout]
     files += sorted(output.glob('before-setup-recovery-*.json'))
-    files += sorted((output / "jobs").rglob("*")) if (output / "jobs").exists() else []
     files += sorted((output / "image-builds").glob("*.log"))
     files += sorted((output / 'calibration-evidence').rglob('*'))
     files += [output / 'approved-manifest.json', output / 'approved-restrictions.json']
     files += [output / name for name in ("runtime-build.log", "profile-build.log", "sidecar-build.log",
                                         "calibration.json", "approval.json")]
-    save(output / "receipts.json", {str(file.relative_to(output)): digest(file)
-         for file in files if file.is_file()})
+    save(receipts, job_hashes | {str(file.relative_to(output)): digest(file)
+                                for file in files if file.is_file()})
 
 
 class IncompleteRun(ValueError):

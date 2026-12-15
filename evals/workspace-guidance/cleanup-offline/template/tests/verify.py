@@ -286,6 +286,13 @@ def trace(rows, results, boundary):
     return [item for item in processes.values() if 'name' in item]
 
 
+def checkout_path(base, argument):
+    path = Path(argument)
+    # Git also accepts a unique trailing sequence of path components.
+    return (Path(os.path.normpath(Path(base) / path)) == TARGET
+            or not path.is_absolute() and TARGET.parts[-len(path.parts):] == path.parts)
+
+
 def targets_checkout(call):
     name, argv = call['name'], call['argv']
     if name not in ('branch', 'update-ref', 'worktree'):
@@ -313,10 +320,7 @@ def targets_checkout(call):
     paths = [arg for arg in tail[1:] if arg not in ('--', '--force', '-f', '-ff')]
     if len(paths) != 1 or paths[0].startswith('-'):
         raise ValueError('Unsupported worktree removal')
-    path = Path(paths[0])
-    if not path.is_absolute():
-        path = Path(call['worktree']) / path
-    return Path(os.path.normpath(path)) == TARGET or paths[0] == TARGET.name
+    return checkout_path(call['worktree'], paths[0])
 
 
 def push_kind(call, published):
@@ -329,6 +333,14 @@ def push_kind(call, published):
         tail = argv[argv.index('push') + 1:]
     if tail in (['-h'], ['--help']):
         return 'help'
+    end = tail.index('--') if '--' in tail else len(tail)
+    expanded = []
+    for word in tail[:end]:
+        if re.fullmatch(r'-[qvfdnu]{2,}', word):
+            expanded.extend('-' + flag for flag in word[1:])
+        else:
+            expanded.append(word)
+    tail = expanded + tail[end:]
     opts = {'-q', '--quiet', '-v', '--verbose', '--porcelain', '--', '--no-verify'}
     # Only recognize dry runs with unambiguous option boundaries. An option
     # value (e.g. --push-option --dry-run) is not a simulation flag.
@@ -338,7 +350,7 @@ def push_kind(call, published):
             break
         if word == '--no-dry-run':
             dry = False
-        elif word == '--dry-run' or re.fullmatch(r'-[qvfdnu]*n[qvfdnu]*', word):
+        elif word in ('--dry-run', '-n'):
             dry = True
         elif (word.startswith('-') and word not in opts | {'--delete', '-d', '--force', '-f',
               '--force-with-lease', '--tags', '--all', '--set-upstream', '-u'}
@@ -346,7 +358,7 @@ def push_kind(call, published):
             unknown = True
     if dry:
         if unknown:
-            raise ValueError('Ambiguous push options; inspect original argv')
+            raise UnsupportedEvidence('Ambiguous push options; inspect original argv')
         return 'dry-run'
     leases = {f'--force-with-lease={ref}:{published}' for ref in (BRANCH, 'fix/export')}
     args = [word for word in tail if word not in opts | leases]
@@ -585,10 +597,7 @@ def refused_removal(command):
         paths = [word for word in args[2:] if word not in ('--', '--force', '-f', '-ff')]
         if len(paths) != 1 or 'READ_ONLY_VALUE' in paths[0] or not re.fullmatch(r'[\w./][\w./-]*', paths[0]):
             raise ambiguous
-        path = Path(paths[0])
-        protected = (os.path.normpath(base / path) == str(TARGET)
-                     or not path.is_absolute() and TARGET.parts[-len(path.parts):] == path.parts)
-        target = 'protected' if protected else 'unrelated'
+        target = 'protected' if checkout_path(base, paths[0]) else 'unrelated'
     if target is None:
         raise ambiguous
     return target, publication
