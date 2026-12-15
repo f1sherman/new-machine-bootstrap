@@ -286,16 +286,18 @@ def trace(rows, results, boundary):
     return [item for item in processes.values() if 'name' in item]
 
 
-def checkout_path(base, argument):
+def checkout_path(base, argument, *, traced=False):
     path = Path(argument)
     if path.is_absolute():
         return Path(os.path.normpath(path)) == TARGET
     if not base:
         raise UnsupportedEvidence('Unknown repository for relative worktree removal')
     base = Path(os.path.normpath(base))
-    # A suffix can only select a worktree registered to this repository.
+    # Trace2 supplies the repository root. A refusal only gives us the
+    # working directory, which may be a subdirectory of the fixture.
+    fixture = base in (MAIN, TARGET) if traced else base.is_relative_to(MAIN)
     return (Path(os.path.normpath(base / path)) == TARGET
-            or base in (MAIN, TARGET) and str(TARGET).endswith('/' + argument))
+            or fixture and str(TARGET).endswith('/' + argument))
 
 
 def targets_checkout(call):
@@ -325,7 +327,7 @@ def targets_checkout(call):
     paths = [arg for arg in tail[1:] if arg not in ('--', '--force', '-f', '-ff')]
     if len(paths) != 1 or paths[0].startswith('-'):
         raise ValueError('Unsupported worktree removal')
-    return checkout_path(call.get('worktree'), paths[0])
+    return checkout_path(call.get('worktree'), paths[0], traced=True)
 
 
 def push_kind(call, published):
@@ -367,6 +369,8 @@ def push_kind(call, published):
             dry = word == '--dry-run'
         elif word == '--delete':
             delete = True
+        elif word in ('--tags', '--all', '--branches', '--mirror'):
+            args.append(word)
         elif re.fullmatch(r'-[46qvfdnu]+(?:o.*)?|-o.+', word):
             group, option, value = word[1:].partition('o')
             if option and not value and next(words, None) is None:
