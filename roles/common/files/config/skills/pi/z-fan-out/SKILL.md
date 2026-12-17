@@ -1,0 +1,135 @@
+---
+name: z-fan-out
+description: Use only in a BB Pi session when the user wants to split a change into parallel pieces, run each piece in a child thread, and have this thread orchestrate the child threads and their PRs until they are ready to merge.
+---
+
+# Fan out
+
+Split one change into independent pieces. Run each piece in a BB child thread.
+This thread becomes the orchestrator. It does not implement the pieces.
+
+## Preconditions
+
+Run these checks first. Stop and tell the user if any check fails.
+
+1. `BB_THREAD_ID` is set, and `bb status` shows a current thread.
+2. The harness is Pi. The tool list has `watch_pr` and `create_pull_request`.
+3. The repository is a git repository with a GitHub remote.
+
+Do not run this skill in any other harness. Do not fall back to shell-launched
+agents or Pi subagents.
+
+## 1. Plan the split
+
+1. Read the request and inspect the code. Get the big picture first.
+2. List the pieces. Each piece must:
+   - produce one PR;
+   - touch files that no other piece touches, or touch them in a clearly
+     ordered way;
+   - have a check that proves it is done.
+3. Mark dependencies. A piece that needs another piece's code is a stacked
+   piece. Start it after its base piece has a branch. Base it on that branch.
+4. Prefer fewer pieces. If the change does not split cleanly, say so and
+   propose one thread instead. Do not force a split.
+5. Show the user the plan: pieces, branch names, dependencies, merge order.
+   Start the children only after the user agrees, unless the request already
+   said to go ahead.
+
+## 2. Start the children
+
+For each piece, run `bb thread spawn` with these options:
+
+- `--parent-self`
+- `--new-environment worktree`
+- `--base-branch <main branch, or the base piece's branch for a stacked piece>`
+- `--title "<short piece name>"`
+- `--prompt-file -` with a quoted heredoc
+
+Do not set `--provider` or `--model` unless the user asked. The child uses the
+project defaults.
+
+Each child prompt must be self-contained. Include:
+
+- the overall goal, in two sentences;
+- this piece's scope, and what other pieces own (so the child stays out);
+- the branch name and base branch;
+- the done condition and how to verify it;
+- the rule: follow repository instructions; open a PR when verified; reply
+  with the PR URL;
+- the rule: if blocked, or if the plan looks wrong, stop and say so in the
+  final message. Do not guess across piece boundaries;
+- the rule: expect messages from the orchestrator thread, and follow them.
+
+Record each child: thread ID, piece, branch, base, PR URL (when known), state.
+Keep this table in the thread. Update it after every event.
+
+## 3. Orchestrate
+
+Do not block on one child. Use `bb thread list`, `bb thread show <id>`, and
+`bb thread wait <id> --timeout <short>` to check state. Use the wake-ups bb
+sends when a child finishes a turn.
+
+When a child reports its PR:
+
+1. Record the URL.
+2. Call `watch_pr` with that URL. The monitor sends CI, merge-conflict, and
+   review events to this thread.
+3. Check the diff against the piece scope. If it strays, tell the child.
+
+When a monitor event arrives, act on it. Do not fix code in this thread.
+Send the child one message per issue with `bb thread tell <id>`. Use
+`--message-file -` for long text. Name the failing check, the conflicting
+file, or the unresolved comment. Say what to do. Do not send thanks or
+acknowledgements.
+
+Always handle these:
+
+- **Failing check:** tell the owner child to fix it. If another piece clearly
+  caused the failure, tell that child instead.
+- **Unresolved review feedback:** tell the owner child to address it.
+- **Merge conflict:** tell the owner child to rebase or merge the base and
+  resolve it. For a stacked piece, rebase after its base piece changes.
+- **Idle child with no PR, or a PR that is not ready:** ask for status. If it
+  is stuck, surface the blocker.
+
+Keep the big picture. After any event, ask: does this change another piece?
+Examples: an interface renamed, a design decision reversed, a base PR
+rewritten, a scope moved between pieces. If yes, send each affected child a
+message that states what changed and what to change in its approach or PR.
+If the plan itself is wrong, tell the user and propose a new split before
+you redirect children.
+
+## 4. Surface blockers
+
+Tell the user in this thread, at once, when:
+
+- a child needs a decision, access, or an answer only the user can give;
+- a child fails or stops with an error you cannot resolve by message;
+- children disagree, or a requirement conflicts across pieces;
+- a check keeps failing after two fix attempts.
+
+State the blocker first, then the options, then your recommendation. Link the
+child with `@thread:<id>`. Do not interrupt the user for routine progress.
+
+## 5. Report merge readiness
+
+A PR is ready when all are true: checks pass, no unresolved feedback, no
+conflicts, and the child confirms it is done. Verify with `gh pr view` and
+`gh pr checks`. Do not trust a child's claim alone.
+
+Tell the user, in this thread:
+
+- which PRs are ready;
+- the merge order, with the reason (base before stacked, shared-file order);
+- what must be retargeted or rebased after each merge.
+
+Do not merge. Only the user merges, unless the user says otherwise. After a
+merge, check the remaining PRs for new conflicts and tell their children.
+
+## 6. Finish
+
+Stop when all PRs are merged or the user ends the work. Then:
+
+1. Give a short summary: pieces, PRs, outcome.
+2. Stop the monitors with `watch_pr_stop`.
+3. Archive or clean up children only if the user asks.
