@@ -1,0 +1,51 @@
+---
+- name: Set isolated LLM executable path
+  set_fact:
+    llm_managed_bin: '{{ ansible_facts["user_dir"] }}/.local/bin/llm'
+
+- name: Install LLM and its pinned Anthropic plugin in one uv environment
+  command:
+    argv:
+      - "{{ brew_prefix }}/bin/uv"
+      - tool
+      - install
+      - llm
+      - --with
+      - "llm-anthropic=={{ tool_versions.runtimes.llm_anthropic }}"
+  environment:
+    UV_TOOL_BIN_DIR: '{{ ansible_facts["user_dir"] }}/.local/bin'
+  register: llm_uv_install
+  changed_when: "'is already installed' not in llm_uv_install.stderr"
+  when: not ansible_check_mode
+
+- name: Verify the isolated executable loads the pinned Anthropic plugin
+  command:
+    argv:
+      - "{{ llm_managed_bin }}"
+      - plugins
+  register: llm_managed_plugins
+  changed_when: false
+  failed_when: >-
+    llm_managed_plugins.rc != 0 or
+    (llm_managed_plugins.stdout | from_json
+      | selectattr('name', 'equalto', 'llm-anthropic')
+      | map(attribute='version') | list) != [tool_versions.runtimes.llm_anthropic]
+  when: not ansible_check_mode
+
+- name: Check for the old Homebrew LLM executable
+  stat:
+    path: "{{ brew_prefix }}/bin/llm"
+    follow: false
+  register: llm_brew_executable
+  when: not ansible_check_mode
+
+- name: Unlink the old Homebrew LLM after verifying its replacement
+  command:
+    argv:
+      - "{{ brew_prefix }}/bin/brew"
+      - unlink
+      - llm
+  when:
+    - not ansible_check_mode
+    - llm_brew_executable.stat.islnk | default(false)
+    - llm_brew_executable.stat.lnk_source.startswith(brew_prefix ~ '/Cellar/llm/')

@@ -42,7 +42,7 @@ extract_video_id() {
 
 check_dependencies() {
   command -v yt-dlp >/dev/null 2>&1 || die "yt-dlp is not installed. Run: brew install yt-dlp"
-  command -v llm >/dev/null 2>&1 || die "llm is not installed. Run: brew install llm"
+  command -v llm >/dev/null 2>&1 || die "llm is not installed. Run the macOS provisioner to install the isolated LLM tool."
 }
 
 fetch_metadata() {
