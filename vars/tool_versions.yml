@@ -54,7 +54,7 @@ tool_versions:
     # renovate: datasource=node-version depName=node
     node: 26.14.0
     # renovate: datasource=ruby-version depName=ruby
-    ruby: 4.0.2
+    ruby: 4.0.10
     # renovate: datasource=npm depName=@openai/codex
     codex: 0.177.3
     # renovate: datasource=npm depName=@anthropic-ai/claude-code
