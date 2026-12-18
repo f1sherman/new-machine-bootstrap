@@ -118,9 +118,10 @@ child with `@thread:<id>`. Do not interrupt the user for routine progress.
 A PR is ready when all are true: checks pass, no unresolved review threads,
 no conflicts, and the child confirms it is done. Verify with `gh pr view`,
 `gh pr checks`, and a GraphQL query for
-`reviewThreads(first: 100) { nodes { isResolved } }`. `gh pr view` and
-`gh pr checks` do not show thread resolution. Do not trust a child's claim
-alone.
+`reviewThreads(first: 100, after: $cursor) { pageInfo { hasNextPage endCursor }
+nodes { isResolved } }`. Repeat with `after` until `hasNextPage` is false, so
+no page is missed. `gh pr view` and `gh pr checks` do not show thread
+resolution. Do not trust a child's claim alone.
 
 Tell the user, in this thread:
 
