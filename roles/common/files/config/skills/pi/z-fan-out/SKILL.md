@@ -89,8 +89,10 @@ Always handle these:
 - **Unresolved review feedback:** tell the owner child to address it.
 - **Merge conflict:** tell the owner child to rebase or merge the base and
   resolve it. For a stacked piece, rebase after its base piece changes.
-- **Idle child with no PR, or a PR that is not ready:** ask for status. If it
-  is stuck, surface the blocker.
+- **Idle child with no PR:** ask for status once. If it is stuck, surface the
+  blocker.
+- **PR waiting on CI:** do not ask the child for status. Wait for the monitor
+  event. A status reply wakes this thread and invites another request.
 
 Keep the big picture. After any event, ask: does this change another piece?
 Examples: an interface renamed, a design decision reversed, a base PR
@@ -113,9 +115,12 @@ child with `@thread:<id>`. Do not interrupt the user for routine progress.
 
 ## 5. Report merge readiness
 
-A PR is ready when all are true: checks pass, no unresolved feedback, no
-conflicts, and the child confirms it is done. Verify with `gh pr view` and
-`gh pr checks`. Do not trust a child's claim alone.
+A PR is ready when all are true: checks pass, no unresolved review threads,
+no conflicts, and the child confirms it is done. Verify with `gh pr view`,
+`gh pr checks`, and a GraphQL query for
+`reviewThreads(first: 100) { nodes { isResolved } }`. `gh pr view` and
+`gh pr checks` do not show thread resolution. Do not trust a child's claim
+alone.
 
 Tell the user, in this thread:
 
