@@ -68,16 +68,16 @@ recover-omniwm-workspaces
 | `⌥⇧O` | Show all workspaces and windows in the OmniWM overview |
 | `⌃⌥Space` | Search windows and application menu actions |
 | `⌃⌥M` | Open the active application's menu near the pointer |
-| Hold `⌃⌥` for 200 ms | Temporarily show the workspace bar |
+| Hold `⌥` for 200 ms | Temporarily show the workspace bar |
 
 Prefer direct workspace keys when you know the destination. Use the overview
 when you lose track of a window. Use the command palette when you know a name or
 action but not its location. Keep using `⌘Tab` for brief app changes and
 notifications.
 
-The default OmniShell profile places the workspace bar below the macOS menu
-bar. If the workspace bar is hidden, hold `⌃⌥` for 200 ms to show it temporarily.
-Release the keys to hide it again.
+The workspace bar stays hidden by default. Hold Option to show it below the
+macOS menu bar. Release Option to hide it again. Moving the pointer to the
+screen edge does not show the bar.
 
 ## Move and arrange windows
 
