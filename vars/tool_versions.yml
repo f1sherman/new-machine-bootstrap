@@ -61,6 +61,8 @@ tool_versions:
     claude_code: 2.1.346
     # renovate: datasource=npm depName=ccstatusline
     ccstatusline: 2.2.34
+    # renovate: datasource=pypi depName=llm
+    llm: '0.38'
     # renovate: datasource=pypi depName=llm-anthropic
     llm_anthropic: '0.31'
     # renovate: datasource=npm depName=@earendil-works/pi-coding-agent
