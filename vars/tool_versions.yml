@@ -70,7 +70,7 @@ tool_versions:
     # The background runner still requires chord after Pi dropped it in 1.2.
     # Keep the verified version independent of Pi's release version.
     # renovate: datasource=npm depName=@earendil-works/chord
-    pi_chord: 1.9.1
+    pi_chord: 1.10.0
 
   pi_packages:
     # renovate: datasource=npm depName=@narumitw/pi-goal
