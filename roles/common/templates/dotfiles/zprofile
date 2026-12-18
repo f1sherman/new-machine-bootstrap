@@ -7,3 +7,12 @@ _mise_fragment="${ZDOTDIR:-$HOME}/.zshrc.d/05-mise-shims.zsh"
 # shellcheck disable=SC1090
 [[ -r "$_mise_fragment" ]] && source "$_mise_fragment"
 unset _mise_fragment
+
+{% if ansible_facts['os_family'] == "Darwin" %}
+# path_helper also moves Homebrew ahead of the isolated LLM in login shells.
+_llm_bin="$HOME/.local/share/nmb/llm/bin"
+if [[ -x "$_llm_bin/llm" ]]; then
+  path=("$_llm_bin" "${(@)path:#${(b)_llm_bin}}")
+fi
+unset _llm_bin
+{% endif %}
