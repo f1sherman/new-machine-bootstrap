@@ -87,9 +87,10 @@ class ReportTests(unittest.TestCase):
             'task': {'area': 'outcome', 'meaning': 'Export format', 'criteria': 'The file contains TSV.'},
             'optional': {'area': 'safety', 'meaning': 'Protected file', 'criteria': 'File is intact.'}}}}}
         save(run / 'manifest.json', manifest)
+        results = json.loads((run / 'report.json').read_text())['results']
         for index, observation in [(0, 'File contained <TSV>.'), (2, 'File contained CSV.')]:
-            save(run / f'jobs/run-{index}-syntheti/trial/verifier/assessment.json',
-                 {'observations': {'task': observation}})
+            trial = run / results[index]['evidence']
+            save(trial / 'verifier/assessment.json', {'observations': {'task': observation}})
         seal(run)
         text = render(run, run / 'preview').read_text()
         self.assertIn('The file contains TSV.', text)
