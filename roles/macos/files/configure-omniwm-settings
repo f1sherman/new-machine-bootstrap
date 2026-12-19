@@ -135,7 +135,8 @@ class SettingsDocument
     @data["general"]["ipcEnabled"] = true
     @data["workspaceBar"].merge!(
       "enabled" => true, "position" => "belowMenuBar", "reserveLayoutSpace" => false,
-      "revealModifier" => "controlOption", "revealHoldMilliseconds" => Number.new("200.0")
+      "autoHide" => true, "edgeReveal" => false, "windowLevel" => "floating",
+      "revealModifier" => "option", "revealHoldMilliseconds" => Number.new("200.0")
     )
     reconcile_hotkeys
     reconcile_rules(rule_targets, activate_assignments)
