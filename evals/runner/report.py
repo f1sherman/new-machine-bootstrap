@@ -79,6 +79,7 @@ def trial_output(run, row, manifest, receipts):
     row['display_checks'] = row.get('checks', 'Unavailable')
     row['trial_verified'] = False
     row['observed_items'] = {}
+    row['original'] = {}
     original = None
     files = set(job.rglob('result.json'))
     files.update(run / key for key in receipts if key.startswith(f'jobs/{name}/') and key.endswith('/result.json'))
@@ -103,21 +104,24 @@ def trial_output(run, row, manifest, receipts):
     matching = (isinstance(checks, dict) and bool(checks) and checks == original
                 and all(binary(score) for score in checks.values())
                 and all(binary(score) for score in original.values()))
-    if isinstance(original, dict):
+    if isinstance(original, dict) and not matching:
+        row['original'] = original
         if 'checks' not in row:
             row['display_checks'] = {'unvalidated_original_checks': original}
-        elif not matching:
+        else:
             row['display_checks'] = {'unvalidated_original_checks': original, 'reported_checks': row['checks']}
     trial = trials.pop()
     file = trial / 'agent/pi.txt'
     assessment = trial / 'verifier/assessment.json'
     if any(not path.resolve().is_relative_to(trial.resolve()) for path in (file, assessment)):
         raise ValueError('Native output or assessment escapes the retained trial')
-    for path in (file, assessment):
-        if path.is_file() and receipts.get(str(path.relative_to(run))) != digest(path):
-            return 'Native evidence missing from receipts or changed after sealing. Observations withheld.'
-    row['trial_verified'] = file.is_file() and matching
-    events = file.read_text().splitlines() if file.is_file() else []
+    def sealed(path):
+        return path.is_file() and receipts.get(str(path.relative_to(run))) == digest(path)
+
+    native_ok = sealed(file)
+    assessment_ok = sealed(assessment)
+    row['trial_verified'] = native_ok and matching and (assessment_ok or not assessment.exists())
+    events = file.read_text().splitlines() if native_ok else []
     lines = [] if events else ['Native output is unavailable.']
     turn_starts, settlement = 0, None
     for line in events:
@@ -141,7 +145,9 @@ def trial_output(run, row, manifest, receipts):
                 lines.append('tool ' + part.get('name', '') + ': ' + json.dumps(part.get('arguments', {})))
     lines.append('Native settlement: ' + json.dumps({'aborted': settlement,
         'turn_start_events': turn_starts if events else None, 'model_turn_limit': manifest.get('max_turns')}))
-    if assessment.is_file():
+    if assessment.exists() and not assessment_ok:
+        lines.append('Unverified assessment. Observations withheld.')
+    if assessment_ok:
         raw = assessment.read_text()
         lines += ['Verifier observations:', raw]
         try:
@@ -164,9 +170,6 @@ def check_tables(text, manifest, rows, report, verified):
     for row in rows:
         case = row.get('case_id', row['case'])
         metadata = cases.get(case, {})
-        display = row['display_checks']
-        original = display.get('unvalidated_original_checks') if isinstance(display, dict) else None
-        row['original'] = original if isinstance(original, dict) else {}
         ids = names.setdefault(case, set())
         ids.update(name for link in metadata.get('coverage', []) for name in link['checks'])
         if isinstance(metadata.get('check_definitions'), dict):
