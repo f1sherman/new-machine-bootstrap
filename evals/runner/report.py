@@ -63,26 +63,31 @@ def task_limits(run, manifest):
     return limits
 
 
-def trial_job(run, row, manifest):
-    job = run / 'jobs' / row.get('job_name', f"run-{row['_index']}-{manifest['owner'][:8]}")
-    if not job.resolve().is_relative_to(run / 'jobs'):
-        raise ValueError('Job path escapes the retained run')
-    return job
-
-
-def native_output(run, row, manifest):
-    evidence = row.get('evidence')
-    if not evidence:
-        job = trial_job(run, row, manifest)
-        trials = {file.parent.parent for pattern in ('agent/pi.txt', 'verifier/assessment.json')
-                  for file in job.rglob(pattern)}
-        if len(trials) != 1:
-            return 'No unique native trial recorded for this row.'
-        trial = trials.pop()
-    else:
-        trial = (run / evidence).resolve()
-    if not trial.resolve().is_relative_to(run):
-        return 'Original evidence path is unavailable in this retained run.'
+def trial_output(run, row, manifest):
+    # Saved evidence paths are relocation hints, not trial identities.
+    expected = f"run-{row['_index']}-{manifest['owner'][:8]}"
+    name = row.get('job_name', expected)
+    job = run / 'jobs' / name
+    if name not in (expected, expected + '-setup-recovery') or job.resolve() != job:
+        raise ValueError('Invalid retained job path')
+    trials = {file.parent.parent for pattern in ('agent/pi.txt', 'verifier/assessment.json')
+              for file in job.rglob(pattern)}
+    row['display_checks'] = row.get('checks', 'Unavailable')
+    for file in job.rglob('result.json'):
+        if file.resolve() != file:
+            raise ValueError('Invalid retained result path')
+        try:
+            value = json.loads(file.read_text())
+        except (ValueError, OSError):
+            continue
+        if isinstance(value, dict) and value.get('task_name'):
+            trials.add(file.parent)
+            if 'checks' not in row and value.get('verifier_result'):
+                row['display_checks'] = {'unvalidated_original_checks': value['verifier_result'].get('rewards')}
+    if len(trials) != 1:
+        row['display_checks'] = row.get('checks', 'Unavailable')
+        return 'No unique native trial recorded for this row.'
+    trial = trials.pop()
     file = trial / 'agent/pi.txt'
     assessment = trial / 'verifier/assessment.json'
     if any(not path.resolve().is_relative_to(trial.resolve()) for path in (file, assessment)):
@@ -225,22 +230,7 @@ def render(run, output):
     separate = manifest.get('result_contract') == 'task-cost-v1'
     cost_known = complete and all(row.get('cost', {}).get('status') == 'complete' for row in rows)
     for row in rows:
-        if 'checks' in row:
-            row['display_checks'] = row['checks']
-            continue
-        job = trial_job(run, row, manifest)
-        originals = []
-        for file in job.rglob('result.json'):
-            if not file.resolve().is_relative_to(job.resolve()):
-                raise ValueError('Original score path escapes the retained job')
-            try:
-                value = json.loads(file.read_text())
-                if value.get('task_name') and value.get('verifier_result'):
-                    originals.append(value['verifier_result'].get('rewards'))
-            except (ValueError, OSError):
-                continue
-        row['display_checks'] = ({'unvalidated_original_checks': originals[0]}
-                                 if len(originals) == 1 else 'Unavailable')
+        row['output'] = trial_output(run, row, manifest)
     template = run / 'inputs/source' / TEMPLATE
     if not template.is_file():
         template = ROOT / TEMPLATE
@@ -270,8 +260,6 @@ def render(run, output):
     if not wording:
         wording = [{'CONDITION_NAME': name, 'CONDITION_WORDING': (run / f'{name}.md').read_text()}
                    for name in manifest['condition_hashes']]
-    for row in rows:
-        row['output'] = native_output(run, row, manifest)
     if '{{OVERALL_PASS_RULE}}' in text:
         text = check_tables(text, manifest, rows, report)
     text = repeat(text, 'wording block', wording)

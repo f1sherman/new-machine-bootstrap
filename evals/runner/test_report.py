@@ -93,6 +93,9 @@ class ReportTests(unittest.TestCase):
             trial = run / results[index]['evidence']
             save(trial / 'verifier/assessment.json', {'observations': {
                 'task': observation, 'optional': 'Protected file contained two lines.'}})
+        report = json.loads((run / 'report.json').read_text())
+        report['results'][0]['evidence'] = results[2]['evidence']
+        save(run / 'report.json', report)
         seal(run)
         text = render(run, run / 'preview').read_text()
         self.assertIn('The file contains TSV.', text)
@@ -107,9 +110,11 @@ class ReportTests(unittest.TestCase):
     def test_recovery_uses_only_its_own_assessment_without_native_output(self):
         run = self.fixture(incomplete=True)
         report = json.loads((run / 'report.json').read_text())
-        report['errors'][0]['job_name'] = 'recovery'
+        owner = json.loads((run / 'manifest.json').read_text())['owner']
+        recovery = f'run-2-{owner[:8]}-setup-recovery'
+        report['errors'][0]['job_name'] = recovery
         save(run / 'report.json', report)
-        trial = run / 'jobs/recovery/trial'
+        trial = run / 'jobs' / recovery / 'trial'
         save(trial / 'result.json', {'task_name': 'fixture', 'verifier_result': {'rewards': {'task': 1}}})
         assessment = trial / 'verifier/assessment.json'
         save(assessment, {'observations': {'task': 'Recovered file contained TSV.'}})
@@ -117,8 +122,14 @@ class ReportTests(unittest.TestCase):
         text = render(run, run / 'preview').read_text()
         self.assertIn('Unvalidated original: 1</strong>: Recovered file contained TSV.', text)
         self.assertNotIn('Unvalidated original: 0', text)
-        assessment.unlink()
+        other = trial.parent / 'other/verifier/assessment.json'
+        other.parent.mkdir(parents=True)
+        assessment.rename(other)
+        mixed = render(run, run / 'ambiguous').read_text()
+        self.assertNotIn('Recovered file contained TSV.', mixed)
+        self.assertNotIn('Unvalidated original: 1', mixed)
         assessment.symlink_to(run / 'report.json')
+        other.unlink()
         with self.assertRaisesRegex(ValueError, 'escapes the retained trial'):
             render(run, run / 'unsafe')
 
