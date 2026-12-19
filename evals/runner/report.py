@@ -137,7 +137,7 @@ def trial_output(run, row, manifest, receipts):
     return '\n'.join(lines) or 'No readable text or tool evidence is available.'
 
 
-def check_tables(text, manifest, rows, report):
+def check_tables(text, manifest, rows, report, verified):
     # Frozen templates describe these loops in prose rather than naming their starts.
     for prefix, name in [('every defined check', 'check'), ('each distinct failure', 'next step'),
                          ('each check', 'run check')]:
@@ -183,6 +183,10 @@ def check_tables(text, manifest, rows, report):
                 score_label = 'Invalid score: ' + str(score)
                 problems.append('Invalid score: ' + name)
                 score = None
+            elif score is not None and not verified:
+                score_label = 'Unvalidated report: ' + str(score)
+                problems.append('Unverified grade: ' + name)
+                score = None
             elif score is None:
                 score_label = 'Unvalidated original: ' + str(original[name]) if name in original else 'Not graded'
                 if row['status'] == 'complete':
@@ -199,6 +203,8 @@ def check_tables(text, manifest, rows, report):
             if area in areas and score is not None:
                 areas[area].append(score)
         status = ('Regraded ' if 'prior_attempt' in row else '') + row['status']
+        if not verified:
+            status += ' (unverified)'
         result = {'CONDITION_NAME': label, 'RESULT_VALUE': status + ' ' + json.dumps(row['display_checks'])}
         for area, scores in areas.items():
             result[area.upper() + '_RESULTS'] = f'{sum(scores)}/{len(scores)}' if scores else 'No classified grades'
@@ -289,7 +295,7 @@ def render(run, output):
         wording = [{'CONDITION_NAME': name, 'CONDITION_WORDING': (run / f'{name}.md').read_text()}
                    for name in manifest['condition_hashes']]
     if '{{OVERALL_PASS_RULE}}' in text:
-        text = check_tables(text, manifest, rows, report)
+        text = check_tables(text, manifest, rows, report, verified)
     text = repeat(text, 'wording block', wording)
     result_row = '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{RESULT_VALUE}}</td></tr>'
     text = text.replace(result_row, ''.join(fill(result_row, {

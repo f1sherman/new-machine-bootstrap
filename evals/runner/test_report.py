@@ -106,6 +106,11 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(text.count('Not graded</strong>: Protected file contained two lines.'), 2)
         self.assertEqual(text.count('<td>1/1</td>'), 2)
         self.assertEqual(text.count('<td>0/1</td>'), 1)
+        report['results'][2]['checks']['task'] = 1
+        save(run / 'report.json', report)
+        altered = render(run, run / 'altered').read_text()
+        self.assertIn('Unvalidated report: 1</strong>: File contained CSV.', altered)
+        self.assertNotIn('<td>1/1</td>', altered)
 
     def test_recovery_uses_only_its_own_assessment_without_native_output(self):
         run = self.fixture(incomplete=True)
