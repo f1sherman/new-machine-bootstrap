@@ -83,26 +83,32 @@ def trial_output(run, row, manifest, receipts):
     original = None
     files = set(job.rglob('result.json'))
     files.update(run / key for key in receipts if key.startswith(f'jobs/{name}/') and key.endswith('/result.json'))
+    issue = None
     for file in files:
         if file.resolve() != file or not file.is_relative_to(job):
             raise ValueError('Invalid retained result path')
         if not file.is_file() or receipts.get(str(file.relative_to(run))) != digest(file):
-            return 'Trial result missing from receipts or changed after sealing. Observations withheld.'
+            issue = 'Trial result missing from receipts or changed after sealing. Observations withheld.'
+            break
         try:
             value = json.loads(file.read_text())
         except (ValueError, OSError):
             continue
         if isinstance(value, dict) and 'task_name' in value:
             if value['task_name'] != row['case']:
-                return 'Trial task does not match the planned case. Observations withheld.'
+                issue = 'Trial task does not match the planned case. Observations withheld.'
+                break
             trials.add(file.parent)
             if isinstance(value.get('verifier_result'), dict):
                 original = value['verifier_result'].get('rewards')
+    if issue:
+        trials.clear()
+        original = None
     identified = len(trials) == 1
     if not trials:
         trials = {file.parent.parent for file in job.glob('*/agent/pi.txt')}
     if len(trials) != 1:
-        return 'No unique native trial recorded for this row.'
+        return issue or 'No unique native trial recorded for this row.'
     checks = row.get('checks')
     matching = (isinstance(checks, dict) and bool(checks) and checks == original
                 and all(binary(score) for score in checks.values())
@@ -150,7 +156,9 @@ def trial_output(run, row, manifest, receipts):
                 lines.append('tool ' + part.get('name', '') + ': ' + json.dumps(part.get('arguments', {})))
     lines.append('Native settlement: ' + json.dumps({'aborted': settlement,
         'turn_start_events': turn_starts if events else None, 'model_turn_limit': manifest.get('max_turns')}))
-    if assessment.exists() and not assessment_ok:
+    if issue:
+        lines.append(issue)
+    elif assessment.exists() and not assessment_ok:
         lines.append('Unverified assessment. Observations withheld.')
     if assessment_ok:
         raw = assessment.read_text()
