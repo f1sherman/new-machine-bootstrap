@@ -74,6 +74,7 @@ def trial_output(run, row, manifest, receipts):
               for file in job.rglob(pattern)}
     row['display_checks'] = row.get('checks', 'Unavailable')
     row['trial_verified'] = False
+    row['observed_items'] = {}
     original = None
     files = set(job.rglob('result.json'))
     files.update(run / key for key in receipts if key.startswith(f'jobs/{name}/') and key.endswith('/result.json'))
