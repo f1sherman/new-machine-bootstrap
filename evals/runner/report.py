@@ -74,17 +74,19 @@ def trial_output(run, row, manifest, receipts):
               for file in job.rglob(pattern)}
     row['display_checks'] = row.get('checks', 'Unavailable')
     original = None
-    for file in job.rglob('result.json'):
-        if file.resolve() != file:
+    files = set(job.rglob('result.json'))
+    files.update(run / key for key in receipts if key.startswith(f'jobs/{name}/') and key.endswith('/result.json'))
+    for file in files:
+        if file.resolve() != file or not file.is_relative_to(job):
             raise ValueError('Invalid retained result path')
+        if not file.is_file() or receipts.get(str(file.relative_to(run))) != digest(file):
+            return 'Trial result missing from receipts or changed after sealing. Observations withheld.'
         try:
             value = json.loads(file.read_text())
         except (ValueError, OSError):
             continue
         if isinstance(value, dict) and value.get('task_name'):
             trials.add(file.parent)
-            if receipts.get(str(file.relative_to(run))) != digest(file):
-                return 'Trial result missing from receipts or changed after sealing. Observations withheld.'
             if 'checks' not in row and isinstance(value.get('verifier_result'), dict):
                 original = value['verifier_result'].get('rewards')
     if len(trials) != 1:
@@ -177,7 +179,7 @@ def check_tables(text, manifest, rows, report):
             score = checks.get(name) if row['status'] == 'complete' else None
             observed = row.get('observed_items', {}).get(name)
             score_label = score
-            if score not in (None, 0, 1):
+            if isinstance(score, bool) or score not in (None, 0, 1):
                 score_label = 'Invalid score: ' + str(score)
                 problems.append('Invalid score: ' + name)
                 score = None
