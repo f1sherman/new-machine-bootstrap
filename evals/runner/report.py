@@ -74,8 +74,7 @@ def trial_output(run, row, manifest, receipts):
     job = run / 'jobs' / name
     if name not in (expected, expected + '-setup-recovery') or job.resolve() != job:
         raise ValueError('Invalid retained job path')
-    trials = {file.parent.parent for pattern in ('agent/pi.txt', 'verifier/assessment.json')
-              for file in job.rglob(pattern)}
+    trials = set()
     row['display_checks'] = row.get('checks', 'Unavailable')
     row['trial_verified'] = False
     row['observed_items'] = {}
@@ -98,6 +97,9 @@ def trial_output(run, row, manifest, receipts):
             trials.add(file.parent)
             if isinstance(value.get('verifier_result'), dict):
                 original = value['verifier_result'].get('rewards')
+    identified = len(trials) == 1
+    if not trials:
+        trials = {file.parent.parent for file in job.glob('*/agent/pi.txt')}
     if len(trials) != 1:
         return 'No unique native trial recorded for this row.'
     checks = row.get('checks')
@@ -119,7 +121,7 @@ def trial_output(run, row, manifest, receipts):
         return path.is_file() and receipts.get(str(path.relative_to(run))) == digest(path)
 
     native_ok = sealed(file)
-    assessment_ok = sealed(assessment)
+    assessment_ok = identified and sealed(assessment)
     row['trial_verified'] = native_ok and matching and (assessment_ok or not assessment.exists())
     events = file.read_text().splitlines() if native_ok else []
     lines = [] if events else ['Native output is unavailable.']

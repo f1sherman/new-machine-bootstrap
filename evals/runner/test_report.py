@@ -140,7 +140,7 @@ class ReportTests(unittest.TestCase):
         assessment.rename(other)
         mixed = render(run, run / 'ambiguous').read_text()
         self.assertNotIn('Recovered file contained TSV.', mixed)
-        self.assertNotIn('Unvalidated original: 1', mixed)
+        self.assertIn('Unvalidated original: 1</strong>: No item observation supplied.', mixed)
         assessment.symlink_to(run / 'report.json')
         other.unlink()
         with self.assertRaisesRegex(ValueError, 'escapes the retained trial'):
