@@ -96,8 +96,7 @@ def trial_output(run, row, manifest, receipts):
             continue
         if isinstance(value, dict) and 'task_name' in value:
             if value['task_name'] != row['case']:
-                issue = 'Trial task does not match the planned case. Observations withheld.'
-                break
+                return 'Trial task does not match the planned case. Observations withheld.'
             trials.add(file.parent)
             if isinstance(value.get('verifier_result'), dict):
                 original = value['verifier_result'].get('rewards')
@@ -190,7 +189,6 @@ def check_tables(text, manifest, rows, report, verified):
         if isinstance(row.get('checks'), dict):
             ids.update(row['checks'])
         ids.update(row['original'])
-        ids.update(row.get('observed_items', {}))
     for row in rows:
         case = row.get('case_id', row['case'])
         specs = cases.get(case, {}).get('check_definitions', {})
@@ -207,7 +205,7 @@ def check_tables(text, manifest, rows, report, verified):
             incomplete.append(f"{label}: {row['status']} {row.get('error', '')}")
             problems.append(row['status'])
         missing, failed = [], []
-        for name in sorted(names[case]):
+        for name in sorted(names[case] | row['observed_items'].keys()):
             spec = specs.get(name, {}) if isinstance(specs, dict) else None
             if not isinstance(spec, dict) or not all(isinstance(value, str) for value in spec.values()):
                 problems.append('Invalid definition: ' + name)
