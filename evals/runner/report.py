@@ -63,6 +63,10 @@ def task_limits(run, manifest):
     return limits
 
 
+def binary(score):
+    return type(score) in (int, float) and score in (0, 1)
+
+
 def trial_output(run, row, manifest, receipts):
     # Saved evidence paths are relocation hints, not trial identities.
     expected = f"run-{row['_index']}-{manifest['owner'][:8]}"
@@ -93,10 +97,14 @@ def trial_output(run, row, manifest, receipts):
                 original = value['verifier_result'].get('rewards')
     if len(trials) != 1:
         return 'No unique native trial recorded for this row.'
+    checks = row.get('checks')
+    matching = (isinstance(checks, dict) and bool(checks) and checks == original
+                and all(binary(score) for score in checks.values())
+                and all(binary(score) for score in original.values()))
     if isinstance(original, dict):
         if 'checks' not in row:
             row['display_checks'] = {'unvalidated_original_checks': original}
-        elif row['checks'] != original:
+        elif not matching:
             row['display_checks'] = {'unvalidated_original_checks': original, 'reported_checks': row['checks']}
     trial = trials.pop()
     file = trial / 'agent/pi.txt'
@@ -106,7 +114,7 @@ def trial_output(run, row, manifest, receipts):
     for path in (file, assessment):
         if path.is_file() and receipts.get(str(path.relative_to(run))) != digest(path):
             return 'Native evidence missing from receipts or changed after sealing. Observations withheld.'
-    row['trial_verified'] = file.is_file() and original is not None and original == row.get('checks')
+    row['trial_verified'] = file.is_file() and matching
     events = file.read_text().splitlines() if file.is_file() else []
     lines = [] if events else ['Native output is unavailable.']
     turn_starts, settlement = 0, None
@@ -159,7 +167,8 @@ def check_tables(text, manifest, rows, report, verified):
         row['original'] = original if isinstance(original, dict) else {}
         ids = names.setdefault(case, set())
         ids.update(name for link in metadata.get('coverage', []) for name in link['checks'])
-        ids.update(metadata.get('check_definitions', {}))
+        if isinstance(metadata.get('check_definitions'), dict):
+            ids.update(metadata['check_definitions'])
         if isinstance(row.get('checks'), dict):
             ids.update(row['checks'])
         ids.update(row['original'])
@@ -181,7 +190,10 @@ def check_tables(text, manifest, rows, report, verified):
             problems.append(row['status'])
         missing, failed = [], []
         for name in sorted(names[case]):
-            spec = specs.get(name, {})
+            spec = specs.get(name, {}) if isinstance(specs, dict) else None
+            if not isinstance(spec, dict) or not all(isinstance(value, str) for value in spec.values()):
+                problems.append('Invalid definition: ' + name)
+                spec = {}
             area = spec.get('area', 'Unclassified')
             definitions[case, name] = {'CHECK_ID': name, 'CHECK_AREA': area,
                 'CHECK_MEANING': case + ': ' + spec.get('meaning', 'No definition supplied.'),
@@ -189,7 +201,7 @@ def check_tables(text, manifest, rows, report, verified):
             score = checks.get(name) if row['status'] == 'complete' else None
             observed = row.get('observed_items', {}).get(name)
             score_label = score
-            if isinstance(score, bool) or score not in (None, 0, 1):
+            if score is not None and not binary(score):
                 score_label = 'Invalid score: ' + str(score)
                 problems.append('Invalid score: ' + name)
                 score = None
