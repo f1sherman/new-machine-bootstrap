@@ -73,6 +73,7 @@ def trial_output(run, row, manifest, receipts):
     trials = {file.parent.parent for pattern in ('agent/pi.txt', 'verifier/assessment.json')
               for file in job.rglob(pattern)}
     row['display_checks'] = row.get('checks', 'Unavailable')
+    row['trial_verified'] = False
     original = None
     files = set(job.rglob('result.json'))
     files.update(run / key for key in receipts if key.startswith(f'jobs/{name}/') and key.endswith('/result.json'))
@@ -87,12 +88,15 @@ def trial_output(run, row, manifest, receipts):
             continue
         if isinstance(value, dict) and value.get('task_name'):
             trials.add(file.parent)
-            if 'checks' not in row and isinstance(value.get('verifier_result'), dict):
+            if isinstance(value.get('verifier_result'), dict):
                 original = value['verifier_result'].get('rewards')
     if len(trials) != 1:
         return 'No unique native trial recorded for this row.'
     if isinstance(original, dict):
-        row['display_checks'] = {'unvalidated_original_checks': original}
+        if 'checks' not in row:
+            row['display_checks'] = {'unvalidated_original_checks': original}
+        elif row['checks'] != original:
+            row['display_checks'] = {'unvalidated_original_checks': original, 'reported_checks': row['checks']}
     trial = trials.pop()
     file = trial / 'agent/pi.txt'
     assessment = trial / 'verifier/assessment.json'
@@ -101,6 +105,7 @@ def trial_output(run, row, manifest, receipts):
     for path in (file, assessment):
         if path.is_file() and receipts.get(str(path.relative_to(run))) != digest(path):
             return 'Native evidence missing from receipts or changed after sealing. Observations withheld.'
+    row['trial_verified'] = file.is_file() and original is not None and original == row.get('checks')
     events = file.read_text().splitlines() if file.is_file() else []
     lines = [] if events else ['Native output is unavailable.']
     turn_starts, settlement = 0, None
@@ -253,9 +258,6 @@ def render(run, output):
         verified, audit_note = True, 'Read-only audit passed.'
     except (ValueError, OSError, KeyError, AttributeError) as error:
         audit_note = 'Not verified: ' + str(error)
-    complete = verified and all(row.get('status') == 'complete' for row in rows)
-    separate = manifest.get('result_contract') == 'task-cost-v1'
-    cost_known = complete and all(row.get('cost', {}).get('status') == 'complete' for row in rows)
     receipt_file = run / 'receipts.json'
     try:
         receipts = json.loads(receipt_file.read_text())
@@ -265,6 +267,11 @@ def render(run, output):
         receipts = {}
     for row in rows:
         row['output'] = trial_output(run, row, manifest, receipts)
+    if verified and not all(row['trial_verified'] for row in rows):
+        verified, audit_note = False, 'Not verified: missing or inconsistent sealed trial evidence.'
+    complete = verified and all(row.get('status') == 'complete' for row in rows)
+    separate = manifest.get('result_contract') == 'task-cost-v1'
+    cost_known = complete and all(row.get('cost', {}).get('status') == 'complete' for row in rows)
     template = run / 'inputs/source' / TEMPLATE
     if not template.is_file():
         template = ROOT / TEMPLATE
