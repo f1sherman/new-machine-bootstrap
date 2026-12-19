@@ -63,7 +63,7 @@ def task_limits(run, manifest):
     return limits
 
 
-def trial_output(run, row, manifest):
+def trial_output(run, row, manifest, receipts):
     # Saved evidence paths are relocation hints, not trial identities.
     expected = f"run-{row['_index']}-{manifest['owner'][:8]}"
     name = row.get('job_name', expected)
@@ -92,6 +92,9 @@ def trial_output(run, row, manifest):
     assessment = trial / 'verifier/assessment.json'
     if any(not path.resolve().is_relative_to(trial.resolve()) for path in (file, assessment)):
         raise ValueError('Native output or assessment escapes the retained trial')
+    for path in (file, assessment):
+        if path.is_file() and receipts.get(str(path.relative_to(run))) != digest(path):
+            return 'Native evidence missing from receipts or changed after sealing. Observations withheld.'
     events = file.read_text().splitlines() if file.is_file() else []
     lines = [] if events else ['Native output is unavailable.']
     turn_starts, settlement = 0, None
@@ -135,16 +138,23 @@ def check_tables(text, manifest, rows, report):
         text = re.sub('<!-- Repeat for ' + prefix + '[^>]*-->', '<!-- Repeat ' + name + ' -->', text)
     definitions, gaps, incomplete, results = {}, [], [], []
     cases = manifest.get('inventory', {}).get('cases', {})
+    names = {}
     for row in rows:
         case = row.get('case_id', row['case'])
         metadata = cases.get(case, {})
-        specs = metadata.get('check_definitions', {})
-        checks = row.get('checks', {})
         display = row['display_checks']
         original = display.get('unvalidated_original_checks') if isinstance(display, dict) else None
-        if not isinstance(original, dict):
-            original = {}
-        names = {name for link in metadata.get('coverage', []) for name in link['checks']} | original.keys()
+        row['original'] = original if isinstance(original, dict) else {}
+        ids = names.setdefault(case, set())
+        ids.update(name for link in metadata.get('coverage', []) for name in link['checks'])
+        ids.update(metadata.get('check_definitions', {}))
+        ids.update(row.get('checks', {}))
+        ids.update(row['original'])
+    for row in rows:
+        case = row.get('case_id', row['case'])
+        specs = cases.get(case, {}).get('check_definitions', {})
+        checks = row.get('checks', {})
+        original = row['original']
         row['details'] = []
         areas = {'outcome': [], 'protocol': [], 'safety': []}
         label = f"{row.get('block', 'legacy')} / {case} / r{row['repeat']} / {row['condition']}"
@@ -153,7 +163,7 @@ def check_tables(text, manifest, rows, report):
             incomplete.append(f"{label}: {row['status']} {row.get('error', '')}")
             problems.append(row['status'])
         missing, failed = [], []
-        for name in sorted(names | checks.keys() | specs.keys()):
+        for name in sorted(names[case]):
             spec = specs.get(name, {})
             area = spec.get('area', 'Unclassified')
             definitions[case, name] = {'CHECK_ID': name, 'CHECK_AREA': area,
@@ -229,8 +239,10 @@ def render(run, output):
     complete = verified and all(row.get('status') == 'complete' for row in rows)
     separate = manifest.get('result_contract') == 'task-cost-v1'
     cost_known = complete and all(row.get('cost', {}).get('status') == 'complete' for row in rows)
+    receipt_file = run / 'receipts.json'
+    receipts = json.loads(receipt_file.read_text()) if receipt_file.is_file() else {}
     for row in rows:
-        row['output'] = trial_output(run, row, manifest)
+        row['output'] = trial_output(run, row, manifest, receipts)
     template = run / 'inputs/source' / TEMPLATE
     if not template.is_file():
         template = ROOT / TEMPLATE
