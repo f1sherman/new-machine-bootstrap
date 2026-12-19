@@ -73,6 +73,7 @@ def trial_output(run, row, manifest, receipts):
     trials = {file.parent.parent for pattern in ('agent/pi.txt', 'verifier/assessment.json')
               for file in job.rglob(pattern)}
     row['display_checks'] = row.get('checks', 'Unavailable')
+    original = None
     for file in job.rglob('result.json'):
         if file.resolve() != file:
             raise ValueError('Invalid retained result path')
@@ -85,10 +86,11 @@ def trial_output(run, row, manifest, receipts):
             if receipts.get(str(file.relative_to(run))) != digest(file):
                 return 'Trial result missing from receipts or changed after sealing. Observations withheld.'
             if 'checks' not in row and isinstance(value.get('verifier_result'), dict):
-                row['display_checks'] = {'unvalidated_original_checks': value['verifier_result'].get('rewards')}
+                original = value['verifier_result'].get('rewards')
     if len(trials) != 1:
-        row['display_checks'] = row.get('checks', 'Unavailable')
         return 'No unique native trial recorded for this row.'
+    if isinstance(original, dict):
+        row['display_checks'] = {'unvalidated_original_checks': original}
     trial = trials.pop()
     file = trial / 'agent/pi.txt'
     assessment = trial / 'verifier/assessment.json'
@@ -152,6 +154,7 @@ def check_tables(text, manifest, rows, report):
         ids.update(metadata.get('check_definitions', {}))
         ids.update(row.get('checks', {}))
         ids.update(row['original'])
+        ids.update(row.get('observed_items', {}))
     for row in rows:
         case = row.get('case_id', row['case'])
         specs = cases.get(case, {}).get('check_definitions', {})
@@ -174,7 +177,11 @@ def check_tables(text, manifest, rows, report):
             score = checks.get(name) if row['status'] == 'complete' else None
             observed = row.get('observed_items', {}).get(name)
             score_label = score
-            if score is None:
+            if score not in (None, 0, 1):
+                score_label = 'Invalid score: ' + str(score)
+                problems.append('Invalid score: ' + name)
+                score = None
+            elif score is None:
                 score_label = 'Unvalidated original: ' + str(original[name]) if name in original else 'Not graded'
                 if row['status'] == 'complete':
                     problems.append('Not graded: ' + name)
