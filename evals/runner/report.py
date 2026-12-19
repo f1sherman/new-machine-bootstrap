@@ -46,7 +46,8 @@ def observations(manifest, report):
     planned = {key(row) for row in manifest['matrix']}
     if saved.keys() - planned:
         raise ValueError('Recorded rows are outside the frozen matrix')
-    return [{**row, **saved.get(key(row), {'status': 'unstarted'}), '_index': index}
+    return [{**saved.get(key(row), {'status': 'unstarted'}), **row,
+             'case_id': row.get('case_id', row['case']), '_index': index}
             for index, row in enumerate(manifest['matrix'])]
 
 
@@ -106,7 +107,7 @@ def trial_output(run, row, manifest, receipts):
     matching = (isinstance(checks, dict) and bool(checks) and checks == original
                 and all(binary(score) for score in checks.values())
                 and all(binary(score) for score in original.values()))
-    if isinstance(original, dict) and not matching:
+    if isinstance(original, dict) and (not matching or row['status'] != 'complete'):
         row['original'] = original
         if 'checks' not in row:
             row['display_checks'] = {'unvalidated_original_checks': original}
@@ -222,7 +223,7 @@ def check_tables(text, manifest, rows, report, verified):
                 score_label = 'Unvalidated original: ' + str(original[name]) if name in original else 'Not graded'
                 if row['status'] == 'complete':
                     problems.append('Not graded: ' + name)
-            if name in original and name in checks:
+            if name in original and name in checks and row['status'] == 'complete':
                 score_label = f"{score_label}; sealed original: {original[name]}"
             reason = observed
             if not isinstance(observed, str) or not observed.strip():
