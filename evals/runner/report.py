@@ -81,8 +81,9 @@ def trial_output(run, row, manifest, receipts):
     row['observed_items'] = {}
     row['original'] = {}
     original = None
-    files = set(job.rglob('result.json'))
-    files.update(run / key for key in receipts if key.startswith(f'jobs/{name}/') and key.endswith('/result.json'))
+    files = set(job.glob('*/result.json'))
+    files.update(run / key for key in receipts if key.startswith(f'jobs/{name}/')
+                 and key.count('/') == 3 and key.endswith('/result.json'))
     issue = None
     for file in files:
         if file.resolve() != file or not file.is_relative_to(job):
