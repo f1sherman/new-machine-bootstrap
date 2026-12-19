@@ -82,7 +82,9 @@ def trial_output(run, row, manifest, receipts):
             continue
         if isinstance(value, dict) and value.get('task_name'):
             trials.add(file.parent)
-            if 'checks' not in row and value.get('verifier_result'):
+            if receipts.get(str(file.relative_to(run))) != digest(file):
+                return 'Trial result missing from receipts or changed after sealing. Observations withheld.'
+            if 'checks' not in row and isinstance(value.get('verifier_result'), dict):
                 row['display_checks'] = {'unvalidated_original_checks': value['verifier_result'].get('rewards')}
     if len(trials) != 1:
         row['display_checks'] = row.get('checks', 'Unavailable')
@@ -234,13 +236,18 @@ def render(run, output):
         with redirect_stdout(io.StringIO()):
             audit(run)
         verified, audit_note = True, 'Read-only audit passed.'
-    except (ValueError, OSError, KeyError) as error:
+    except (ValueError, OSError, KeyError, AttributeError) as error:
         audit_note = 'Not verified: ' + str(error)
     complete = verified and all(row.get('status') == 'complete' for row in rows)
     separate = manifest.get('result_contract') == 'task-cost-v1'
     cost_known = complete and all(row.get('cost', {}).get('status') == 'complete' for row in rows)
     receipt_file = run / 'receipts.json'
-    receipts = json.loads(receipt_file.read_text()) if receipt_file.is_file() else {}
+    try:
+        receipts = json.loads(receipt_file.read_text())
+    except (ValueError, OSError):
+        receipts = {}
+    if not isinstance(receipts, dict):
+        receipts = {}
     for row in rows:
         row['output'] = trial_output(run, row, manifest, receipts)
     template = run / 'inputs/source' / TEMPLATE

@@ -123,6 +123,11 @@ class ReportTests(unittest.TestCase):
         self.assertIn('Unvalidated original: 1</strong>: Recovered file contained TSV.', text)
         self.assertNotIn('<code>task</code> — <strong>Unvalidated original: 0', text)
         self.assertEqual(text.count('<code>extra</code> — <strong>Not graded</strong>'), 2)
+        result = trial / 'result.json'
+        original = result.read_bytes()
+        save(result, {'task_name': 'fixture', 'verifier_result': {'rewards': {'invented': 1}}})
+        self.assertNotIn('invented', render(run, run / 'changed-score').read_text())
+        result.write_bytes(original)
         save(assessment, {'observations': {'task': 'Unsealed replacement'}})
         self.assertNotIn('Unsealed replacement', render(run, run / 'changed').read_text())
         other = trial.parent / 'other/verifier/assessment.json'
@@ -145,6 +150,8 @@ class ReportTests(unittest.TestCase):
         text = render(run, run / 'preview').read_text()
         self.assertIn('unstarted', text)
         self.assertEqual(text.count('<code>task</code> — <strong>Unvalidated original:'), 2)
+        (run / 'receipts.json').write_text('{')
+        self.assertIn('Observations withheld', render(run, run / 'truncated').read_text())
         report['results'] += report['results']
         save(run / 'report.json', report)
         with self.assertRaisesRegex(ValueError, 'Duplicate recorded trial'):
