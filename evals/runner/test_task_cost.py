@@ -7,6 +7,7 @@ import copy
 import io
 import json
 import unittest
+from unittest.mock import patch
 
 import toml
 
@@ -16,7 +17,7 @@ from evals.runner.suite import modes
 
 
 class TaskCostTests(unittest.TestCase):
-    def fixture(self, unknown=True):
+    def fixture(self, unknown=True, executable=False):
         source = test_suite.SuiteTests()
         source.setUp()
         self.addCleanup(source.doCleanups)
@@ -52,6 +53,11 @@ class TaskCostTests(unittest.TestCase):
         usage = {'input': 10, 'output': 3, 'cacheRead': 2, 'cacheWrite': 1}
         for index, row in enumerate(manifest['matrix']):
             trial = output / 'jobs' / f"run-{index}-{manifest['owner'][:8]}" / 'trial'
+            if executable and index == 0:
+                script = trial / 'artifacts/script'
+                script.parent.mkdir(parents=True)
+                script.write_text('exit 0\n')
+                script.chmod(0o755)
             agent = trial / 'agent'
             aux = agent / 'auxiliary'
             ledger = agent / 'pi/sessions'
@@ -119,6 +125,98 @@ class TaskCostTests(unittest.TestCase):
     def audit(self, output):
         with redirect_stdout(io.StringIO()):
             run.audit(output)
+
+    def test_audit_rejects_mode_and_empty_directory_changes_with_identical_bytes(self):
+        output, manifest = self.fixture(unknown=False, executable=True)
+        artifacts = output / 'jobs' / f"run-0-{manifest['owner'][:8]}" / 'trial/artifacts'
+        script = artifacts / 'script'
+        self.audit(output)
+        original = (output / 'receipts.json').read_bytes()
+        next_trial = output / 'jobs/next/trial'
+        run.save(next_trial / 'result.json', {})
+        (next_trial / 'artifacts').mkdir()
+        script.chmod(0o644)
+        with self.assertRaisesRegex(ValueError, 'before resealing'):
+            run.seal(output)
+        self.assertEqual((output / 'receipts.json').read_bytes(), original)
+        with self.assertRaisesRegex(ValueError, 'Artifact paths or modes changed'):
+            self.audit(output)
+        script.chmod(0o755)
+        run.seal(output)
+        (artifacts / 'checkout').mkdir()
+        with self.assertRaisesRegex(ValueError, 'before resealing'):
+            run.seal(output)
+        with self.assertRaisesRegex(ValueError, 'Artifact paths or modes changed'):
+            self.audit(output)
+
+    def test_absent_naming_requires_explicit_bb_case_and_matching_native_tools(self):
+        output, manifest = self.fixture(unknown=False)
+        row = manifest['matrix'][0]
+        job = output / 'jobs' / f"run-0-{manifest['owner'][:8]}"
+        agent = job / 'trial/agent'
+        proof = json.loads((agent / 'native-resources.json').read_text())
+        proof['tools'] = [{'name': 'bash'}, {'name': 'read'}]
+        run.save(agent / 'native-resources.json', proof)
+        (agent / 'auxiliary').rename(output / 'saved-auxiliary')
+
+        def collect():
+            return run.collect(job, row, manifest['image_pins'][row['case']], manifest['sidecar_image'])
+
+        with self.assertRaisesRegex(ValueError, 'Missing native session-naming'):
+            collect()
+        manifest['inventory']['cases'][row['case_id']]['session_naming'] = 'disabled-in-bb'
+        run.save(output / 'manifest.json', manifest)
+        result = collect()
+        self.assertEqual(result['cost']['usage'], result['usage'])
+        self.assertEqual(result['auxiliary'], [])
+        proof['tools'].append({'name': 'set_session_name'})
+        run.save(agent / 'native-resources.json', proof)
+        with self.assertRaisesRegex(ValueError, 'contradict disabled'):
+            collect()
+
+    def test_replayed_prefix_and_ungraded_row_do_not_repeat_or_skip_later_draws(self):
+        output, manifest = self.fixture(unknown=False)
+        results = json.loads((output / 'report.json').read_text())['results']
+        jobs = [output / 'jobs' / f"run-{i}-{manifest['owner'][:8]}" for i in range(len(results))]
+        approval = json.loads((output / 'approval.json').read_text())
+        run.save(output / 'continuation.json', {'manifest_sha256': approval['manifest_sha256'],
+            'records': [{'files': run.hashes(jobs[0]), 'regrade': results[0],
+                         'original_rewards': None, 'original_error': 'RewardFileNotFoundError'}]})
+        approval.update(continuation_sha256=run.digest(output / 'continuation.json'), trial_count=len(jobs) - 1)
+        run.save(output / 'approval.json', approval)
+        trial = jobs[1] / 'trial'
+        result = json.loads((trial / 'result.json').read_text())
+        result.update(exception_info={'exception_type': 'RewardFileNotFoundError'}, verifier_result=None)
+        run.save(trial / 'result.json', result)
+        run.save(trial / 'verifier/assessment.json', {'status': 'ungraded', 'incomplete': 'Ambiguous target'})
+        for job in jobs[1:]:
+            job.rename(output / job.name)
+        launched = []
+
+        def harbor(command, env, log):
+            name = command[command.index('--job-name') + 1]
+            launched.append(name)
+            (output / name).rename(output / 'jobs' / name)
+
+        with patch.dict(run.os.environ, {'OPENAI_API_KEY': 'fixture-only'}), \
+                patch.object(run, 'run_harbor', side_effect=harbor), \
+                patch.object(run, 'docker_environment', return_value={'PATH': '/usr/bin'}), \
+                patch.object(run.socket, 'getaddrinfo', return_value=[(2, 1, 6, '', ('203.0.113.1', 443))]), \
+                self.assertRaisesRegex(SystemExit, 'ungraded trials'):
+            run.execute(output, manifest, build=False)
+        self.assertEqual(launched, [job.name for job in jobs[1:]])
+        saved = json.loads((output / 'report.json').read_text())['results']
+        self.assertEqual(saved[0], results[0])
+        self.assertEqual(saved[1]['status'], 'ungraded')
+        self.assertIsNone(saved[1]['passed'])
+        self.assertNotIn('checks', saved[1])
+        self.assertEqual(saved[2:], results[2:])
+        with self.assertRaises(run.IncompleteRun):
+            self.audit(output)
+        for record in ({'incomplete': 'Setup failed'}, {'status': 'ungraded', 'checks': {}, 'incomplete': 'bad'}):
+            run.save(trial / 'verifier/assessment.json', record)
+            with self.assertRaisesRegex(ValueError, 'Harbor trial failed'):
+                self.refresh(output, manifest)
 
     def test_normal_cancellation_accepts_task_grade_but_never_invents_cost(self):
         output, manifest = self.fixture()

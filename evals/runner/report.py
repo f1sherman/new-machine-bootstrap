@@ -112,7 +112,19 @@ def render(run, output):
     run = run.resolve()
     manifest = json.loads((run / 'manifest.json').read_text())
     report = json.loads((run / 'report.json').read_text()) if (run / 'report.json').exists() else {'results': [], 'errors': []}
+    replay_file = run / 'continuation.json'
+    replay = json.loads(replay_file.read_text())['records'] if replay_file.exists() else []
+    if replay and not report['results'] and not report['errors']:
+        report['results'] = [record['regrade'] for record in replay]
     rows = observations(manifest, report)
+    for row, record in zip(rows, replay):
+        if 'history' in record:
+            row['prior_attempt'] = {'grades': record['history'], 'regrade_trial': record['regrade_trial']}
+            continue
+        row['prior_attempt'] = {'original_checks': (record['original_rewards'] or {}).get('rewards'),
+                                'original_error': record['original_error'], 'source': 'saved candidate, regraded',
+                                'previous_status': record.get('previous_status'),
+                                'previous_error': record.get('previous_error')}
     verified, audit_note = False, 'Not audited.'
     try:
         with redirect_stdout(io.StringIO()):
@@ -170,10 +182,12 @@ def render(run, output):
         wording = [{'CONDITION_NAME': name, 'CONDITION_WORDING': (run / f'{name}.md').read_text()}
                    for name in manifest['condition_hashes']]
     text = repeat(text, 'wording block', wording)
+    for row in rows:
+        row['score_label'] = ('Regraded ' if 'prior_attempt' in row else '') + row['status']
     result_row = '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{RESULT_VALUE}}</td></tr>'
     text = text.replace(result_row, ''.join(fill(result_row, {
         'CONDITION_NAME': f"{row.get('block', 'legacy')} / {row.get('case_id', row['case'])} / r{row['repeat']} / {row['condition']}",
-        'RESULT_VALUE': row['status'] + ' ' + json.dumps(row['display_checks'])
+        'RESULT_VALUE': row['score_label'] + ' ' + json.dumps(row['display_checks'])
             + ('; total cost: ' + row.get('cost', {}).get('status', 'unverified') if separate else '')}) for row in rows))
     cost_row = '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{COST_VALUE}}</td></tr>'
     costs = []
@@ -207,7 +221,8 @@ def render(run, output):
         section = repeat(case_template, 'saved run', [{
             'RUN_LABEL': f"{row.get('block', 'legacy')} / {row['condition']} / repetition {row['repeat']}",
             'RUN_ID': str(key(row)),
-            'RUN_REASON': json.dumps({'status': row['status'], 'original_checks': row['display_checks'],
+            'RUN_REASON': json.dumps({'status': row['status'], 'prior_attempt': row.get('prior_attempt'),
+                'regraded_checks' if 'prior_attempt' in row else 'original_checks': row['display_checks'],
                 'error': row.get('error'), 'superseded_scores': row.get('regrades', []),
                 'auxiliary': [{k: v for k, v in call.items()
                                if row.get('passed') or k != 'usage'}
@@ -219,7 +234,7 @@ def render(run, output):
         table_row = '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{CASE_VALUE}}</td></tr>'
         section = section.replace(table_row, ''.join(fill(table_row, {
             'CONDITION_NAME': f"{row.get('block', 'legacy')} / {row['condition']} / r{row['repeat']}",
-            'CASE_VALUE': row['status'] + ' ' + json.dumps(row['display_checks'])
+            'CASE_VALUE': row['score_label'] + ' ' + json.dumps(row['display_checks'])
                 + ('; total cost: ' + row.get('cost', {}).get('status', 'unverified') if separate else '')}) for row in case_rows))
         section = fill(section, {'CASE_KEY': f'case-{index:03d}', 'CASE_TITLE': case,
             'CASE_METADATA': json.dumps(metadata.get('coverage', [])),
@@ -228,9 +243,9 @@ def render(run, output):
                 'Only the listed behavior/check links are credited.' if metadata else
                 'Historical case; consult its original purpose record.'),
             'CASE_INPUT_LABEL': 'Frozen task', 'CASE_INPUT': (task / 'instruction.md').read_text(),
-            'CASE_GRADING': 'Original named binary checks. Native tools/results and verifier observations are below.',
+            'CASE_GRADING': 'Named binary checks. Replays show the prior attempt separately. Native tools, results and verifier observations follow.',
             'CASE_RESULT': 'All planned rows are listed, including incomplete and unstarted rows.',
-            'CASE_TABLE_CAPTION': 'Original observations', 'CASE_METRIC': 'Status and checks'})
+            'CASE_TABLE_CAPTION': 'Observed grades', 'CASE_METRIC': 'Status and checks'})
         sections.append(section)
     text = left + ''.join(sections) + right
     calibration_file = run / 'calibration.json'
@@ -265,7 +280,7 @@ def render(run, output):
             'No savings claim' if separate or not complete else 'Successful matched main-agent usage'),
         'COST_METRIC': 'Current and alternative native usage',
         'RESULTS_SUMMARY': audit_note + ' Passing ablations are valid observations. No automatic removal follows.',
-        'RESULTS_CAPTION': 'Every condition and repetition', 'RESULT_METRIC': 'Status and original checks',
+        'RESULTS_CAPTION': 'Every condition and repetition', 'RESULT_METRIC': 'Status and checks',
         'DECISION': 'No automatic disposition. Review complete native evidence and coverage with the parent. '
             'Draft migration remains unadmitted until a complete reviewed pilot and published report are accepted.',
         'SOURCE_NOTE': f"Source {manifest.get('source_commit', 'historical')}; manifest SHA-256 {digest(run / 'manifest.json')}; "
