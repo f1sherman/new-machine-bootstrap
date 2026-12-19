@@ -104,8 +104,96 @@ def native_output(run, row):
         'turn_start_events': turn_starts, 'model_turn_limit': manifest.get('max_turns')}))
     assessment = trial / 'verifier/assessment.json'
     if assessment.is_file():
-        lines += ['Verifier observations:', assessment.read_text()]
+        raw = assessment.read_text()
+        lines += ['Verifier observations:', raw]
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            data = None
+        if isinstance(data, dict) and isinstance(data.get('observations'), dict):
+            row['observed_items'] = data['observations']
     return '\n'.join(lines) or 'No readable text or tool evidence is available.'
+
+
+def check_tables(text, manifest, rows, report):
+    # Frozen templates describe these loops in prose rather than naming their starts.
+    for prefix, name in [('every defined check', 'check'), ('each distinct failure', 'next step'),
+                         ('each check', 'run check')]:
+        text = re.sub('<!-- Repeat for ' + prefix + '[^>]*-->', '<!-- Repeat ' + name + ' -->', text)
+    definitions, gaps, incomplete, results = {}, [], [], []
+    cases = manifest.get('inventory', {}).get('cases', {})
+    for row in rows:
+        case = row.get('case_id', row['case'])
+        metadata = cases.get(case, {})
+        specs = metadata.get('check_definitions', {})
+        checks = row.get('checks', {})
+        names = {name for link in metadata.get('coverage', []) for name in link['checks']}
+        row['details'] = []
+        areas = {'outcome': [], 'protocol': [], 'safety': []}
+        label = f"{row.get('block', 'legacy')} / {case} / r{row['repeat']} / {row['condition']}"
+        problems = []
+        if row['status'] != 'complete':
+            incomplete.append(f"{label}: {row['status']} {row.get('error', '')}")
+            problems.append(row['status'])
+        missing, failed = [], []
+        for name in sorted(names | checks.keys() | specs.keys()):
+            spec = specs.get(name, {})
+            area = spec.get('area', 'Unclassified')
+            definitions[case, name] = {'CHECK_ID': name, 'CHECK_AREA': area,
+                'CHECK_MEANING': case + ': ' + spec.get('meaning', 'No definition supplied.'),
+                'CHECK_PASS_CRITERIA': spec.get('criteria', 'Consult the frozen verifier; no criteria supplied.')}
+            score = checks.get(name) if row['status'] == 'complete' else None
+            observed = row.get('observed_items', {}).get(name)
+            if score is None:
+                reason = 'No validated score for this check.'
+                if row['status'] == 'complete':
+                    problems.append('Not graded: ' + name)
+            elif not isinstance(observed, str) or not observed.strip():
+                reason = 'No item observation supplied. Inspect the saved evidence before drawing a conclusion.'
+                missing.append(name)
+            else:
+                reason = observed
+            if score == 0:
+                failed.append(name)
+            row['details'].append({'CHECK_ID': name, 'CHECK_SCORE': 'Not graded' if score is None else score,
+                                   'CHECK_REASON': reason})
+            if area in areas and score is not None:
+                areas[area].append(score)
+        status = ('Regraded ' if 'prior_attempt' in row else '') + row['status']
+        result = {'CONDITION_NAME': label, 'RESULT_VALUE': status + ' ' + json.dumps(row['display_checks'])}
+        for area, scores in areas.items():
+            result[area.upper() + '_RESULTS'] = f'{sum(scores)}/{len(scores)}' if scores else 'No classified grades'
+        results.append(result)
+        if failed:
+            problems.append('Zero scores: ' + ', '.join(failed))
+        if missing:
+            problems.append('Missing observations: ' + ', '.join(missing))
+        if problems:
+            gaps.append({'AFFECTED_CHECKS_AND_RUNS': label, 'OBSERVED_PROBLEM': '; '.join(problems),
+                'RECOMMENDED_ACTION': 'Review the original evidence. Regrade affected saved outputs across conditions if the verifier was wrong.',
+                'SUCCESS_EVIDENCE': 'Each check has a supported grade and an observed result, or an explicit evidence gap.'})
+    if not gaps:
+        gaps.append({'AFFECTED_CHECKS_AND_RUNS': 'All runs', 'OBSERVED_PROBLEM': 'Review required.',
+                     'RECOMMENDED_ACTION': 'Compare each observation with the saved evidence.',
+                     'SUCCESS_EVIDENCE': 'The evidence supports each grade.'})
+    start = text.rindex('<tr>', 0, text.index('{{RESULT_VALUE}}'))
+    end = text.index('</tr>', start) + len('</tr>')
+    text = text[:start] + ''.join(fill(text[start:end], item) for item in results) + text[end:]
+    text = repeat(text, 'check', definitions.values())
+    text = repeat(text, 'next step', gaps)
+    errors = [str(item.get('error')) for item in report['errors'] if item.get('phase') == 'image-prebuild']
+    return fill(text, {'OVERALL_PASS_RULE': 'A completed run passes only if all returned binary checks are 1. Missing or incomplete runs are not passes. Area counts show ones / graded checks, not overall success.',
+        'GRADER_ERRORS': 'Grader defects require review. An incomplete run is not a behavioral failure.',
+        'OTHER_INCOMPLETE_RUNS': f'{len(incomplete)} of {len(rows)} rows incomplete or unstarted. ' + '; '.join(errors + incomplete)})
+
+
+def saved_runs(template, values):
+    left, body, right = block(template, 'saved run')
+    runs = []
+    for value in values:
+        detail = repeat(body, 'run check', value['details']) if '<!-- Repeat run check -->' in body else body
+        runs.append(fill(detail, value))
+    return left + ''.join(runs) + right
 
 
 def render(run, output):
@@ -169,6 +257,10 @@ def render(run, output):
     if not wording:
         wording = [{'CONDITION_NAME': name, 'CONDITION_WORDING': (run / f'{name}.md').read_text()}
                    for name in manifest['condition_hashes']]
+    for row in rows:
+        row['output'] = native_output(run, row)
+    if '{{OVERALL_PASS_RULE}}' in text:
+        text = check_tables(text, manifest, rows, report)
     text = repeat(text, 'wording block', wording)
     result_row = '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{RESULT_VALUE}}</td></tr>'
     text = text.replace(result_row, ''.join(fill(result_row, {
@@ -204,7 +296,7 @@ def render(run, output):
         sample = case_rows[0]
         metadata = manifest.get('inventory', {}).get('cases', {}).get(case, {})
         task = run / 'tasks' / sample['condition'] / sample['case']
-        section = repeat(case_template, 'saved run', [{
+        section = saved_runs(case_template, [{'details': row.get('details', []),
             'RUN_LABEL': f"{row.get('block', 'legacy')} / {row['condition']} / repetition {row['repeat']}",
             'RUN_ID': str(key(row)),
             'RUN_REASON': json.dumps({'status': row['status'], 'original_checks': row['display_checks'],
@@ -215,7 +307,7 @@ def render(run, output):
                 'cost': row.get('cost') if row.get('passed') else
                         {'status': row.get('cost', {}).get('status', 'unverified')},
                 'main_usage': row.get('usage') if row.get('passed') else 'Failure usage stays private'}),
-            'RUN_OUTPUT': native_output(run, row)} for row in case_rows])
+            'RUN_OUTPUT': row['output']} for row in case_rows])
         table_row = '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{CASE_VALUE}}</td></tr>'
         section = section.replace(table_row, ''.join(fill(table_row, {
             'CONDITION_NAME': f"{row.get('block', 'legacy')} / {row['condition']} / r{row['repeat']}",

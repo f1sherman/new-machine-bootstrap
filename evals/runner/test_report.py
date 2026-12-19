@@ -80,6 +80,26 @@ class ReportTests(unittest.TestCase):
                     self.assertIn('&quot;task&quot;: 0', text)
                 self.assertEqual(before, (run / 'report.json').read_bytes())
 
+    def test_check_observations_stay_with_their_trial_and_missing_evidence_is_not_inferred(self):
+        run = self.fixture()
+        manifest = json.loads((run / 'manifest.json').read_text())
+        manifest['inventory'] = {'cases': {'fixture': {'provenance': 'synthetic', 'check_definitions': {
+            'task': {'area': 'outcome', 'meaning': 'Export format', 'criteria': 'The file contains TSV.'},
+            'optional': {'area': 'safety', 'meaning': 'Protected file', 'criteria': 'File is intact.'}}}}}
+        save(run / 'manifest.json', manifest)
+        for index, observation in [(0, 'File contained <TSV>.'), (2, 'File contained CSV.')]:
+            save(run / f'jobs/run-{index}-syntheti/trial/verifier/assessment.json',
+                 {'observations': {'task': observation}})
+        seal(run)
+        text = render(run, run / 'preview').read_text()
+        self.assertIn('The file contains TSV.', text)
+        self.assertIn('<code>task</code> — <strong>1</strong>: File contained &lt;TSV&gt;.', text)
+        self.assertIn('<code>task</code> — <strong>0</strong>: File contained CSV.', text)
+        self.assertEqual(text.count('<strong>1</strong>: No item observation supplied'), 1)
+        self.assertEqual(text.count('<code>optional</code> — <strong>Not graded</strong>'), 3)
+        self.assertEqual(text.count('<td>1/1</td>'), 2)
+        self.assertEqual(text.count('<td>0/1</td>'), 1)
+
     def test_unstarted_rows_remain_visible_and_duplicate_rows_fail(self):
         run = self.fixture()
         report = json.loads((run / 'report.json').read_text())
