@@ -91,7 +91,9 @@ def trial_output(run, row, manifest, receipts):
             value = json.loads(file.read_text())
         except (ValueError, OSError):
             continue
-        if isinstance(value, dict) and value.get('task_name'):
+        if isinstance(value, dict) and 'task_name' in value:
+            if value['task_name'] != row['case']:
+                return 'Trial task does not match the planned case. Observations withheld.'
             trials.add(file.parent)
             if isinstance(value.get('verifier_result'), dict):
                 original = value['verifier_result'].get('rewards')
@@ -194,7 +196,9 @@ def check_tables(text, manifest, rows, report, verified):
             if not isinstance(spec, dict) or not all(isinstance(value, str) for value in spec.values()):
                 problems.append('Invalid definition: ' + name)
                 spec = {}
-            area = spec.get('area', 'Unclassified')
+            if 'area' in spec and spec['area'] not in areas:
+                problems.append('Invalid area for ' + name + ': ' + spec['area'])
+            area = spec.get('area') if spec.get('area') in areas else 'Unclassified'
             definitions[case, name] = {'CHECK_ID': name, 'CHECK_AREA': area,
                 'CHECK_MEANING': case + ': ' + spec.get('meaning', 'No definition supplied.'),
                 'CHECK_PASS_CRITERIA': spec.get('criteria', 'Consult the frozen verifier; no criteria supplied.')}
