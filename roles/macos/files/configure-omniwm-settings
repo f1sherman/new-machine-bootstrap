@@ -133,6 +133,7 @@ class SettingsDocument
 
   def reconcile!(rule_targets:, activate_assignments: false)
     @data["general"]["ipcEnabled"] = true
+    @data["general"]["updateChecksEnabled"] = false
     @data["workspaceBar"].merge!(
       "enabled" => true, "position" => "belowMenuBar", "reserveLayoutSpace" => false,
       "autoHide" => true, "edgeReveal" => false, "windowLevel" => "floating",
