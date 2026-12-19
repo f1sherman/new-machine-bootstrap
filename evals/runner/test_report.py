@@ -112,6 +112,22 @@ class ReportTests(unittest.TestCase):
         self.assertIn('Unvalidated report: 1; sealed original: 0</strong>: File contained CSV.', altered)
         self.assertNotIn('<td>1/1</td>', altered)
 
+    def test_changed_matrix_cannot_reassign_trial_observations(self):
+        run = self.fixture()
+        results = json.loads((run / 'report.json').read_text())['results']
+        for row in results:
+            save(run / row['evidence'] / 'verifier/assessment.json',
+                 {'observations': {'task': 'Output from ' + row['condition']}})
+        seal(run)
+        manifest = json.loads((run / 'manifest.json').read_text())
+        matrix = manifest['matrix']
+        matrix[0], matrix[1] = matrix[1], matrix[0]
+        save(run / 'manifest.json', manifest)
+        text = render(run, run / 'swapped').read_text()
+        self.assertNotIn('Output from ', text)
+        self.assertNotIn('Native settlement:', text)
+        self.assertIn('Unverified manifest. Observations withheld.', text)
+
     def test_recovery_uses_only_its_own_assessment_without_native_output(self):
         run = self.fixture(incomplete=True)
         report = json.loads((run / 'report.json').read_text())

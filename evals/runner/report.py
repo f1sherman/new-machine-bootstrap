@@ -1,6 +1,7 @@
 """Render a private standalone HTML preview; never publish or change scores."""
 import argparse
 from contextlib import redirect_stdout
+from hashlib import sha256
 from html import escape
 import io
 import json
@@ -75,10 +76,6 @@ def trial_output(run, row, manifest, receipts, report_sealed):
     job = run / 'jobs' / name
     if name not in (expected, expected + '-setup-recovery') or job.resolve() != job:
         raise ValueError('Invalid retained job path')
-    row['display_checks'] = row.get('checks', 'Unavailable')
-    row['trial_verified'] = False
-    row['observed_items'] = {}
-    row['original'] = {}
     recovery = run / 'jobs' / (expected + '-setup-recovery')
     if not report_sealed and (name != expected or recovery.exists()):
         return 'Recovery selection could not be verified. Observations withheld.'
@@ -289,7 +286,9 @@ def saved_runs(template, values):
 
 def render(run, output):
     run = run.resolve()
-    manifest = json.loads((run / 'manifest.json').read_text())
+    manifest_bytes = (run / 'manifest.json').read_bytes()
+    manifest = json.loads(manifest_bytes)
+    manifest_hash = sha256(manifest_bytes).hexdigest()
     report = json.loads((run / 'report.json').read_text()) if (run / 'report.json').exists() else {'results': [], 'errors': []}
     rows = observations(manifest, report)
     verified, audit_note = False, 'Not audited.'
@@ -307,8 +306,12 @@ def render(run, output):
     if not isinstance(receipts, dict):
         receipts = {}
     report_sealed = (run / 'report.json').is_file() and receipts.get('report.json') == digest(run / 'report.json')
+    manifest_sealed = receipts.get('manifest.json') == manifest_hash
     for row in rows:
-        row['output'] = trial_output(run, row, manifest, receipts, report_sealed)
+        row.update(display_checks=row.get('checks', 'Unavailable'), trial_verified=False,
+                   observed_items={}, original={})
+        row['output'] = (trial_output(run, row, manifest, receipts, report_sealed) if manifest_sealed
+                         else 'Unverified manifest. Observations withheld.')
     if verified and not all(row['trial_verified'] for row in rows):
         verified, audit_note = False, 'Not verified: missing or inconsistent sealed trial evidence.'
     complete = verified and all(row.get('status') == 'complete' for row in rows)
@@ -444,7 +447,7 @@ def render(run, output):
         'RESULTS_CAPTION': 'Every condition and repetition', 'RESULT_METRIC': 'Status and original checks',
         'DECISION': 'No automatic disposition. Review complete native evidence and coverage with the parent. '
             'Draft migration remains unadmitted until a complete reviewed pilot and published report are accepted.',
-        'SOURCE_NOTE': f"Source {manifest.get('source_commit', 'historical')}; manifest SHA-256 {digest(run / 'manifest.json')}; "
+        'SOURCE_NOTE': f"Source {manifest.get('source_commit', 'historical')}; manifest SHA-256 {manifest_hash}; "
             f"template SHA-256 {digest(template)}. Private preview only. The parent owns safe disclosure, static publication, "
             'exact PR-head attestation, publisher receipt, and readable hosted delivery. Provider reasoning is excluded.'}
     text = fill(text, values)
@@ -455,7 +458,7 @@ def render(run, output):
     file = output / 'report.html'
     file.write_text(text)
     save(output / 'report-receipt.json', {'source_commit': manifest.get('source_commit'),
-        'manifest_sha256': digest(run / 'manifest.json'), 'template_sha256': digest(template),
+        'manifest_sha256': manifest_hash, 'template_sha256': digest(template),
         'html_sha256': digest(file), 'audited_complete': complete,
         'cost_status': ('complete' if cost_known else 'unknown') if separate else 'historical main-only',
         'publication': 'not performed'})
