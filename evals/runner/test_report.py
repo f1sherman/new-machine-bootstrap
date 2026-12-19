@@ -74,6 +74,7 @@ class ReportTests(unittest.TestCase):
                     self.assertIn('no guidance disposition', text)
                     self.assertIn('Synthetic infrastructure error', text)
                     self.assertIn('unvalidated_original_checks', text)
+                    self.assertIn('<code>task</code> — <strong>Unvalidated original: 0</strong>', text)
                     self.assertIn('&quot;task&quot;: 0', text)
                 else:
                     self.assertIn('Complete audited matrix', text)
@@ -90,7 +91,8 @@ class ReportTests(unittest.TestCase):
         results = json.loads((run / 'report.json').read_text())['results']
         for index, observation in [(0, 'File contained <TSV>.'), (2, 'File contained CSV.')]:
             trial = run / results[index]['evidence']
-            save(trial / 'verifier/assessment.json', {'observations': {'task': observation}})
+            save(trial / 'verifier/assessment.json', {'observations': {
+                'task': observation, 'optional': 'Protected file contained two lines.'}})
         seal(run)
         text = render(run, run / 'preview').read_text()
         self.assertIn('The file contains TSV.', text)
@@ -98,6 +100,7 @@ class ReportTests(unittest.TestCase):
         self.assertIn('<code>task</code> — <strong>0</strong>: File contained CSV.', text)
         self.assertEqual(text.count('<strong>1</strong>: No item observation supplied'), 1)
         self.assertEqual(text.count('<code>optional</code> — <strong>Not graded</strong>'), 3)
+        self.assertEqual(text.count('Not graded</strong>: Protected file contained two lines.'), 2)
         self.assertEqual(text.count('<td>1/1</td>'), 2)
         self.assertEqual(text.count('<td>0/1</td>'), 1)
 

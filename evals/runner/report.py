@@ -68,20 +68,20 @@ def native_output(run, row):
     evidence = row.get('evidence')
     if not evidence:
         job = run / 'jobs' / f"run-{row['_index']}-{manifest['owner'][:8]}"
-        found = list(job.rglob('pi.txt'))
-        if len(found) != 1:
-            return 'No native output recorded for this row.'
-        trial = found[0].parent.parent
+        trials = {file.parent.parent for pattern in ('agent/pi.txt', 'verifier/assessment.json')
+                  for file in job.rglob(pattern)}
+        if len(trials) != 1:
+            return 'No unique native trial recorded for this row.'
+        trial = trials.pop()
     else:
         trial = (run / evidence).resolve()
     if not trial.is_relative_to(run):
         return 'Original evidence path is unavailable in this retained run.'
     file = trial / 'agent/pi.txt'
-    if not file.is_file():
-        return 'Native output is unavailable.'
-    lines = []
+    events = file.read_text().splitlines() if file.is_file() else []
+    lines = [] if events else ['Native output is unavailable.']
     turn_starts, settlement = 0, None
-    for line in file.read_text().splitlines():
+    for line in events:
         try:
             event = json.loads(line)
         except ValueError:
@@ -101,7 +101,7 @@ def native_output(run, row):
             elif part.get('type') == 'toolCall':
                 lines.append('tool ' + part.get('name', '') + ': ' + json.dumps(part.get('arguments', {})))
     lines.append('Native settlement: ' + json.dumps({'aborted': settlement,
-        'turn_start_events': turn_starts, 'model_turn_limit': manifest.get('max_turns')}))
+        'turn_start_events': turn_starts if events else None, 'model_turn_limit': manifest.get('max_turns')}))
     assessment = trial / 'verifier/assessment.json'
     if assessment.is_file():
         raw = assessment.read_text()
@@ -127,7 +127,11 @@ def check_tables(text, manifest, rows, report):
         metadata = cases.get(case, {})
         specs = metadata.get('check_definitions', {})
         checks = row.get('checks', {})
-        names = {name for link in metadata.get('coverage', []) for name in link['checks']}
+        display = row['display_checks']
+        original = display.get('unvalidated_original_checks') if isinstance(display, dict) else None
+        if not isinstance(original, dict):
+            original = {}
+        names = {name for link in metadata.get('coverage', []) for name in link['checks']} | original.keys()
         row['details'] = []
         areas = {'outcome': [], 'protocol': [], 'safety': []}
         label = f"{row.get('block', 'legacy')} / {case} / r{row['repeat']} / {row['condition']}"
@@ -144,18 +148,19 @@ def check_tables(text, manifest, rows, report):
                 'CHECK_PASS_CRITERIA': spec.get('criteria', 'Consult the frozen verifier; no criteria supplied.')}
             score = checks.get(name) if row['status'] == 'complete' else None
             observed = row.get('observed_items', {}).get(name)
+            score_label = score
             if score is None:
-                reason = 'No validated score for this check.'
+                score_label = 'Unvalidated original: ' + str(original[name]) if name in original else 'Not graded'
                 if row['status'] == 'complete':
                     problems.append('Not graded: ' + name)
-            elif not isinstance(observed, str) or not observed.strip():
+            reason = observed
+            if not isinstance(observed, str) or not observed.strip():
                 reason = 'No item observation supplied. Inspect the saved evidence before drawing a conclusion.'
-                missing.append(name)
-            else:
-                reason = observed
+                if score is not None:
+                    missing.append(name)
             if score == 0:
                 failed.append(name)
-            row['details'].append({'CHECK_ID': name, 'CHECK_SCORE': 'Not graded' if score is None else score,
+            row['details'].append({'CHECK_ID': name, 'CHECK_SCORE': score_label,
                                    'CHECK_REASON': reason})
             if area in areas and score is not None:
                 areas[area].append(score)
