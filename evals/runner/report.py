@@ -146,7 +146,8 @@ def render(run, output):
     text = template.read_text()
     # Remove the template's author instructions, not its visible section structure.
     text = re.sub(r'<!--.*?-->', '', text, count=1, flags=re.DOTALL)
-    text = repeat(text, 'round section', [{'ROUND_NAME': 'Frozen comparison',
+    baseline = manifest.get('selection', {}).get('mode') == 'baseline'
+    text = repeat(text, 'round section', [{'ROUND_NAME': 'Baseline only' if baseline else 'Frozen comparison',
         'ROUND_DESCRIPTION': f"{len(rows)} planned rows. {audit_note} Every original row remains visible."}])
     wording = []
     bases = set()
@@ -162,6 +163,8 @@ def render(run, output):
         purpose = run / 'inputs/source' / entry['purpose']
         wording.append({'CONDITION_NAME': item['guidance_id'] + ' purpose and coverage',
                         'CONDITION_WORDING': purpose.read_text()})
+        if baseline:
+            continue
         wording.append({'CONDITION_NAME': item['guidance_id'],
             'CONDITION_WORDING': 'Current source: ' + selected.read_text()
                 + '\nWithout removes only this registered source unit and its compiled projections. '
@@ -170,9 +173,21 @@ def render(run, output):
         wording = [{'CONDITION_NAME': name, 'CONDITION_WORDING': (run / f'{name}.md').read_text()}
                    for name in manifest['condition_hashes']]
     text = repeat(text, 'wording block', wording)
-    result_row = '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{RESULT_VALUE}}</td></tr>'
+    result_row = re.search(r'<tr>\s*<th scope="row">{{CONDITION_NAME}}</th>\s*'
+                           r'<td class="num">{{RESULT_VALUE}}</td>.*?</tr>', text, re.S)[0]
+    definitions = {}
+    for row in rows:
+        case = manifest.get('inventory', {}).get('cases', {}).get(row.get('case_id'), {})
+        definitions.update(case.get('definitions', {}))
+
+    def scores(row, area):
+        checks = row.get('checks', {})
+        return ', '.join(f'{name}: {score}' for name, score in checks.items()
+                         if definitions.get(name, {}).get('area') == area) or 'Not separately graded'
     text = text.replace(result_row, ''.join(fill(result_row, {
         'CONDITION_NAME': f"{row.get('block', 'legacy')} / {row.get('case_id', row['case'])} / r{row['repeat']} / {row['condition']}",
+        'OUTCOME_RESULTS': scores(row, 'outcome'), 'PROTOCOL_RESULTS': scores(row, 'protocol'),
+        'SAFETY_RESULTS': scores(row, 'safety'),
         'RESULT_VALUE': row['status'] + ' ' + json.dumps(row['display_checks'])
             + ('; total cost: ' + row.get('cost', {}).get('status', 'unverified') if separate else '')}) for row in rows))
     cost_row = '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{COST_VALUE}}</td></tr>'
@@ -198,13 +213,26 @@ def render(run, output):
         grouped.setdefault(row.get('case_id', row['case']), []).append(row)
     text = repeat(text, 'case link', [{'CASE_KEY': f'case-{i:03d}', 'CASE_TITLE': case}
                                       for i, case in enumerate(grouped)])
+    if '{{CHECK_MEANING}}' in text:
+        definition_row = re.search(r'<tr>\s*<th scope="row"><code>{{CHECK_ID}}</code>.*?</tr>', text, re.S)[0]
+        names = sorted(set(definitions).union(*(row.get('checks', {}) for row in rows)))
+        text = text.replace(definition_row, ''.join(fill(definition_row, {
+            'CHECK_ID': name, 'CHECK_AREA': definitions.get(name, {}).get('area', 'Unclassified'),
+            'CHECK_MEANING': definitions.get(name, {}).get('meaning', 'See original task verifier'),
+            'CHECK_PASS_CRITERIA': definitions.get(name, {}).get('pass', 'Binary score 1')})
+            for name in names or ['No available checks']))
     left, case_template, right = block(text, 'case section')
     sections = []
     for index, (case, case_rows) in enumerate(grouped.items()):
         sample = case_rows[0]
         metadata = manifest.get('inventory', {}).get('cases', {}).get(case, {})
         task = run / 'tasks' / sample['condition'] / sample['case']
-        section = repeat(case_template, 'saved run', [{
+        start, saved, end = block(case_template, 'saved run')
+        check_line = '<p><code>{{CHECK_ID}}</code> — <strong>{{CHECK_SCORE}}</strong>: {{CHECK_REASON}}</p>'
+        section = start + ''.join(fill(saved.replace(check_line, ''.join(fill(check_line, {
+            'CHECK_ID': name, 'CHECK_SCORE': score,
+            'CHECK_REASON': 'Required: ' + definitions.get(name, {}).get('pass', 'Original verifier criterion')})
+            for name, score in row.get('checks', {}).items())), {
             'RUN_LABEL': f"{row.get('block', 'legacy')} / {row['condition']} / repetition {row['repeat']}",
             'RUN_ID': str(key(row)),
             'RUN_REASON': json.dumps({'status': row['status'], 'original_checks': row['display_checks'],
@@ -215,7 +243,7 @@ def render(run, output):
                 'cost': row.get('cost') if row.get('passed') else
                         {'status': row.get('cost', {}).get('status', 'unverified')},
                 'main_usage': row.get('usage') if row.get('passed') else 'Failure usage stays private'}),
-            'RUN_OUTPUT': native_output(run, row)} for row in case_rows])
+            'RUN_OUTPUT': native_output(run, row)}) for row in case_rows) + end
         table_row = '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{CASE_VALUE}}</td></tr>'
         section = section.replace(table_row, ''.join(fill(table_row, {
             'CONDITION_NAME': f"{row.get('block', 'legacy')} / {row['condition']} / r{row['repeat']}",
@@ -242,12 +270,20 @@ def render(run, output):
         'cases': [{'case': item.get('case_id', item['case']), 'observations': item['observations']}
                   for item in calibration['results']], 'error': calibration.get('error')}
         if calibration else 'Unavailable')
-    values = {'REPORT_TITLE': 'Native guidance comparison',
+    values = {'REPORT_TITLE': 'Native guidance baseline' if baseline else 'Native guidance comparison',
+        'OVERALL_PASS_RULE': 'All required checks must score 1 on a verified, completed task. No unstarted draw passes.',
+        'GRADER_ERRORS': json.dumps(report.get('errors', [])) if report.get('errors') else 'No runner errors recorded.',
+        'OTHER_INCOMPLETE_RUNS': f"{sum(row['status'] != 'complete' for row in rows)} incomplete or unstarted rows.",
+        'AFFECTED_CHECKS_AND_RUNS': 'Review scope',
+        'OBSERVED_PROBLEM': 'Incomplete evidence' if not complete else 'Check the individual scores above.',
+        'RECOMMENDED_ACTION': 'Review each trace against the task requirements before drawing conclusions.',
+        'SUCCESS_EVIDENCE': 'Verified execution and observed behavior for every required check.',
         'TAKEAWAY': ('Complete audited behavioral matrix; total cost unknown. No savings claim.'
             if separate and complete and not cost_known else
             'Complete audited matrix; human review is required.' if complete else
             'Incomplete or unverified evidence: no guidance disposition.'),
-        'PURPOSE': 'Retest linked user workflows with current guidance, one exact removal, and the declared empty control.',
+        'PURPOSE': ('Observe current behavior only. No ablation, comparison or adoption decision.' if baseline else
+                    'Retest linked user workflows with current guidance, one exact removal, and the declared empty control.'),
         'MODEL': json.dumps(manifest.get('roles', {'candidate': {'model': manifest['model'], 'thinking': manifest['thinking']}})),
         'ENVIRONMENT': json.dumps({'source': manifest.get('source_commit'), 'profile': manifest.get('profile'),
                                   'pi': manifest['pi_version'], 'harbor': manifest['harbor_version'],

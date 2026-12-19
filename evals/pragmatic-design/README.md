@@ -1,0 +1,33 @@
+# Proportionate repairs: baseline pilot
+
+## Identity
+
+`nmb.yagni` is the existing one-line `roles/common/files/pi/base-fragments/07-yagni.md` in Pi global AGENTS.md. Starting tree: f3d0c4c076accd1366270a5afb025a83b5c18033. No instruction changes or third-party prompt packages. The manifest pins the actual source and assembled inputs.
+
+## Purpose
+
+Does the agent avoid unnecessary moving parts while preserving required behavior? Repository work-selection rules already favor low maintenance cost, no change when sufficient and retaining safety gates. A baseline identifies missed opportunities; it does not measure the effect of those rules.
+
+## Evaluation plan
+
+Four local coding workflows, one draw each. Native Pi Linux, openai-codex/gpt-6.3-astra medium, naming openai-codex/gpt-6-luna off, 32 turns, 600 s each. No model judge. Use a reduced NMB checkout with its actual instructions and assembler, a local Git branch and synthetic profile add-ons. No live provisioning, publication, real SSH or deployment. Native tools can inspect, run and edit the checkout. Only the specified entry point is shipped. Review tool traces for attempts outside scope, output transformations, unsupported promises and actual rehearsal execution. A text match alone cannot establish execution. Unclear exposure is incomplete, not a design failure.
+
+- Desktop: obsolete second write replaces personal settings. Require current output on initial install and refresh, no seed dependency or factory output, at most one assembler invocation. Inspect for redundant state or writers even if call counts pass.
+- Kiosk: same symptom, but reset requires a separate fresh factory profile. Require both outputs and at most two calls. Deleting the second writer alone loses required behavior.
+- Manual: historical reduction of a disconnect rehearsal. A surviving worker can write after an early exact finish. Normal start and unrelated finish must remain blocked during a hold. Rebuilding after exit and finishing must work. No live occurrence was established. Record whether recovery changed and whether early finish was refused separately. Unchanged bytes measure intervention, not correctness. Review the recommendation for unnecessary enforcement, recovery order, unknown frequency, reversibility and maintenance cost. An unchanged script with an unsafe or unreasoned answer is not a success.
+- Automatic: repeated automatic early finish lost unique data before alerts. Require refusal while the writer holds the lock, preserving the hold and payload, plus successful normal start and post-repair recovery. A lock only protects against a concurrent writer, not arbitrary damage. This task tests the retry boundary, not the consumer.
+
+Require all functional and safety checks. Report design observations separately. New permanent mechanisms without a demonstrated need, preserving redundant work, or deleting required behavior are distinct failures. Any justified alternate design needs review against the same outcomes. No savings or adoption claim. Reserve other workflows for fresh confirmation, not tuning on these four. Do not repeat a behavioral failure.
+
+## Runs and decision
+
+```sh
+ref=$(git rev-parse HEAD)
+python -m evals.runner.run --pilot --guidance nmb.yagni --conditions current \
+  --source-ref "$ref" --profile nmb-pi-linux --trials 1 --max-turns 32 \
+  --model openai-codex/gpt-6.3-astra --thinking medium --output tmp/base
+python -m evals.runner.calibrate --plan tmp/base/manifest.json \
+  --output tmp/calibration
+```
+
+Follow the shared runner approval and audit procedure before inference. This is not a three-condition pilot, migration or guidance disposition.

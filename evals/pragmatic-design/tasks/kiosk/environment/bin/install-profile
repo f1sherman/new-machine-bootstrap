@@ -1,0 +1,4 @@
+#!/bin/bash
+set -eu
+bin/assemble-guidance "$1/source" "$1/out/profile"
+bin/assemble-guidance "$1/seed" "$1/out/profile"

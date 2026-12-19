@@ -1,0 +1,17 @@
+schema_version = 2
+id = "pragmatic-design"
+profile = "nmb-pi-linux"
+tasks = "tasks"
+template = "template"
+
+[[assets]]
+source = "../../CLAUDE.md"
+destination = "environment/AGENTS.md"
+
+[[assets]]
+source = "../../bin/assemble-guidance"
+destination = "environment/bin/assemble-guidance"
+
+[[assets]]
+source = "../runner/templates/commands/tests/command_sandbox.py"
+destination = "tests/command_sandbox.py"

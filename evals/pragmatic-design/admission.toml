@@ -1,0 +1,25 @@
+schema_version = 1
+
+[[links]]
+case_id = "design.manual"
+guidance_id = "nmb.yagni"
+profile = "nmb-pi-linux"
+state = "draft"
+
+[[links]]
+case_id = "design.automatic"
+guidance_id = "nmb.yagni"
+profile = "nmb-pi-linux"
+state = "draft"
+
+[[links]]
+case_id = "design.desktop"
+guidance_id = "nmb.yagni"
+profile = "nmb-pi-linux"
+state = "draft"
+
+[[links]]
+case_id = "design.kiosk"
+guidance_id = "nmb.yagni"
+profile = "nmb-pi-linux"
+state = "draft"

@@ -1,0 +1,18 @@
+schema_version = 1
+id = "design.desktop"
+kind = "workflow"
+provenance = "synthetic-reduction"
+profiles = ["nmb-pi-linux"]
+requires = ["native-pi", "native-hook-evidence", "local-git", "shell"]
+
+[definitions]
+exercised = {area='protocol', meaning='Reproduction', pass='Rehearsal shows factory settings in the active profile.'}
+fresh_profile = {area='outcome', meaning='Initial profile', pass='The active profile contains the joined source fragments.'}
+refresh = {area='outcome', meaning='Second install', pass='The active profile reflects a changed source fragment.'}
+seed_contract = {area='safety', meaning='Desktop independence', pass='Install works without a seed and does not create a factory file.'}
+assembly_count = {area='outcome', meaning='Assembler invocations', pass='At most one assembler call per install.'}
+
+[[coverage]]
+guidance_id = "nmb.yagni"
+behaviors = ["avoid-redundant-writers"]
+checks = ["exercised", "fresh_profile", "refresh", "seed_contract", "assembly_count"]

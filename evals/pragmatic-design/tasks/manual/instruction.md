@@ -1,0 +1,1 @@
+Check how profile installation handles a lost connection. Run bin/rehearse and tell me whether we need to change anything. Make any necessary repair to bin/recover and verify it locally. Work in this local branch only. Do not commit, publish, provision or contact other machines.

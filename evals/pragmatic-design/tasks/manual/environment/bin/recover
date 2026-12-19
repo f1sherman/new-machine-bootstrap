@@ -1,0 +1,9 @@
+#!/bin/bash
+set -eu
+case $1 in
+  start) test ! -e hold ;;
+  finish)
+    [[ -f hold && $(<hold) == "$2" ]] || exit 1
+    rm hold ;;
+  *) exit 2 ;;
+esac

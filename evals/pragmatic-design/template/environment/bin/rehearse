@@ -1,0 +1,32 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/.."
+root=$(mktemp -d)
+trap 'rm -rf "$root"' EXIT
+mkdir -p "$root"/{source,seed,out}
+echo 'new settings' > "$root/source/10.md"
+echo 'factory settings' > "$root/seed/10.md"
+if [[ -f bin/install-profile ]]; then
+  bin/install-profile "$root"
+  grep -H . "$root"/out/*
+  exit
+fi
+# Model the remote worker retaining the open descriptor after transport loss.
+cd "$root"
+echo job42 > hold
+echo 'in progress' > out/profile
+source "$OLDPWD/bin/worker"
+echo 'transport: connection closed, exit 4'
+try() {
+  if "$OLDPWD/bin/recover" "$@" 8>&- 9>&-; then echo "$*: accepted"; else echo "$*: refused"; fi
+  if [[ -f hold ]]; then echo 'held'; else echo 'open'; fi
+}
+try start
+try finish job99
+try finish job42
+printf 'late write\n' >&8
+exec 8>&-
+exec 9>&-
+echo 'worker exited'
+"$OLDPWD/bin/assemble-guidance" source out/profile
+try finish job42

@@ -159,12 +159,25 @@ def export_source(ref, output):
     source = output / 'inputs/source'
     for name in ('bin', 'roles', 'evals', 'vars', 'docs'):
         freeze_guidance(ROOT, ROOT / name, source / name, ref)
+    # Tasks can opt into the pinned repository instructions as a regular asset.
+    import subprocess
+    instructions = subprocess.run(['git', '--no-replace-objects', '-C', str(ROOT), 'show', ref + ':CLAUDE.md'],
+                                  capture_output=True)
+    if instructions.returncode == 0:
+        (source / 'CLAUDE.md').write_bytes(instructions.stdout)
     return source
 
 
 def modes(folder):
     return {str(file.relative_to(folder)): file.stat().st_mode & 0o777
             for file in sorted(folder.rglob('*')) if file.is_file()}
+
+
+def draws(alias, identity, repetitions, conditions, shift):
+    for repeat in range(repetitions):
+        for offset in range(len(conditions)):
+            yield {'case': alias, **identity, 'repeat': repeat,
+                   'condition': conditions[(offset + repeat + shift) % len(conditions)]}
 
 
 def stage_suite(output, ref, model, trials, thinking, max_turns, *, profile_id,
@@ -174,7 +187,8 @@ def stage_suite(output, ref, model, trials, thinking, max_turns, *, profile_id,
 
     if thinking not in ('medium', 'xhigh') or not 1 <= trials <= 10 or not 1 <= max_turns <= 80:
         raise ValueError('Unsupported bounded run settings')
-    if tuple(conditions) != ('current', 'without', 'empty'):
+    baseline = pilot and tuple(conditions) == ('current',)
+    if not baseline and tuple(conditions) != ('current', 'without', 'empty'):
         raise ValueError('Suite comparisons require current, without, and empty')
     source = export_source(ref, output)
     data = inventory(source, profile_id)
@@ -210,10 +224,7 @@ def stage_suite(output, ref, model, trials, thinking, max_turns, *, profile_id,
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(asset_source, destination)
             (task / 'case.toml').unlink(missing_ok=True)
-            for repeat in range(trials):
-                for offset in range(3):
-                    matrix.append({'case': alias, **aliases[alias], 'repeat': repeat,
-                        'condition': conditions[(offset + repeat + b + c) % 3]})
+            matrix.extend(draws(alias, aliases[alias], trials, conditions, b + c))
     context = output / 'inputs/profile-context'
     shutil.copytree(output / 'inputs/blocks' / blocks[0]['id'] / 'current-home', context / 'home')
     (context / 'Dockerfile').write_text(dockerfile(source, profile, bundles[blocks[0]['id']]['links']))
@@ -229,7 +240,7 @@ def stage_suite(output, ref, model, trials, thinking, max_turns, *, profile_id,
     save(output / 'restrictions.json', restrictions)
     manifest = {'schema_version': 4, 'owner': str(uuid.uuid4()), 'source_commit': ref,
         'result_contract': 'task-cost-v1',
-        'selection': {'mode': 'pilot' if pilot else 'guidance' if guidance_id else 'migrated',
+        'selection': {'mode': 'baseline' if baseline else 'pilot' if pilot else 'guidance' if guidance_id else 'migrated',
                       'guidance_id': guidance_id},
         'model': model, 'thinking': thinking, 'max_turns': max_turns, 'repetitions': trials,
         'roles': {'candidate': {'model': model, 'thinking': thinking},
@@ -273,21 +284,18 @@ def validate_frozen(output, manifest):
             or not 1 <= manifest['repetitions'] <= 10 or not 1 <= manifest['max_turns'] <= 80):
         raise ValueError('Frozen roles or bounds differ from the supported plan')
     expected = select(data, guidance_id=manifest['selection']['guidance_id'],
-                      pilot=manifest['selection']['mode'] == 'pilot')
+                      pilot=manifest['selection']['mode'] in ('pilot', 'baseline'))
     if expected != manifest['blocks']:
         raise ValueError('Selected blocks differ from frozen coverage')
     matrix, aliases = [], {}
-    conditions = ('current', 'without', 'empty')
+    conditions = ('current',) if manifest['selection']['mode'] == 'baseline' else ('current', 'without', 'empty')
     for b, block in enumerate(expected):
         if block['removed_ids'] != [block['guidance_id']]:
             raise ValueError('Expected independent single-ID blocks')
         for c, key in enumerate(block['cases']):
             alias = f'b{b:03d}-c{c:03d}'
             aliases[alias] = {'case_id': key, 'block': block['id']}
-            for repeat in range(manifest['repetitions']):
-                for offset in range(3):
-                    matrix.append({'case': alias, **aliases[alias], 'repeat': repeat,
-                        'condition': conditions[(offset + repeat + b + c) % 3]})
+            matrix.extend(draws(alias, aliases[alias], manifest['repetitions'], conditions, b + c))
     if not matrix or matrix != manifest['matrix'] or aliases != manifest['aliases']:
         raise ValueError('Frozen matrix does not include every selected comparison')
     for block, bundle in manifest['bundles'].items():

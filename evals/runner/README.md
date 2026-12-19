@@ -156,6 +156,11 @@ still run. Passing ablations are valid observations, not a reason to weaken
 runtime guards. Missing native evidence or an incomplete matrix supports no
 migration admission, savings claim, or guidance disposition.
 
+For initial failure discovery only, `--pilot --guidance ID --conditions current`
+stages a baseline-only matrix. Calibration and parent approval still apply. It
+cannot demonstrate a guidance effect or admit a migration. Other suite plans
+require all three conditions.
+
 Stage only from a full source commit. These commands do not call a provider:
 
 ```bash

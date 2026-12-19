@@ -137,7 +137,7 @@ class SuiteTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'exactly once'):
             inventory(self.source, 'fixture')
 
-    def frozen_fixture(self):
+    def frozen_fixture(self, **selection):
         import tomllib
         from evals.runner.suite import stage_suite, validate_frozen
         source = self.root / 'git-source'
@@ -180,8 +180,18 @@ class SuiteTests(unittest.TestCase):
         output.mkdir()
         with patch('evals.runner.suite.ROOT', source):
             manifest = stage_suite(output, ref, 'openai/synthetic-fixture', 2, 'medium', 12,
-                                   profile_id='fixture')
+                                   profile_id='fixture', **selection)
         return output, manifest
+
+    def test_baseline_pilot_keeps_all_repeats_and_rejects_substitution(self):
+        from evals.runner.suite import validate_frozen
+        output, manifest = self.frozen_fixture(guidance_id='rule.one', pilot=True, conditions=['current'])
+        validate_frozen(output, manifest)
+        self.assertEqual([r['condition'] for r in manifest['matrix']], ['current'] * 4)
+        self.assertEqual(list((output / 'tasks').iterdir()), [output / 'tasks/current'])
+        manifest['matrix'][0]['condition'] = 'without'
+        with self.assertRaisesRegex(ValueError, 'every selected comparison'):
+            validate_frozen(output, manifest)
 
     def test_frozen_cross_package_plan_has_every_block_and_no_candidate_metadata(self):
         from evals.runner.suite import validate_frozen
