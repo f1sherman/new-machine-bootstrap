@@ -104,6 +104,24 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(text.count('<td>1/1</td>'), 2)
         self.assertEqual(text.count('<td>0/1</td>'), 1)
 
+    def test_recovery_uses_only_its_own_assessment_without_native_output(self):
+        run = self.fixture(incomplete=True)
+        report = json.loads((run / 'report.json').read_text())
+        report['errors'][0]['job_name'] = 'recovery'
+        save(run / 'report.json', report)
+        trial = run / 'jobs/recovery/trial'
+        save(trial / 'result.json', {'task_name': 'fixture', 'verifier_result': {'rewards': {'task': 1}}})
+        assessment = trial / 'verifier/assessment.json'
+        save(assessment, {'observations': {'task': 'Recovered file contained TSV.'}})
+        seal(run)
+        text = render(run, run / 'preview').read_text()
+        self.assertIn('Unvalidated original: 1</strong>: Recovered file contained TSV.', text)
+        self.assertNotIn('Unvalidated original: 0', text)
+        assessment.unlink()
+        assessment.symlink_to(run / 'report.json')
+        with self.assertRaisesRegex(ValueError, 'escapes the retained trial'):
+            render(run, run / 'unsafe')
+
     def test_unstarted_rows_remain_visible_and_duplicate_rows_fail(self):
         run = self.fixture()
         report = json.loads((run / 'report.json').read_text())

@@ -63,11 +63,17 @@ def task_limits(run, manifest):
     return limits
 
 
-def native_output(run, row):
-    manifest = json.loads((run / 'manifest.json').read_text())
+def trial_job(run, row, manifest):
+    job = run / 'jobs' / row.get('job_name', f"run-{row['_index']}-{manifest['owner'][:8]}")
+    if not job.resolve().is_relative_to(run / 'jobs'):
+        raise ValueError('Job path escapes the retained run')
+    return job
+
+
+def native_output(run, row, manifest):
     evidence = row.get('evidence')
     if not evidence:
-        job = run / 'jobs' / f"run-{row['_index']}-{manifest['owner'][:8]}"
+        job = trial_job(run, row, manifest)
         trials = {file.parent.parent for pattern in ('agent/pi.txt', 'verifier/assessment.json')
                   for file in job.rglob(pattern)}
         if len(trials) != 1:
@@ -75,9 +81,12 @@ def native_output(run, row):
         trial = trials.pop()
     else:
         trial = (run / evidence).resolve()
-    if not trial.is_relative_to(run):
+    if not trial.resolve().is_relative_to(run):
         return 'Original evidence path is unavailable in this retained run.'
     file = trial / 'agent/pi.txt'
+    assessment = trial / 'verifier/assessment.json'
+    if any(not path.resolve().is_relative_to(trial.resolve()) for path in (file, assessment)):
+        raise ValueError('Native output or assessment escapes the retained trial')
     events = file.read_text().splitlines() if file.is_file() else []
     lines = [] if events else ['Native output is unavailable.']
     turn_starts, settlement = 0, None
@@ -102,7 +111,6 @@ def native_output(run, row):
                 lines.append('tool ' + part.get('name', '') + ': ' + json.dumps(part.get('arguments', {})))
     lines.append('Native settlement: ' + json.dumps({'aborted': settlement,
         'turn_start_events': turn_starts if events else None, 'model_turn_limit': manifest.get('max_turns')}))
-    assessment = trial / 'verifier/assessment.json'
     if assessment.is_file():
         raw = assessment.read_text()
         lines += ['Verifier observations:', raw]
@@ -220,11 +228,11 @@ def render(run, output):
         if 'checks' in row:
             row['display_checks'] = row['checks']
             continue
-        job = run / 'jobs' / row.get('job_name', f"run-{row['_index']}-{manifest['owner'][:8]}")
-        if not job.resolve().is_relative_to((run / 'jobs').resolve()):
-            raise ValueError('Original score path escapes the retained run')
+        job = trial_job(run, row, manifest)
         originals = []
         for file in job.rglob('result.json'):
+            if not file.resolve().is_relative_to(job.resolve()):
+                raise ValueError('Original score path escapes the retained job')
             try:
                 value = json.loads(file.read_text())
                 if value.get('task_name') and value.get('verifier_result'):
@@ -263,7 +271,7 @@ def render(run, output):
         wording = [{'CONDITION_NAME': name, 'CONDITION_WORDING': (run / f'{name}.md').read_text()}
                    for name in manifest['condition_hashes']]
     for row in rows:
-        row['output'] = native_output(run, row)
+        row['output'] = native_output(run, row, manifest)
     if '{{OVERALL_PASS_RULE}}' in text:
         text = check_tables(text, manifest, rows, report)
     text = repeat(text, 'wording block', wording)
