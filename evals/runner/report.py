@@ -114,6 +114,8 @@ def trial_output(run, row, manifest, receipts):
         else:
             row['display_checks'] = {'unvalidated_original_checks': original, 'reported_checks': row['checks']}
     trial = trials.pop()
+    if trial.resolve() != trial or not trial.is_relative_to(job):
+        raise ValueError('Invalid retained trial path')
     file = trial / 'agent/pi.txt'
     assessment = trial / 'verifier/assessment.json'
     if any(not path.resolve().is_relative_to(trial.resolve()) for path in (file, assessment)):
