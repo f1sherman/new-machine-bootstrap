@@ -109,7 +109,7 @@ class ReportTests(unittest.TestCase):
         report['results'][2]['checks']['task'] = 1
         save(run / 'report.json', report)
         altered = render(run, run / 'altered').read_text()
-        self.assertIn('Unvalidated report: 1</strong>: File contained CSV.', altered)
+        self.assertIn('Unvalidated report: 1; sealed original: 0</strong>: File contained CSV.', altered)
         self.assertNotIn('<td>1/1</td>', altered)
 
     def test_recovery_uses_only_its_own_assessment_without_native_output(self):

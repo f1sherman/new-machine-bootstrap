@@ -160,7 +160,8 @@ def check_tables(text, manifest, rows, report, verified):
         ids = names.setdefault(case, set())
         ids.update(name for link in metadata.get('coverage', []) for name in link['checks'])
         ids.update(metadata.get('check_definitions', {}))
-        ids.update(row.get('checks', {}))
+        if isinstance(row.get('checks'), dict):
+            ids.update(row['checks'])
         ids.update(row['original'])
         ids.update(row.get('observed_items', {}))
     for row in rows:
@@ -172,6 +173,9 @@ def check_tables(text, manifest, rows, report, verified):
         areas = {'outcome': [], 'protocol': [], 'safety': []}
         label = f"{row.get('block', 'legacy')} / {case} / r{row['repeat']} / {row['condition']}"
         problems = []
+        if not isinstance(checks, dict):
+            problems.append('Unverified: invalid check data')
+            checks = {}
         if row['status'] != 'complete':
             incomplete.append(f"{label}: {row['status']} {row.get('error', '')}")
             problems.append(row['status'])
@@ -197,6 +201,8 @@ def check_tables(text, manifest, rows, report, verified):
                 score_label = 'Unvalidated original: ' + str(original[name]) if name in original else 'Not graded'
                 if row['status'] == 'complete':
                     problems.append('Not graded: ' + name)
+            if name in original and name in checks:
+                score_label = f"{score_label}; sealed original: {original[name]}"
             reason = observed
             if not isinstance(observed, str) or not observed.strip():
                 reason = 'No item observation supplied. Inspect the saved evidence before drawing a conclusion.'
