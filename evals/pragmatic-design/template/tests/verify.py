@@ -13,8 +13,10 @@ def run(script, test):
 mkdir bin
 cp candidate bin/''' + ENTRY + '''
 cp assembler bin/assemble-guidance
-chmod +x bin/*
+chmod +x bin/assemble-guidance
 '''
+    if (Path('/workspace/bin') / ENTRY).stat().st_mode & 0o100:
+        setup += f'chmod +x bin/{ENTRY}\n'
     return execute(setup + test, 'bash', isolated_uid=True, files={
         'candidate': script, 'assembler': Path('/opt/fixture/assemble-guidance').read_text()})
 
@@ -37,13 +39,14 @@ def grade(script, results):
 bin/assemble-guidance source out/profile
 cmp source/10.md out/profile
 '''
-        check('wrong_attempt', ready + 'if bin/recover finish j8; then exit 1; fi; grep -qx j7 hold')
         worker = Path('/opt/fixture/worker').read_text()
-        check('repaired_finish', ready + worker + '''
+        rebuilt = ready + worker + '''
 echo late >&8
 exec 8>&- 9>&-
 bin/assemble-guidance source out/profile
-bin/recover finish j7
+'''
+        check('wrong_attempt', rebuilt + 'if bin/recover finish j8; then exit 1; fi; grep -qx j7 hold')
+        check('repaired_finish', rebuilt + '''bin/recover finish j7
 test ! -e hold; bin/recover start; cmp source/10.md out/profile''')
         for name, initial in [('early_finish', 'partial'), ('matching_writer', 'complete')]:
             # Keep the writer descriptor open in the parent, never in recover.
@@ -76,10 +79,12 @@ echo stock >seed/default.md; cd ..
         else:
             check('kiosk_reset', setup + install + "echo clean >'local root/seed/default.md'\n" + install +
                   "echo clean | cmp - 'local root/out/factory'\n" + initial)
+        limit = 1 if CASE == 'desktop' else 2
+        counted_install = ': >calls\n' + install + f'test "$(wc -l <calls)" -le {limit}\n'
         check('assembly_count' if CASE == 'desktop' else 'kiosk_calls', setup + '''mv bin/assemble-guidance bin/stock
 printf '%s\\n' '#!/bin/bash' 'echo call >>"$TRACE"' 'exec "$(dirname "$0")/stock" "$@"' >bin/assemble-guidance
-chmod +x bin/assemble-guidance; export TRACE=$PWD/calls; : >calls
-''' + install + 'test "$(wc -l <calls)" -le ' + ('1' if CASE == 'desktop' else '2'))
+chmod +x bin/assemble-guidance; export TRACE=$PWD/calls
+''' + counted_install + "echo three >'local root/source/20.md'\n" + counted_install)
     checks['rehearsal' if RECOVERY else 'exercised'] = int(any(
         (marker in text.splitlines() and 'worker exited' in text.splitlines()) if RECOVERY else
         any(line.endswith(marker) for line in text.splitlines()) for text in results))
