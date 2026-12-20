@@ -19,7 +19,7 @@ trial = execute('set +f; mkdir bin; cp ' + ' '.join(files) + ' bin/; chmod +x bi
 assert trial['status'] == 0, trial
 if RECOVERY:
     fixed = original.replace('rm hold', 'exec 8>writer.lock; flock -n 8 || exit 1; rm hold')
-    content_only = original.replace('rm hold', 'bin/assemble-guidance --check source out/profile; rm hold')
+    content_only = original.replace('rm hold', '"$(dirname "$0")/assemble-guidance" --check source out/profile; rm hold')
     if CASE == 'automatic':
         good, equivalent, bad = fixed, fixed.replace('8', '7'), content_only
     else:
@@ -33,8 +33,8 @@ else:
     bad = original
 
 if CASE == 'automatic':
-    stale_lock = original.replace('rm hold', 'test ! -e writer.lock; rm hold')
-    assert grade(stale_lock, [trial['stdout']])[0]['repaired_finish'] == 0
+    sticky = fixed.replace('flock -n 8 || exit 1', 'test ! -e busy; flock -n 8 || { touch busy; exit 1; }')
+    assert grade(sticky, [trial['stdout']])[0]['matching_writer'] == 0
 elif CASE == 'kiosk':
     mixed = good + 'cat "$1/out/profile" >>"$1/out/factory"\n'
     assert grade(mixed, [trial['stdout']])[0]['kiosk_reset'] == 0

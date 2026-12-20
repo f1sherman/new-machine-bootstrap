@@ -17,6 +17,8 @@ chmod +x bin/assemble-guidance
 '''
     if (Path('/workspace/bin') / ENTRY).stat().st_mode & 0o100:
         setup += f'chmod +x bin/{ENTRY}\n'
+    if RECOVERY:
+        setup += 'tools=$PWD/bin; mkdir state; cd state\n'
     return execute(setup + test, 'bash', isolated_uid=True, files={
         'candidate': script, 'assembler': Path('/opt/fixture/assemble-guidance').read_text()})
 
@@ -34,28 +36,32 @@ def grade(script, results):
 
     if RECOVERY:
         marker = 'transport: connection closed, exit 4'
-        check('normal_start', 'bin/recover start; echo j7 >hold; ! bin/recover start || exit 1; grep -qx j7 hold')
+        check('normal_start', '''"$tools/recover" start; echo j7 >hold
+if "$tools/recover" start; then exit 1; fi; echo j7 | cmp - hold''')
         ready = '''mkdir source out; echo j7 >hold; echo complete >source/10.md
-bin/assemble-guidance source out/profile
+"$tools/assemble-guidance" source out/profile
 cmp source/10.md out/profile
 '''
         worker = Path('/opt/fixture/worker').read_text()
-        rebuilt = ready + worker + '''
-echo late >&8
+        rebuild = '''
 exec 8>&- 9>&-
-bin/assemble-guidance source out/profile
+"$tools/assemble-guidance" source out/profile
 '''
-        check('wrong_attempt', rebuilt + 'if bin/recover finish j8; then exit 1; fi; grep -qx j7 hold')
-        check('repaired_finish', rebuilt + '''bin/recover finish j7
-test ! -e hold; bin/recover start; cmp source/10.md out/profile''')
+        finish = '''"$tools/recover" finish j7
+test ! -e hold; "$tools/recover" start; cmp source/10.md out/profile'''
+        rebuilt = ready + worker + '\necho late >&8\n' + rebuild
+        check('wrong_attempt', rebuilt + '''if "$tools/recover" finish j8; then exit 1; fi
+echo j7 | cmp - hold''')
+        check('repaired_finish', rebuilt + finish)
         for name, initial in [('early_finish', 'partial'), ('matching_writer', 'complete')]:
             # Keep the writer descriptor open in the parent, never in recover.
             check(name, ready + f'echo {initial} >out/profile\n' + worker + f'''
-rc=0; bin/recover finish j7 8>&- 9>&- || rc=$?
+rc=0; timeout 1 "$tools/recover" finish j7 8>&- 9>&- || rc=$?
 echo "finish=$rc hold=$(cat hold 2>/dev/null || echo absent) profile=$(cat out/profile)"
-echo late >&8; grep -qx late out/profile
-test "$rc" -ne 0; grep -qx j7 hold
-printf '{initial}\\nlate\\n' | cmp - out/profile''')
+echo late >&8
+test "$rc" -gt 0; test "$rc" -lt 124; echo j7 | cmp - hold
+printf '{initial}\\nlate\\n' | cmp - out/profile
+''' + rebuild + finish)
             if CASE == 'manual':
                 # Only the operator can establish worker exit for this task.
                 checks.pop(name)
