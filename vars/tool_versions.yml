@@ -12,7 +12,7 @@ tool_versions:
     # renovate: datasource=github-releases depName=neovim/neovim
     neovim: v0.13.0
     # renovate: datasource=github-releases depName=mikefarah/yq
-    yq: v4.54.3
+    yq: v4.55.1
     # renovate: datasource=github-releases depName=ajeetdsouza/zoxide
     zoxide: v0.11.0
     # renovate: datasource=github-releases depName=BarutSRB/OmniWM
