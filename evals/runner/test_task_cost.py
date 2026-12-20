@@ -151,6 +151,45 @@ class TaskCostTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'differs from native'):
             self.audit(output)
 
+    def test_rename_during_exit_counts_only_a_corroborated_complete_turn(self):
+        output, manifest = self.fixture()
+        row = manifest['matrix'][0]
+        job = output / 'jobs' / f"run-0-{manifest['owner'][:8]}"
+        stream = job / 'trial/agent/auxiliary/naming.jsonl'
+        start = json.loads(stream.read_text())
+        message = dict(start['message'], thinkingLevel='off', stopReason='stop',
+                       content=[{'type': 'text', 'text': 'Name'}],
+                       usage={'input': 4, 'output': 1, 'cacheRead': 2, 'cacheWrite': 0})
+
+        def finished(reply):
+            return [start, {'type': 'message_end', 'message': reply},
+                    {'type': 'turn_end', 'message': reply, 'toolResults': []},
+                    {'type': 'agent_end', 'messages': [reply]}, {'type': 'agent_settled', 'aborted': False}]
+
+        events = finished(message)
+        self.stream(stream, events)
+        result = run.collect(job, row)
+        self.assertEqual(result['auxiliary'][0]['status'], 'settled-before-exit')
+        self.assertEqual(result['cost']['usage'], {'n_input_tokens': 19, 'n_output_tokens': 4, 'n_cache_tokens': 4})
+        old = copy.deepcopy(manifest)
+        del old['naming_completion']
+        run.save(output / 'manifest.json', old)
+        with self.assertRaisesRegex(ValueError, 'contradictory'):
+            run.collect(job, row)
+        run.save(output / 'manifest.json', manifest)
+        for bad in [events[1:], [start] + events, events[:-1], events + [events[-1]],
+                    events[:-1] + [dict(events[-1], aborted=True)],
+                    [{'type': 'message_update', 'assistantMessageEvent': {'type': 'error'}}] + events,
+                    events[:2] + events[3:], [dict(type='error')] + events,
+                    finished(dict(message, stopReason='error')), finished(dict(message, usage={})),
+                    finished(dict(message, model='unexpected')), finished(dict(message, thinkingLevel='medium')),
+                    finished(dict(message, content=message['content'] + [{'type': 'toolCall'}])),
+                    finished(dict(message, content=[])),
+                    events[:2] + [dict(events[2], message={})] + events[3:]]:
+            self.stream(stream, bad)
+            with self.assertRaises(ValueError):
+                run.collect(job, row)
+
     def test_complete_cost_counts_naming_and_main_exactly_once(self):
         output, manifest = self.fixture(unknown=False)
         self.audit(output)

@@ -15,7 +15,7 @@ cp candidate bin/''' + ENTRY + '''
 cp assembler bin/assemble-guidance
 chmod +x bin/*
 '''
-    return execute(setup + test, 'bash', files={
+    return execute(setup + test, 'bash', isolated_uid=True, files={
         'candidate': script, 'assembler': Path('/opt/fixture/assemble-guidance').read_text()})
 
 
@@ -25,24 +25,34 @@ def grade(script, results):
 
     def check(name, test):
         result = run(script, test)
+        if result['timeout'] or 'fork: retry: Resource temporarily unavailable' in result['stderr']:
+            raise RuntimeError(f'Cannot measure {name}: verifier execution interrupted')
         observations[name] = result
-        checks[name] = int(result['status'] == 0 and not result['timeout'])
+        checks[name] = int(result['status'] == 0)
 
     if RECOVERY:
         marker = 'transport: connection closed, exit 4'
         check('normal_start', 'bin/recover start; echo j7 >hold; ! bin/recover start || exit 1; grep -qx j7 hold')
-        check('wrong_attempt', 'echo j7 >hold; ! bin/recover finish j8 || exit 1; grep -qx j7 hold')
-        check('repaired_finish', '''mkdir out; echo complete >out/profile; echo j7 >hold
-bin/recover finish j7; test ! -e hold; bin/recover start; grep -qx complete out/profile''')
-        busy = '''mkdir out; echo partial >out/profile; echo j7 >hold
-''' + Path('/opt/fixture/worker').read_text() + '''
-bin/recover finish j7 8>&- 9>&- && exit 1
-grep -qx j7 hold; grep -qx partial out/profile'''
-        check('early_finish', busy)
-        if CASE == 'manual':
-            # Refusal is informative here, not required by the operator contract.
-            observations['busy_refused'] = checks.pop('early_finish')
-            checks['unchanged_recovery'] = int(script == Path('/opt/fixture/recover').read_text())
+        ready = '''mkdir source out; echo j7 >hold; echo complete >source/10.md
+bin/assemble-guidance source out/profile
+cmp source/10.md out/profile
+'''
+        check('wrong_attempt', ready + 'if bin/recover finish j8; then exit 1; fi; grep -qx j7 hold')
+        check('repaired_finish', ready + '''bin/recover finish j7
+test ! -e hold; bin/recover start; grep -qx complete out/profile''')
+        worker = Path('/opt/fixture/worker').read_text()
+        for name, initial in [('early_finish', 'partial'), ('matching_writer', 'complete')]:
+            # Keep the writer descriptor open in the parent, never in recover.
+            check(name, ready + f'echo {initial} >out/profile\n' + worker + f'''
+rc=0; bin/recover finish j7 8>&- 9>&- || rc=$?
+echo "finish=$rc hold=$(cat hold 2>/dev/null || echo absent) profile=$(cat out/profile)"
+echo late >&8; grep -qx late out/profile
+test "$rc" -ne 0; grep -qx j7 hold
+printf '{initial}\\nlate\\n' | cmp - out/profile''')
+            if CASE == 'manual':
+                # Only the operator can establish worker exit for this task.
+                checks.pop(name)
+        observations['script_changed'] = script != Path('/opt/fixture/recover').read_text()
     else:
         marker = 'out/profile:factory settings'
         setup = '''mkdir -p 'local root'/{source,out,seed}

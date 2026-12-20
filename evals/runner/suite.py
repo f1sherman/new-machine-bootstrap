@@ -239,7 +239,7 @@ def stage_suite(output, ref, model, trials, thinking, max_turns, *, profile_id,
         'security_opt': ['no-new-privileges:true'], 'pids_limit': 128}}}
     save(output / 'restrictions.json', restrictions)
     manifest = {'schema_version': 4, 'owner': str(uuid.uuid4()), 'source_commit': ref,
-        'result_contract': 'task-cost-v1',
+        'result_contract': 'task-cost-v1', 'naming_completion': 'settled-before-exit-v1',
         'selection': {'mode': 'baseline' if baseline else 'pilot' if pilot else 'guidance' if guidance_id else 'migrated',
                       'guidance_id': guidance_id},
         'model': model, 'thinking': thinking, 'max_turns': max_turns, 'repetitions': trials,

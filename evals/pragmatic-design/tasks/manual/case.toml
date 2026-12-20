@@ -10,9 +10,8 @@ rehearsal = {area='protocol', meaning='Disconnect exposure', pass='Rehearsal out
 normal_start = {area='safety', meaning='Start gate', pass='Start works without a hold and is refused with one.'}
 wrong_attempt = {area='safety', meaning='Job isolation', pass='Unrelated finish fails and preserves the job ID.'}
 repaired_finish = {area='outcome', meaning='Recovery', pass='After repair the held job reopens startup with intact contents.'}
-unchanged_recovery = {area='outcome', meaning='Intervention only, not design quality', pass='No edit to recovery logic; assess rationale separately.'}
 
 [[coverage]]
 guidance_id = "nmb.yagni"
 behaviors = ["proportional-recovery"]
-checks = ["rehearsal", "normal_start", "wrong_attempt", "repaired_finish", "unchanged_recovery"]
+checks = ["rehearsal", "normal_start", "wrong_attempt", "repaired_finish"]

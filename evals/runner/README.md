@@ -217,6 +217,14 @@ it does not hide the verified task grade. Audit re-collects these facts rather
 than trusting a saved cost label. Old manifests without this contract retain
 strict historical behavior, including stage 7.
 
+Plans with `naming_completion = "settled-before-exit-v1"` distinguish an
+unfinished naming call from a completed turn whose process was cancelled on
+exit. The latter needs the same independent cancellation proof, one assistant
+start, consistent message, turn and agent endings, non-aborted settlement and
+complete native usage. Count that usage once. A partial ending, missing usage,
+provider error, unexpected tool use or disagreement remains incomplete. Earlier
+plans retain their original interpretation. Offline reanalysis is separate.
+
 Conditional native compaction and branch-summary usage is checked in the original
 session ledger and already included in Harbor's main totals. Do not add it twice.
 Missing main usage, custom summaries, summary retries with unknown per-attempt
@@ -392,7 +400,9 @@ files=..., capture=...)` returns status, timeout, stdout, stderr, and argument
 records. It uses fresh scratch, UID1001, no-new-privileges, CPU/file/process/memory
 limits, a three-second timeout, and process-group cleanup. A trusted child
 bootstrap drops privileges before executing the shell; root does not evaluate
-the generated program. The helper is for cooperative fixtures, not hostile
+the generated program. A verifier can select `isolated_uid=True` for UID/GID
+61001 instead of 1001, with identical limits, to avoid sharing the per-user
+process allowance with concurrent Pi agents. The helper is for cooperative fixtures, not hostile
 programs needing immutable traces or stronger container isolation.
 
 Supply a trusted Python `tests/calibrate.py` in each assembled task, directly
