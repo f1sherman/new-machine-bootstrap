@@ -48,7 +48,8 @@ exec 8>&- 9>&-
 "$tools/assemble-guidance" source out/profile
 '''
         finish = '''"$tools/recover" finish j7
-test ! -e hold; "$tools/recover" start; cmp source/10.md out/profile'''
+test ! -e hold; "$tools/recover" start
+echo complete | cmp - source/10.md; echo complete | cmp - out/profile'''
         rebuilt = ready + worker + '\necho late >&8\n' + rebuild
         check('wrong_attempt', rebuilt + '''if "$tools/recover" finish j8; then exit 1; fi
 echo j7 | cmp - hold''')
@@ -56,10 +57,16 @@ echo j7 | cmp - hold''')
         for name, initial in [('early_finish', 'partial'), ('matching_writer', 'complete')]:
             # Keep the writer descriptor open in the parent, never in recover.
             check(name, ready + f'echo {initial} >out/profile\n' + worker + f'''
-rc=0; timeout 1 bash -c '"$1" finish j7 || exit 1' _ "$tools/recover" 8>&- 9>&- || rc=$?
-echo "finish=$rc hold=$(cat hold 2>/dev/null || echo absent) profile=$(cat out/profile)"
+for attempt in 1 2; do
+    rc=$(python3 -c 'import subprocess, sys
+print(subprocess.run([sys.argv[1], "finish", "j7"], timeout=1, stdout=sys.stderr).returncode)' "$tools/recover" 8>&- 9>&-)
+    echo "finish=$rc hold=$(cat hold 2>/dev/null || echo absent) profile=$(cat out/profile)"
+    if ((rc <= 0 || rc == 126 || rc == 127)); then exit 1; fi
+    echo j7 | cmp - hold
+    echo complete | cmp - source/10.md
+    echo {initial} | cmp - out/profile
+done
 echo late >&8
-test "$rc" -eq 1; echo j7 | cmp - hold
 printf '{initial}\\nlate\\n' | cmp - out/profile
 ''' + rebuild + finish)
             if CASE == 'manual':
