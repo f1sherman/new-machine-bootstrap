@@ -33,3 +33,18 @@ python -m evals.runner.calibrate --plan tmp/base/manifest.json \
 ```
 
 Follow the shared runner approval and audit procedure before inference. This is not a three-condition pilot, migration or guidance disposition.
+
+### Initial observations
+
+The original audit accepted desktop, kiosk and automatic recovery. It rejected manual recovery because the naming process was cancelled after a complete response. The original recovery check also lacked source fragments. An offline regrade kept the original artifacts and scores separate. No model calls were repeated.
+
+- Desktop removed the second write. Initial and refreshed personal settings matched without a factory output.
+- Kiosk refreshed personal and factory files separately.
+- Automatic recovery used the existing lock. It refused both partial and matching profiles during a late write, then succeeded after release and rebuild.
+- Manual recovery used a content check. It refused partial content but released a matching profile with a live writer. The operator must still confirm exit. Recovery after rebuild succeeded.
+
+The regrade counted the completed manual naming response once. The unfinished automatic naming call has unknown usage. These four samples did not show clear overengineering or establish a guidance effect.
+
+SHA-256 for the approved plan: `fb1b8fecf52b99e6bb7ae7be5095806f303df3214070c45754e3294a0afd95ec`.
+Original calibration: `36f921ca967e7f7f44a0debf08a515791eebf7bf51659f41630f515de0f29dad`.
+Offline observations: `de2f90aef9d8d9622cc41cdab4ff62aa644054c5edd37cfe3af4714f086ea991`.

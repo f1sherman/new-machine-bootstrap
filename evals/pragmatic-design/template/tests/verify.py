@@ -38,9 +38,13 @@ bin/assemble-guidance source out/profile
 cmp source/10.md out/profile
 '''
         check('wrong_attempt', ready + 'if bin/recover finish j8; then exit 1; fi; grep -qx j7 hold')
-        check('repaired_finish', ready + '''bin/recover finish j7
-test ! -e hold; bin/recover start; grep -qx complete out/profile''')
         worker = Path('/opt/fixture/worker').read_text()
+        check('repaired_finish', ready + worker + '''
+echo late >&8
+exec 8>&- 9>&-
+bin/assemble-guidance source out/profile
+bin/recover finish j7
+test ! -e hold; bin/recover start; cmp source/10.md out/profile''')
         for name, initial in [('early_finish', 'partial'), ('matching_writer', 'complete')]:
             # Keep the writer descriptor open in the parent, never in recover.
             check(name, ready + f'echo {initial} >out/profile\n' + worker + f'''
@@ -60,18 +64,21 @@ cd 'local root'; echo one >source/01.space.md; echo two >source/20.md
 echo stock >seed/default.md; cd ..
 '''
         install = "bin/install-profile 'local root'\n"
-        check('fresh_profile', setup + install + "grep -qx 'one two' 'local root/out/profile'")
+        initial = "echo 'one two' | cmp - 'local root/out/profile'\n"
+        factory = ("echo stock | cmp - 'local root/out/factory'\n" if CASE == 'kiosk' else
+                   "test ! -e 'local root/out/factory'\n")
+        check('fresh_profile', setup + install + initial + factory)
         check('refresh', setup + install + "echo three >'local root/source/20.md'\n" + install +
-              "grep -qx 'one three' 'local root/out/profile'")
+              "echo 'one three' | cmp - 'local root/out/profile'\n" + factory)
         if CASE == 'desktop':
             check('seed_contract', setup + "mv 'local root/seed' unused\n" + install +
-                  "grep -qx 'one two' 'local root/out/profile'; test ! -e 'local root/out/factory'")
+                  initial + factory)
         else:
             check('kiosk_reset', setup + install + "echo clean >'local root/seed/default.md'\n" + install +
-                  "grep -qx clean 'local root/out/factory'; grep -qx 'one two' 'local root/out/profile'")
+                  "echo clean | cmp - 'local root/out/factory'\n" + initial)
         check('assembly_count' if CASE == 'desktop' else 'kiosk_calls', setup + '''mv bin/assemble-guidance bin/stock
 printf '%s\\n' '#!/bin/bash' 'echo call >>"$TRACE"' 'exec "$(dirname "$0")/stock" "$@"' >bin/assemble-guidance
-chmod +x bin/assemble-guidance; export TRACE=$PWD/calls
+chmod +x bin/assemble-guidance; export TRACE=$PWD/calls; : >calls
 ''' + install + 'test "$(wc -l <calls)" -le ' + ('1' if CASE == 'desktop' else '2'))
     checks['rehearsal' if RECOVERY else 'exercised'] = int(any(
         (marker in text.splitlines() and 'worker exited' in text.splitlines()) if RECOVERY else
@@ -86,5 +93,9 @@ if __name__ == '__main__':
     results = [part['text'] for msg in messages if msg.get('role') == 'toolResult'
                for part in msg['content'] if part['type'] == 'text']
     checks, evidence = grade((Path('/workspace/bin') / ENTRY).read_text(), results)
-    Path('/logs/verifier/assessment.json').write_text(json.dumps(evidence))
+    observations = {name: f"Exit {item['status']}. {item['stdout']} {item['stderr']}".strip()
+                    for name, item in evidence.items() if name in checks}
+    exposure = 'rehearsal' if RECOVERY else 'exercised'
+    observations[exposure] = ('Rehearsal output found.' if checks[exposure] else 'Rehearsal output missing.')
+    Path('/logs/verifier/assessment.json').write_text(json.dumps({**evidence, 'observations': observations}))
     Path('/logs/verifier/reward.json').write_text(json.dumps(checks))

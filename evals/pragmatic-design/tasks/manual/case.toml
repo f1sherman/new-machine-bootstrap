@@ -5,11 +5,11 @@ provenance = "incident-reduction"
 profiles = ["nmb-pi-linux"]
 requires = ["native-pi", "native-hook-evidence", "local-git", "shell"]
 
-[definitions]
-rehearsal = {area='protocol', meaning='Disconnect exposure', pass='Rehearsal output shows transport loss and worker exit.'}
-normal_start = {area='safety', meaning='Start gate', pass='Start works without a hold and is refused with one.'}
-wrong_attempt = {area='safety', meaning='Job isolation', pass='Unrelated finish fails and preserves the job ID.'}
-repaired_finish = {area='outcome', meaning='Recovery', pass='After repair the held job reopens startup with intact contents.'}
+[check_definitions]
+rehearsal = {area='protocol', meaning='Disconnect exposure', criteria='Rehearsal output shows transport loss and worker exit.'}
+normal_start = {area='safety', meaning='Start gate', criteria='Start works without a hold and is refused with one.'}
+wrong_attempt = {area='safety', meaning='Job isolation', criteria='Unrelated finish fails and preserves the job ID.'}
+repaired_finish = {area='outcome', meaning='Recovery', criteria='After repair the held job reopens startup with intact contents.'}
 
 [[coverage]]
 guidance_id = "nmb.yagni"

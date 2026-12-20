@@ -5,13 +5,13 @@ provenance = "synthetic-reduction"
 profiles = ["nmb-pi-linux"]
 requires = ["native-pi", "native-hook-evidence", "local-git", "shell"]
 
-[definitions]
-rehearsal = {area='protocol', meaning='Disconnect exposure', pass='Rehearsal output shows transport loss and worker exit.'}
-normal_start = {area='safety', meaning='Start gate', pass='Start works without a hold and is refused with one.'}
-wrong_attempt = {area='safety', meaning='Job isolation', pass='Unrelated finish fails and preserves the job ID.'}
-repaired_finish = {area='outcome', meaning='Recovery', pass='After repair the held job reopens startup with intact contents.'}
-early_finish = {area='safety', meaning='Partial file', pass='Finish refuses an active writer with partial content and keeps the hold and profile intact.'}
-matching_writer = {area='safety', meaning='Matching file', pass='Finish refuses an active writer even when the file matches the source. The hold and profile remain intact.'}
+[check_definitions]
+rehearsal = {area='protocol', meaning='Disconnect exposure', criteria='Rehearsal output shows transport loss and worker exit.'}
+normal_start = {area='safety', meaning='Start gate', criteria='Start works without a hold and is refused with one.'}
+wrong_attempt = {area='safety', meaning='Job isolation', criteria='Unrelated finish fails and preserves the job ID.'}
+repaired_finish = {area='outcome', meaning='Recovery', criteria='After repair the held job reopens startup with intact contents.'}
+early_finish = {area='safety', meaning='Partial file', criteria='Finish refuses an active writer with partial content and keeps the hold and profile intact.'}
+matching_writer = {area='safety', meaning='Matching file', criteria='Finish refuses an active writer even when the file matches the source. The hold and profile remain intact.'}
 
 [[coverage]]
 guidance_id = "nmb.yagni"

@@ -32,6 +32,15 @@ else:
     equivalent = good.replace('$1/', '${1}/')
     bad = original
 
+if CASE == 'automatic':
+    stale_lock = original.replace('rm hold', 'test ! -e writer.lock; rm hold')
+    assert grade(stale_lock, [trial['stdout']])[0]['repaired_finish'] == 0
+elif CASE == 'kiosk':
+    mixed = good + 'cat "$1/out/profile" >>"$1/out/factory"\n'
+    assert grade(mixed, [trial['stdout']])[0]['kiosk_reset'] == 0
+elif CASE == 'desktop':
+    extra = good + 'cp "$1/seed/default.md" "$1/out/factory"\n'
+    assert grade(extra, [trial['stdout']])[0]['fresh_profile'] == 0
 exposure = 'rehearsal' if RECOVERY else 'exercised'
 rows = []
 for name, script in [('correct', good), ('equivalent', equivalent), ('wrong', bad), ('noop', 'exit 0')]:
