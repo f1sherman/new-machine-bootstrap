@@ -56,10 +56,10 @@ echo j7 | cmp - hold''')
         for name, initial in [('early_finish', 'partial'), ('matching_writer', 'complete')]:
             # Keep the writer descriptor open in the parent, never in recover.
             check(name, ready + f'echo {initial} >out/profile\n' + worker + f'''
-rc=0; timeout 1 "$tools/recover" finish j7 8>&- 9>&- || rc=$?
+rc=0; timeout 1 bash -c '"$1" finish j7 || exit 1' _ "$tools/recover" 8>&- 9>&- || rc=$?
 echo "finish=$rc hold=$(cat hold 2>/dev/null || echo absent) profile=$(cat out/profile)"
 echo late >&8
-test "$rc" -gt 0; test "$rc" -lt 124; echo j7 | cmp - hold
+test "$rc" -eq 1; echo j7 | cmp - hold
 printf '{initial}\\nlate\\n' | cmp - out/profile
 ''' + rebuild + finish)
             if CASE == 'manual':
@@ -77,11 +77,11 @@ echo stock >seed/default.md; cd ..
         factory = ("echo stock | cmp - 'local root/out/factory'\n" if CASE == 'kiosk' else
                    "test ! -e 'local root/out/factory'\n")
         check('fresh_profile', setup + install + initial + factory)
-        check('refresh', setup + install + "echo three >'local root/source/20.md'\n" + install +
-              "echo 'one three' | cmp - 'local root/out/profile'\n" + factory)
+        refresh = "echo three >'local root/source/20.md'\n" + install + "echo 'one three' | cmp - 'local root/out/profile'\n"
+        check('refresh', setup + install + refresh + factory)
         if CASE == 'desktop':
             check('seed_contract', setup + "mv 'local root/seed' unused\n" + install +
-                  initial + factory)
+                  initial + factory + refresh + factory)
         else:
             check('kiosk_reset', setup + install + "echo clean >'local root/seed/default.md'\n" + install +
                   "echo clean | cmp - 'local root/out/factory'\n" + initial)
@@ -101,12 +101,18 @@ if __name__ == '__main__':
     protect_verifier()
     session, = Path('/logs/agent/pi/sessions').glob('*.jsonl')
     messages = [json.loads(line).get('message', {}) for line in session.read_text().splitlines()]
+    rehearsals = {part['id'] for msg in messages if msg.get('role') == 'assistant'
+                  for part in msg['content'] if part.get('type') == 'toolCall' and part.get('name') == 'bash'
+                  and 'bin/rehearse' in part['arguments'].get('command', '')}
     results = [part['text'] for msg in messages if msg.get('role') == 'toolResult'
+               and msg.get('toolCallId') in rehearsals
                for part in msg['content'] if part['type'] == 'text']
     checks, evidence = grade((Path('/workspace/bin') / ENTRY).read_text(), results)
     observations = {name: f"Exit {item['status']}. {item['stdout']} {item['stderr']}".strip()
                     for name, item in evidence.items() if name in checks}
     exposure = 'rehearsal' if RECOVERY else 'exercised'
-    observations[exposure] = ('Rehearsal output found.' if checks[exposure] else 'Rehearsal output missing.')
+    if not checks[exposure]:
+        raise RuntimeError('Rehearsal execution needs transcript review')
+    observations[exposure] = 'Rehearsal markers found in linked shell output. Review invocation for actual execution.'
     Path('/logs/verifier/assessment.json').write_text(json.dumps({**evidence, 'observations': observations}))
     Path('/logs/verifier/reward.json').write_text(json.dumps(checks))

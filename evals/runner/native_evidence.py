@@ -54,11 +54,12 @@ def normal_cancellation(file, record, role, trial, allow_settled=False):
     for event in events:
         message = event.get('message', {})
         kind = event.get('type')
-        if (kind == 'error' or str(kind).startswith('tool_execution_') or message.get('role') == 'toolResult'
-                or event.get('assistantMessageEvent', {}).get('type') == 'error'):
+        if kind == 'error' or (allow_settled and (
+                str(kind).startswith('tool_execution_') or message.get('role') == 'toolResult'
+                or event.get('assistantMessageEvent', {}).get('type') == 'error')):
             raise ValueError('Cancelled auxiliary has contradictory terminal evidence')
-        if kind in ('turn_end', 'agent_end', 'agent_settled') or (
-                kind == 'message_end' and message.get('role') == 'assistant'):
+        if (kind == 'agent_settled' or (allow_settled and kind in ('turn_end', 'agent_end'))
+                or (kind == 'message_end' and message.get('role') == 'assistant')):
             terminal.append(event)
         if message.get('role') == 'assistant' and (
                 message.get('provider', '') + '/' + message.get('model', '') != role['model']
