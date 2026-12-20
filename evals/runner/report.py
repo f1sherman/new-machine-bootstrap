@@ -315,6 +315,13 @@ def check_tables(text, manifest, rows, report, verified):
                      'SUCCESS_EVIDENCE': 'The evidence supports each grade.'})
     text = repeat_row(text, 'RESULT_VALUE', results)
     text = repeat(text, 'check', definitions.values())
+    if '{{VERSION_ROLE_AND_ID}}' in text:
+        start = text.index('<section id="checks"')
+        end = text.index('</section>', start) + len('</section>')
+        checks = text[start:end].replace('<h2>All checks</h2>', '<h4>All checks</h4>')
+        text = text[:start] + text[end:]
+        text = text.replace('<h3>Instructions compared and results</h3>',
+                            checks + '<h3>Instructions compared and results</h3>', 1)
     text = repeat(text, 'next step', gaps)
     errors = [str(item.get('error')) for item in report['errors'] if item.get('phase') == 'image-prebuild']
     return fill(text, {'OVERALL_PASS_RULE': 'A completed run passes only if all returned binary checks are 1. Missing or incomplete runs are not passes. Area counts show ones / graded checks, not overall success.',
