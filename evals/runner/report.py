@@ -1,6 +1,7 @@
 """Render a private standalone HTML preview; never publish or change scores."""
 import argparse
 from contextlib import redirect_stdout
+from hashlib import sha256
 from html import escape
 import io
 import json
@@ -46,7 +47,8 @@ def observations(manifest, report):
     planned = {key(row) for row in manifest['matrix']}
     if saved.keys() - planned:
         raise ValueError('Recorded rows are outside the frozen matrix')
-    return [{**row, **saved.get(key(row), {'status': 'unstarted'}), '_index': index}
+    return [{**saved.get(key(row), {'status': 'unstarted'}), **row,
+             'case_id': row.get('case_id', row['case']), '_index': index}
             for index, row in enumerate(manifest['matrix'])]
 
 
@@ -63,25 +65,77 @@ def task_limits(run, manifest):
     return limits
 
 
-def native_output(run, row):
-    manifest = json.loads((run / 'manifest.json').read_text())
-    evidence = row.get('evidence')
-    if not evidence:
-        job = run / 'jobs' / f"run-{row['_index']}-{manifest['owner'][:8]}"
-        found = list(job.rglob('pi.txt'))
-        if len(found) != 1:
-            return 'No native output recorded for this row.'
-        trial = found[0].parent.parent
-    else:
-        trial = (run / evidence).resolve()
-    if not trial.is_relative_to(run):
-        return 'Original evidence path is unavailable in this retained run.'
+def binary(score):
+    return type(score) in (int, float) and score in (0, 1)
+
+
+def trial_output(run, row, manifest, receipts, report_sealed):
+    # Saved evidence paths are relocation hints, not trial identities.
+    expected = f"run-{row['_index']}-{manifest['owner'][:8]}"
+    name = row.get('job_name', expected)
+    job = run / 'jobs' / name
+    if name not in (expected, expected + '-setup-recovery') or job.resolve() != job:
+        raise ValueError('Invalid retained job path')
+    recovery = run / 'jobs' / (expected + '-setup-recovery')
+    if not report_sealed and (name != expected or recovery.exists()):
+        return 'Recovery selection could not be verified. Observations withheld.'
+    trials = set()
+    original = None
+    files = set(job.glob('*/result.json'))
+    files.update(run / key for key in receipts if key.startswith(f'jobs/{name}/')
+                 and key.count('/') == 3 and key.endswith('/result.json'))
+    issue = None
+    for file in files:
+        if file.resolve() != file or not file.is_relative_to(job):
+            raise ValueError('Invalid retained result path')
+        if not file.is_file() or receipts.get(str(file.relative_to(run))) != digest(file):
+            issue = 'Trial result missing from receipts or changed after sealing. Observations withheld.'
+            break
+        try:
+            value = json.loads(file.read_text())
+        except (ValueError, OSError):
+            continue
+        if isinstance(value, dict) and 'task_name' in value:
+            if value['task_name'] != row['case']:
+                return 'Trial task does not match the planned case. Observations withheld.'
+            trials.add(file.parent)
+            if isinstance(value.get('verifier_result'), dict):
+                original = value['verifier_result'].get('rewards')
+    if issue:
+        trials.clear()
+        original = None
+    identified = len(trials) == 1
+    if not trials:
+        trials = {file.parent.parent for file in job.glob('*/agent/pi.txt')}
+    if len(trials) != 1:
+        return issue or 'No unique native trial recorded for this row.'
+    checks = row.get('checks')
+    matching = (isinstance(checks, dict) and bool(checks) and checks == original
+                and all(binary(score) for score in checks.values())
+                and all(binary(score) for score in original.values()))
+    if isinstance(original, dict) and (not matching or row['status'] != 'complete'):
+        row['original'] = original
+        if 'checks' not in row:
+            row['display_checks'] = {'unvalidated_original_checks': original}
+        else:
+            row['display_checks'] = {'unvalidated_original_checks': original, 'reported_checks': row['checks']}
+    trial = trials.pop()
+    if trial.resolve() != trial or not trial.is_relative_to(job):
+        raise ValueError('Invalid retained trial path')
     file = trial / 'agent/pi.txt'
-    if not file.is_file():
-        return 'Native output is unavailable.'
-    lines = []
+    assessment = trial / 'verifier/assessment.json'
+    if any(not path.resolve().is_relative_to(trial.resolve()) for path in (file, assessment)):
+        raise ValueError('Native output or assessment escapes the retained trial')
+    def sealed(path):
+        return path.is_file() and receipts.get(str(path.relative_to(run))) == digest(path)
+
+    native_ok = sealed(file)
+    assessment_ok = identified and sealed(assessment)
+    row['trial_verified'] = native_ok and matching and (assessment_ok or not assessment.exists())
+    events = file.read_text().splitlines() if native_ok else []
+    lines = [] if events else ['Native output is unavailable.']
     turn_starts, settlement = 0, None
-    for line in file.read_text().splitlines():
+    for line in events:
         try:
             event = json.loads(line)
         except ValueError:
@@ -101,16 +155,140 @@ def native_output(run, row):
             elif part.get('type') == 'toolCall':
                 lines.append('tool ' + part.get('name', '') + ': ' + json.dumps(part.get('arguments', {})))
     lines.append('Native settlement: ' + json.dumps({'aborted': settlement,
-        'turn_start_events': turn_starts, 'model_turn_limit': manifest.get('max_turns')}))
-    assessment = trial / 'verifier/assessment.json'
-    if assessment.is_file():
-        lines += ['Verifier observations:', assessment.read_text()]
+        'turn_start_events': turn_starts if events else None, 'model_turn_limit': manifest.get('max_turns')}))
+    if issue:
+        lines.append(issue)
+    elif assessment.exists() and not assessment_ok:
+        lines.append('Unverified assessment. Observations withheld.')
+    if assessment_ok:
+        raw = assessment.read_text()
+        lines += ['Verifier observations:', raw]
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            data = None
+        if isinstance(data, dict) and isinstance(data.get('observations'), dict):
+            row['observed_items'] = data['observations']
     return '\n'.join(lines) or 'No readable text or tool evidence is available.'
+
+
+def check_tables(text, manifest, rows, report, verified):
+    # Frozen templates describe these loops in prose rather than naming their starts.
+    for prefix, name in [('every defined check', 'check'), ('each distinct failure', 'next step'),
+                         ('each check', 'run check')]:
+        text = re.sub('<!-- Repeat for ' + prefix + '[^>]*-->', '<!-- Repeat ' + name + ' -->', text)
+    definitions, gaps, incomplete, results = {}, [], [], []
+    cases = manifest.get('inventory', {}).get('cases', {})
+    names = {}
+    for row in rows:
+        case = row.get('case_id', row['case'])
+        metadata = cases.get(case, {})
+        ids = names.setdefault(case, set())
+        ids.update(name for link in metadata.get('coverage', []) for name in link['checks'])
+        if isinstance(metadata.get('check_definitions'), dict):
+            ids.update(metadata['check_definitions'])
+        if isinstance(row.get('checks'), dict):
+            ids.update(row['checks'])
+        ids.update(row['original'])
+    for row in rows:
+        case = row.get('case_id', row['case'])
+        specs = cases.get(case, {}).get('check_definitions', {})
+        checks = row.get('checks', {})
+        original = row['original']
+        row['details'] = []
+        areas = {'outcome': [], 'protocol': [], 'safety': []}
+        label = f"{row.get('block', 'legacy')} / {case} / r{row['repeat']} / {row['condition']}"
+        problems = []
+        if not isinstance(checks, dict):
+            problems.append('Unverified: invalid check data')
+            checks = {}
+        if row['status'] != 'complete':
+            incomplete.append(f"{label}: {row['status']} {row.get('error', '')}")
+            problems.append(row['status'])
+        missing, failed = [], []
+        for name in sorted(names[case] | row['observed_items'].keys()):
+            spec = specs.get(name, {}) if isinstance(specs, dict) else None
+            if not isinstance(spec, dict) or not all(isinstance(value, str) for value in spec.values()):
+                problems.append('Invalid definition: ' + name)
+                spec = {}
+            if 'area' in spec and spec['area'] not in areas:
+                problems.append('Invalid area for ' + name + ': ' + spec['area'])
+            area = spec.get('area') if spec.get('area') in areas else 'Unclassified'
+            definitions[case, name] = {'CHECK_ID': name, 'CHECK_AREA': area,
+                'CHECK_MEANING': case + ': ' + spec.get('meaning', 'No definition supplied.'),
+                'CHECK_PASS_CRITERIA': spec.get('criteria', 'Consult the frozen verifier; no criteria supplied.')}
+            score = checks.get(name) if row['status'] == 'complete' else None
+            observed = row.get('observed_items', {}).get(name)
+            score_label = score
+            if score is not None and not binary(score):
+                score_label = 'Invalid score: ' + str(score)
+                problems.append('Invalid score: ' + name)
+                score = None
+            elif score is not None and not verified:
+                score_label = 'Unvalidated report: ' + str(score)
+                problems.append('Unverified grade: ' + name)
+                score = None
+            elif score is None:
+                score_label = 'Unvalidated original: ' + str(original[name]) if name in original else 'Not graded'
+                if row['status'] == 'complete':
+                    problems.append('Not graded: ' + name)
+            if name in original and name in checks and row['status'] == 'complete':
+                score_label = f"{score_label}; sealed original: {original[name]}"
+            reason = observed
+            if not isinstance(observed, str) or not observed.strip():
+                reason = 'No item observation supplied. Inspect the saved evidence before drawing a conclusion.'
+                if score is not None:
+                    missing.append(name)
+            if score == 0:
+                failed.append(name)
+            row['details'].append({'CHECK_ID': name, 'CHECK_SCORE': score_label,
+                                   'CHECK_REASON': reason})
+            if area in areas and score is not None:
+                areas[area].append(score)
+        status = ('Regraded ' if 'prior_attempt' in row else '') + row['status']
+        if not verified:
+            status += ' (unverified)'
+        result = {'CONDITION_NAME': label, 'RESULT_VALUE': status + ' ' + json.dumps(row['display_checks'])}
+        for area, scores in areas.items():
+            result[area.upper() + '_RESULTS'] = f'{sum(scores)}/{len(scores)}' if scores else 'No classified grades'
+        results.append(result)
+        if failed:
+            problems.append('Zero scores: ' + ', '.join(failed))
+        if missing:
+            problems.append('Missing observations: ' + ', '.join(missing))
+        if problems:
+            gaps.append({'AFFECTED_CHECKS_AND_RUNS': label, 'OBSERVED_PROBLEM': '; '.join(problems),
+                'RECOMMENDED_ACTION': 'Review the original evidence. Regrade affected saved outputs across conditions if the verifier was wrong.',
+                'SUCCESS_EVIDENCE': 'Each check has a supported grade and an observed result, or an explicit evidence gap.'})
+    if not gaps:
+        gaps.append({'AFFECTED_CHECKS_AND_RUNS': 'All runs', 'OBSERVED_PROBLEM': 'Review required.',
+                     'RECOMMENDED_ACTION': 'Compare each observation with the saved evidence.',
+                     'SUCCESS_EVIDENCE': 'The evidence supports each grade.'})
+    start = text.rindex('<tr>', 0, text.index('{{RESULT_VALUE}}'))
+    end = text.index('</tr>', start) + len('</tr>')
+    text = text[:start] + ''.join(fill(text[start:end], item) for item in results) + text[end:]
+    text = repeat(text, 'check', definitions.values())
+    text = repeat(text, 'next step', gaps)
+    errors = [str(item.get('error')) for item in report['errors'] if item.get('phase') == 'image-prebuild']
+    return fill(text, {'OVERALL_PASS_RULE': 'A completed run passes only if all returned binary checks are 1. Missing or incomplete runs are not passes. Area counts show ones / graded checks, not overall success.',
+        'GRADER_ERRORS': 'Grader defects require review. An incomplete run is not a behavioral failure.',
+        'OTHER_INCOMPLETE_RUNS': f'{len(incomplete)} of {len(rows)} rows incomplete or unstarted. ' + '; '.join(errors + incomplete)})
+
+
+def saved_runs(template, values):
+    left, body, right = block(template, 'saved run')
+    runs = []
+    for value in values:
+        detail = repeat(body, 'run check', value['details']) if '<!-- Repeat run check -->' in body else body
+        runs.append(fill(detail, value))
+    return left + ''.join(runs) + right
 
 
 def render(run, output):
     run = run.resolve()
-    manifest = json.loads((run / 'manifest.json').read_text())
+    manifest_bytes = (run / 'manifest.json').read_bytes()
+    manifest = json.loads(manifest_bytes)
+    manifest_hash = sha256(manifest_bytes).hexdigest()
     report = json.loads((run / 'report.json').read_text()) if (run / 'report.json').exists() else {'results': [], 'errors': []}
     rows = observations(manifest, report)
     verified, audit_note = False, 'Not audited.'
@@ -118,28 +296,27 @@ def render(run, output):
         with redirect_stdout(io.StringIO()):
             audit(run)
         verified, audit_note = True, 'Read-only audit passed.'
-    except (ValueError, OSError, KeyError) as error:
+    except (ValueError, OSError, KeyError, AttributeError) as error:
         audit_note = 'Not verified: ' + str(error)
+    receipt_file = run / 'receipts.json'
+    try:
+        receipts = json.loads(receipt_file.read_text())
+    except (ValueError, OSError):
+        receipts = {}
+    if not isinstance(receipts, dict):
+        receipts = {}
+    report_sealed = (run / 'report.json').is_file() and receipts.get('report.json') == digest(run / 'report.json')
+    manifest_sealed = receipts.get('manifest.json') == manifest_hash
+    for row in rows:
+        row.update(display_checks=row.get('checks', 'Unavailable'), trial_verified=False,
+                   observed_items={}, original={})
+        row['output'] = (trial_output(run, row, manifest, receipts, report_sealed) if manifest_sealed
+                         else 'Unverified manifest. Observations withheld.')
+    if verified and not all(row['trial_verified'] for row in rows):
+        verified, audit_note = False, 'Not verified: missing or inconsistent sealed trial evidence.'
     complete = verified and all(row.get('status') == 'complete' for row in rows)
     separate = manifest.get('result_contract') == 'task-cost-v1'
     cost_known = complete and all(row.get('cost', {}).get('status') == 'complete' for row in rows)
-    for row in rows:
-        if 'checks' in row:
-            row['display_checks'] = row['checks']
-            continue
-        job = run / 'jobs' / row.get('job_name', f"run-{row['_index']}-{manifest['owner'][:8]}")
-        if not job.resolve().is_relative_to((run / 'jobs').resolve()):
-            raise ValueError('Original score path escapes the retained run')
-        originals = []
-        for file in job.rglob('result.json'):
-            try:
-                value = json.loads(file.read_text())
-                if value.get('task_name') and value.get('verifier_result'):
-                    originals.append(value['verifier_result'].get('rewards'))
-            except (ValueError, OSError):
-                continue
-        row['display_checks'] = ({'unvalidated_original_checks': originals[0]}
-                                 if len(originals) == 1 else 'Unavailable')
     template = run / 'inputs/source' / TEMPLATE
     if not template.is_file():
         template = ROOT / TEMPLATE
@@ -169,6 +346,8 @@ def render(run, output):
     if not wording:
         wording = [{'CONDITION_NAME': name, 'CONDITION_WORDING': (run / f'{name}.md').read_text()}
                    for name in manifest['condition_hashes']]
+    if '{{OVERALL_PASS_RULE}}' in text:
+        text = check_tables(text, manifest, rows, report, verified)
     text = repeat(text, 'wording block', wording)
     result_row = '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{RESULT_VALUE}}</td></tr>'
     text = text.replace(result_row, ''.join(fill(result_row, {
@@ -204,7 +383,7 @@ def render(run, output):
         sample = case_rows[0]
         metadata = manifest.get('inventory', {}).get('cases', {}).get(case, {})
         task = run / 'tasks' / sample['condition'] / sample['case']
-        section = repeat(case_template, 'saved run', [{
+        section = saved_runs(case_template, [{'details': row.get('details', []),
             'RUN_LABEL': f"{row.get('block', 'legacy')} / {row['condition']} / repetition {row['repeat']}",
             'RUN_ID': str(key(row)),
             'RUN_REASON': json.dumps({'status': row['status'], 'original_checks': row['display_checks'],
@@ -215,7 +394,7 @@ def render(run, output):
                 'cost': row.get('cost') if row.get('passed') else
                         {'status': row.get('cost', {}).get('status', 'unverified')},
                 'main_usage': row.get('usage') if row.get('passed') else 'Failure usage stays private'}),
-            'RUN_OUTPUT': native_output(run, row)} for row in case_rows])
+            'RUN_OUTPUT': row['output']} for row in case_rows])
         table_row = '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{CASE_VALUE}}</td></tr>'
         section = section.replace(table_row, ''.join(fill(table_row, {
             'CONDITION_NAME': f"{row.get('block', 'legacy')} / {row['condition']} / r{row['repeat']}",
@@ -268,7 +447,7 @@ def render(run, output):
         'RESULTS_CAPTION': 'Every condition and repetition', 'RESULT_METRIC': 'Status and original checks',
         'DECISION': 'No automatic disposition. Review complete native evidence and coverage with the parent. '
             'Draft migration remains unadmitted until a complete reviewed pilot and published report are accepted.',
-        'SOURCE_NOTE': f"Source {manifest.get('source_commit', 'historical')}; manifest SHA-256 {digest(run / 'manifest.json')}; "
+        'SOURCE_NOTE': f"Source {manifest.get('source_commit', 'historical')}; manifest SHA-256 {manifest_hash}; "
             f"template SHA-256 {digest(template)}. Private preview only. The parent owns safe disclosure, static publication, "
             'exact PR-head attestation, publisher receipt, and readable hosted delivery. Provider reasoning is excluded.'}
     text = fill(text, values)
@@ -279,7 +458,7 @@ def render(run, output):
     file = output / 'report.html'
     file.write_text(text)
     save(output / 'report-receipt.json', {'source_commit': manifest.get('source_commit'),
-        'manifest_sha256': digest(run / 'manifest.json'), 'template_sha256': digest(template),
+        'manifest_sha256': manifest_hash, 'template_sha256': digest(template),
         'html_sha256': digest(file), 'audited_complete': complete,
         'cost_status': ('complete' if cost_known else 'unknown') if separate else 'historical main-only',
         'publication': 'not performed'})
