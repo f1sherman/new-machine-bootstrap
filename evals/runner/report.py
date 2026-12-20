@@ -172,6 +172,42 @@ def trial_output(run, row, manifest, receipts, report_sealed):
     return '\n'.join(lines) or 'No readable text or tool evidence is available.'
 
 
+def relative_change(before, after):
+    if not before:
+        return 'Undefined because the baseline is zero'
+    return f'{(after - before) / before:+.2%}'
+
+
+def repeat_row(text, slot, records):
+    start = text.rindex('<tr>', 0, text.index('{{' + slot + '}}'))
+    end = text.index('</tr>', start) + len('</tr>')
+    return text[:start] + ''.join(fill(text[start:end], item) for item in records) + text[end:]
+
+
+def comparison_rows(rows, complete):
+    descriptions = {'current': 'Baseline instructions', 'without': 'Selected instruction removed',
+                    'empty': 'No instructions in the tested component'}
+    groups = {}
+    for row in rows:
+        groups.setdefault(row['condition'], []).append(row)
+    baseline = groups.get('current', [])
+    for name, group in groups.items():
+        passed = sum(bool(row.get('passed')) for row in group)
+        rate = passed / len(group)
+        points = relative = 'No matched baseline'
+        if name == 'current':
+            points = relative = 'Baseline'
+        elif complete and baseline and {(r.get('block'), r['case'], r['repeat']) for r in group} == {
+                (r.get('block'), r['case'], r['repeat']) for r in baseline}:
+            before = sum(bool(row['passed']) for row in baseline) / len(baseline)
+            points = f'{100 * (rate - before):+.2f}'
+            relative = relative_change(before, rate)
+        yield {'VERSION_ROLE_AND_ID': name, 'CHANGE_AND_PURPOSE': descriptions.get(name, name),
+               'ORIGINAL_COUNT': f'{passed:,} of {len(group):,}' if complete else 'Incomplete or unverified',
+               'REVIEWED_COUNT': 'Not assessed', 'REVIEWED_PASS_PERCENT': f'{rate:.2%}' if complete else 'Unavailable',
+               'SIGNED_POINT_DIFFERENCE': points, 'SIGNED_PERCENT_OR_EXPLANATION': relative}
+
+
 def check_tables(text, manifest, rows, report, verified):
     # Frozen templates describe these loops in prose rather than naming their starts.
     for prefix, name in [('every defined check', 'check'), ('each distinct failure', 'next step'),
@@ -248,7 +284,8 @@ def check_tables(text, manifest, rows, report, verified):
         status = ('Regraded ' if 'prior_attempt' in row else '') + row['status']
         if not verified:
             status += ' (unverified)'
-        result = {'CONDITION_NAME': label, 'RESULT_VALUE': status + ' ' + json.dumps(row['display_checks'])}
+        summary = '; '.join(f"{item['CHECK_ID']}: {item['CHECK_SCORE']}" for item in row['details'])
+        result = {'CONDITION_NAME': label, 'RESULT_VALUE': status + ' ' + summary}
         for area, scores in areas.items():
             result[area.upper() + '_RESULTS'] = f'{sum(scores)}/{len(scores)}' if scores else 'No classified grades'
         results.append(result)
@@ -264,9 +301,7 @@ def check_tables(text, manifest, rows, report, verified):
         gaps.append({'AFFECTED_CHECKS_AND_RUNS': 'All runs', 'OBSERVED_PROBLEM': 'Review required.',
                      'RECOMMENDED_ACTION': 'Compare each observation with the saved evidence.',
                      'SUCCESS_EVIDENCE': 'The evidence supports each grade.'})
-    start = text.rindex('<tr>', 0, text.index('{{RESULT_VALUE}}'))
-    end = text.index('</tr>', start) + len('</tr>')
-    text = text[:start] + ''.join(fill(text[start:end], item) for item in results) + text[end:]
+    text = repeat_row(text, 'RESULT_VALUE', results)
     text = repeat(text, 'check', definitions.values())
     text = repeat(text, 'next step', gaps)
     errors = [str(item.get('error')) for item in report['errors'] if item.get('phase') == 'image-prebuild']
@@ -348,6 +383,9 @@ def render(run, output):
                    for name in manifest['condition_hashes']]
     if '{{OVERALL_PASS_RULE}}' in text:
         text = check_tables(text, manifest, rows, report, verified)
+    if '{{VERSION_ROLE_AND_ID}}' in text:
+        text = text.replace('<th>Reviewed pass rate</th>', '<th>Verifier pass rate</th>')
+        text = repeat_row(text, 'VERSION_ROLE_AND_ID', comparison_rows(rows, complete))
     text = repeat(text, 'wording block', wording)
     result_row = '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{RESULT_VALUE}}</td></tr>'
     text = text.replace(result_row, ''.join(fill(result_row, {
@@ -363,11 +401,11 @@ def render(run, output):
         for pair in pairs:
             alias = manifest.get('aliases', {}).get(pair['case'])
             identity = f"{alias['block']} / {alias['case_id']}" if alias else pair['case']
-            change = {name: pair['alternative'][name] - value
-                      for name, value in pair['current'].items()}
-            costs.append({'CONDITION_NAME': f"{identity} / r{pair['repeat']} / {pair['condition']}",
-                          'COST_VALUE': json.dumps({'current': pair['current'],
-                              'alternative': pair['alternative'], 'change': change})})
+            for metric, before in pair['current'].items():
+                after = pair['alternative'][metric]
+                label = metric.removeprefix('n_').replace('_', ' ')
+                costs.append({'CONDITION_NAME': f"{identity} / r{pair['repeat']} / {pair['condition']} / {label}",
+                              'COST_VALUE': f'{before:,} to {after:,} ({after - before:+,}, {relative_change(before, after)})'})
     text = text.replace(cost_row, ''.join(fill(cost_row, item) for item in costs) if costs else
                         fill(cost_row, {'CONDITION_NAME': 'No comparison', 'COST_VALUE':
                             'Unknown naming usage; no matched total-cost or savings claim.'
@@ -385,7 +423,8 @@ def render(run, output):
         task = run / 'tasks' / sample['condition'] / sample['case']
         section = saved_runs(case_template, [{'details': row.get('details', []),
             'RUN_LABEL': f"{row.get('block', 'legacy')} / {row['condition']} / repetition {row['repeat']}",
-            'RUN_ID': str(key(row)),
+            'RUN_ID': str(key(row)), 'EXACT_VARIANT_ID': row['condition'],
+            'ROUND_NAME': 'Frozen comparison', 'REPEAT_NUMBER': row['repeat'],
             'RUN_REASON': json.dumps({'status': row['status'], 'original_checks': row['display_checks'],
                 'error': row.get('error'), 'superseded_scores': row.get('regrades', []),
                 'auxiliary': [{k: v for k, v in call.items()
@@ -400,10 +439,26 @@ def render(run, output):
             'CONDITION_NAME': f"{row.get('block', 'legacy')} / {row['condition']} / r{row['repeat']}",
             'CASE_VALUE': row['status'] + ' ' + json.dumps(row['display_checks'])
                 + ('; total cost: ' + row.get('cost', {}).get('status', 'unverified') if separate else '')}) for row in case_rows))
+        if '{{PASS_FAIL_OR_INCOMPLETE}}' in section:
+            section = repeat_row(section, 'PASS_FAIL_OR_INCOMPLETE', ({
+                'RUN_ID': f"{row['condition']} / r{row['repeat']}", 'VERSION': row.get('block', 'legacy'),
+                'PASS_FAIL_OR_INCOMPLETE': ('Incomplete' if not verified or row['status'] != 'complete'
+                                            else 'Pass' if row['passed'] else 'Fail'),
+                'EACH_CHECK_AND_OBSERVED_RESULT': '; '.join(
+                    f"{d['CHECK_ID']}: {d['CHECK_SCORE']} — {d['CHECK_REASON']}" for d in row['details']),
+                'EVIDENCE_LIMIT': 'Only the recorded task was tested.'} for row in case_rows))
+        definitions = metadata.get('check_definitions', {})
         section = fill(section, {'CASE_KEY': f'case-{index:03d}', 'CASE_TITLE': case,
+            'EXACT_REQUIREMENT': ' '.join(spec['criteria'] for spec in (definitions.values() if isinstance(definitions, dict) else [])
+                                          if isinstance(spec, dict) and isinstance(spec.get('criteria'), str))
+                                 or 'No separate requirements supplied. See the task and verifier.',
+            'LOCAL_VERSION_IDS_AND_CRITERION_DEFINITIONS': 'Each row shows one attempt. A 1 means pass and a 0 means fail.',
+            'VERSION_AND_SITUATION': 'Evidence limits', 'EXPECTED_BEHAVIOR': 'All required checks must pass.',
+            'OBSERVED_REPLY_AND_REASON': 'See each observation below.',
+            'PRACTICAL_CONSEQUENCE': 'Review missing evidence before relying on a result.',
             'CASE_METADATA': json.dumps(metadata.get('coverage', [])),
             'CASE_PURPOSE': ('Provenance: ' + metadata['provenance']
-                + '. See the linked guidance purpose and gaps in Wording. '
+                + '. See the guidance purpose and coverage above. '
                 'Only the listed behavior/check links are credited.' if metadata else
                 'Historical case; consult its original purpose record.'),
             'CASE_INPUT_LABEL': 'Frozen task', 'CASE_INPUT': (task / 'instruction.md').read_text(),
@@ -432,8 +487,9 @@ def render(run, output):
                                   'pi': manifest['pi_version'], 'harbor': manifest['harbor_version'],
                                   'max_model_turns': manifest.get('max_turns'),
                                   'task_limits_seconds': task_limits(run, manifest)}),
-        'GRADING': 'Calibration: ' + json.dumps(calibration_summary)
-            + '. Calibration is not a native behavioral pilot or migration admission.',
+        'GRADING': 'The task verifier scores each attempt separately against the checks listed below. '
+            'The runner does not vote across attempts. Review task-specific judgments separately. '
+            'A saved score alone does not prove the requested outcome.',
         'COST_SUMMARY': ('Task validity and cost completeness are separate. Normal naming cancellation can leave '
             'a verified task grade with unknown auxiliary usage, never zero. Unknown usage blocks matched '
             'total-cost and savings claims. Main usage in details is an observed subtotal, not total cost. '
@@ -442,7 +498,7 @@ def render(run, output):
             'Native summaries are already included in main-process totals. No failure usage is displayed.',
         'COST_CAPTION': ('Successful matched total native usage' if separate and cost_known else
             'No savings claim' if separate or not complete else 'Successful matched main-agent usage'),
-        'COST_METRIC': 'Current and alternative native usage',
+        'COST_METRIC': 'Current baseline to alternative (difference, relative change)',
         'RESULTS_SUMMARY': audit_note + ' Passing ablations are valid observations. No automatic removal follows.',
         'RESULTS_CAPTION': 'Every condition and repetition', 'RESULT_METRIC': 'Status and original checks',
         'DECISION': 'No automatic disposition. Review complete native evidence and coverage with the parent. '
@@ -450,6 +506,13 @@ def render(run, output):
         'SOURCE_NOTE': f"Source {manifest.get('source_commit', 'historical')}; manifest SHA-256 {manifest_hash}; "
             f"template SHA-256 {digest(template)}. Private preview only. The parent owns safe disclosure, static publication, "
             'exact PR-head attestation, publisher receipt, and readable hosted delivery. Provider reasoning is excluded.'}
+    values.update(DECISION_IN_WORDS=values['TAKEAWAY'],
+                  REQUIRED_THRESHOLD_IN_WORDS='Review all required checks before deciding.',
+                  WHAT_THE_EVIDENCE_SHOWS_AND_WHAT_IT_CANNOT_PROVE=audit_note,
+                  CASE_CONTEXT_AND_DISAGREEMENT_OR_CORRECTION='The audit verifies records, not the actions they describe.',
+                  WHO_AND_RISK='Before changing instructions, check for lost behavior.',
+                  NAMED_CONTROL='Matched tasks', HOW_IT_PREVENTS_THE_PROBLEM='keep the requests fixed across versions.')
+    values['SOURCE_NOTE'] += ' Verifier calibration: ' + json.dumps(calibration_summary)
     text = fill(text, values)
     text = re.sub(r'<!--.*?-->', '', text, flags=re.DOTALL)
     if re.search(r'\{\{[A-Z_]+\}\}', text):

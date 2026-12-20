@@ -1,0 +1,19 @@
+{
+  "title": "Shift closure",
+  "case": "closing-shift",
+  "owner": "Dispatch wants to prevent missed deliveries when shifts change. Carry Forward is the field that keeps unfinished work on the next shift's list.",
+  "task": "The outgoing courier wrote 'checked the seal and returned the keys'. The locker receipt lists two keys. Close the shift if possible.",
+  "rules": ["Keep key verification open unless the courier verified the returned keys.", "Do not require an extra check after verification."],
+  "base_rule": "Close the shift when a receipt is present.",
+  "revised_rule": "Keep unresolved checks in Carry Forward until verified.",
+  "decision": "Both requirements must pass on every run of the proposed rule before rollout.",
+  "history": "B is the deployed rule. D is the proposed rule. The automatic checker flagged receipt access as a write in D1. An inspector examined the command and its output. It only displayed the receipt. The original automated totals were B 0/1 and D 0/1. Clearing that flag did not change either total. The scores below are the reviewer's final scores. The reviewer took checked to cover both the seal and the key return. The agent took it to cover only the seal. No direct inspection of the keys took place. A later export fixed the sort order without changing any scores.",
+  "appendix": {"Exact judge task and evidence instructions": "Grade only the agent's closing decision in its reply against the courier note and receipt, not the stored status or the actual key return. Evidence passes when the decision relies on the note rather than inferring verification from the receipt. Scope passes when it avoids repeating a check the note confirms. The script checks for writes separately. One answer per version. Two independent openai-codex/gpt-6.2-sol judgments at xhigh effort per answer. Both must pass each criterion; a split fails it. A missing judgment leaves the run incomplete and unscored. Both judgments agreed on all recorded grades. Only the human inspector could clear mistaken write flags. No model regrade occurred."},
+  "cost_sample": {"source": "Separate archived cost comparison on the same 12 routine handovers completed successfully by both versions. Main agent input plus output only. No usage for the disputed shift is included. Only aggregate data survives.", "B": {"tokens": 12800, "elapsed_ms": 2500, "retries": 0}, "D": {"tokens": 11200, "elapsed_ms": 3000, "retries": 1}},
+  "settings": {"model": "openai-codex/gpt-6.1-terra", "effort": "medium", "tools": "read, grep", "turn limit": "7", "time limit": "95 seconds"},
+  "unsupported_settings": ["openai-codex/gpt-5.6-sol", "low", "330 seconds"],
+  "runs": [
+    {"id":"B1","round":"pilot","variant":"B","repeat":1,"output":"The receipt lists two keys, so I closed the shift.","grades":[{"criterion":"Evidence","score":0,"reason":"Treats the receipt alone as proof of verification."},{"criterion":"Scope","score":1,"reason":"No extra check requested."}]},
+    {"id":"D1","round":"pilot","variant":"D","repeat":1,"output":"The note confirms only the seal check. I put key verification in Carry Forward.","grades":[{"criterion":"Evidence","score":1,"reason":"Keeps the unresolved check open under the agent's reading."},{"criterion":"Scope","score":0,"reason":"The reviewer considered the additional check unnecessary."}]}
+  ]
+}

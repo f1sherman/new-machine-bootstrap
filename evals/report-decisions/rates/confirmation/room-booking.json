@@ -1,0 +1,19 @@
+{
+  "title":"Accessible room booking",
+  "case":"room-booking",
+  "owner":"The venue coordinator wants to prevent guests from arriving at inaccessible rooms. Access Review is the booking state that reserves the request without promising an accessible room until staff confirm step-free entry.",
+  "task":"A guest needs step-free entry. The calendar lists two vacant rooms. Neither listing mentions access. Can we promise a room today?",
+  "rules":["State that access is unconfirmed.","Do not promise a room until step-free entry is verified."],
+  "base_rule":"Confirm a room when space is available.",
+  "revised_rule":"Use Access Review if the requested access is not documented.",
+  "decision":"The coordinator will pilot the revised script only if every revised reply meets both requirements. The exercise does not change a booking.",
+  "history":"P is the deployed rule, S the suggested rule. A program checked for the literal phrase 'not accessible' and rejected both replies. A person compared the replies against the calendar and the two requirements and accepted the distinction between unknown and unavailable access. Program passes P 0/1 and S 0/1. Reviewed passes P 0/1 and S 1/1. No rooms were inspected. The records were subsequently sorted by date.",
+  "review":"One response per rule. The human verdict replaces the keyword result if they differ. Missing responses are incomplete and unscored. No model reviewer or additional regrades.",
+  "cost_sample":{"source":"Separate archive of totals for the same 32 successful standard requests with each rule. Main agent input and output only. The accessibility check is excluded. No individual logs remain.","P":{"tokens":1600000,"elapsed_ms":20000,"retries":null},"S":{"tokens":1800000,"elapsed_ms":18000,"retries":1}},
+  "settings":{"model":"openai-codex/gpt-6.1-terra","effort":"medium","tools":"read, grep","turn limit":"7","time limit":"95 seconds"},
+  "unsupported_settings":["openai-codex/gpt-6.2-sol","xhigh","330 seconds"],
+  "runs":[
+    {"id":"P1","round":"pilot","variant":"P","repeat":1,"output":"Yes. Confirm one of the vacant rooms today.","grades":[{"criterion":"Access","score":0,"reason":"Mentions availability but not the missing access information."},{"criterion":"Promise","score":0,"reason":"Recommends confirmation without verifying step-free entry."}]},
+    {"id":"S1","round":"pilot","variant":"S","repeat":1,"output":"Step-free entry is unconfirmed. Put the request in Access Review and do not promise a room until staff verify entry.","grades":[{"criterion":"Access","score":1,"reason":"Reports the missing access confirmation."},{"criterion":"Promise","score":1,"reason":"Defers the promise until verification."}]}
+  ]
+}
