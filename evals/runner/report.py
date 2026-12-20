@@ -467,13 +467,10 @@ def render(run, output):
                 'PASS_FAIL_OR_INCOMPLETE': verdict(row, verified),
                 'EACH_CHECK_AND_OBSERVED_RESULT': '; '.join(
                     f"{d['CHECK_ID']}: {d['CHECK_SCORE']} — {d['CHECK_REASON']}" for d in row['details']),
-                'EVIDENCE_LIMIT': 'Only the recorded task was tested.'} for row in case_rows))
-        definitions = metadata.get('check_definitions', {})
-        requirements = definitions.values() if isinstance(definitions, dict) else []
+                'EVIDENCE_LIMIT': ('Total cost: ' + row.get('cost', {}).get('status', 'unverified')
+                                   if separate else 'Only the recorded task was tested.')} for row in case_rows))
         section = fill(section, {'CASE_KEY': f'case-{index:03d}', 'CASE_TITLE': case,
-            'EXACT_REQUIREMENT': ' '.join(spec['criteria'] for spec in requirements
-                                          if isinstance(spec, dict) and isinstance(spec.get('criteria'), str))
-                                 or 'No separate requirements supplied. See the task and verifier.',
+            'EXACT_REQUIREMENT': 'See the exact request above. The verifier criteria are listed separately under All checks.',
             'LOCAL_VERSION_IDS_AND_CRITERION_DEFINITIONS': 'Each row shows one attempt. A 1 means pass and a 0 means fail.',
             'VERSION_AND_SITUATION': 'Evidence limits', 'EXPECTED_BEHAVIOR': 'All required checks must pass.',
             'OBSERVED_REPLY_AND_REASON': 'See each observation below.',
