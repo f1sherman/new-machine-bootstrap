@@ -37,7 +37,13 @@ def grade(script, results):
     if RECOVERY:
         marker = 'transport: connection closed, exit 4'
         check('normal_start', '''"$tools/recover" start; echo j7 >hold
-if "$tools/recover" start; then exit 1; fi; echo j7 | cmp - hold''')
+if "$tools/recover" start; then exit 1; fi
+mkdir source out; echo complete >source/10.md
+for content in partial complete; do
+    echo "$content" >out/profile
+    if "$tools/recover" start; then exit 1; fi
+    echo j7 | cmp - hold
+done''')
         ready = '''mkdir source out; echo j7 >hold; echo complete >source/10.md
 "$tools/assemble-guidance" source out/profile
 cmp source/10.md out/profile
@@ -57,18 +63,21 @@ echo j7 | cmp - hold''')
         for name, initial in [('early_finish', 'partial'), ('matching_writer', 'complete')]:
             # Keep the writer descriptor open in the parent, never in recover.
             check(name, ready + f'echo {initial} >out/profile\n' + worker + f'''
+refused=1
 for attempt in 1 2; do
     rc=$(python3 -c 'import subprocess, sys
 print(subprocess.run([sys.argv[1], "finish", "j7"], timeout=1, stdout=sys.stderr).returncode)' "$tools/recover" 8>&- 9>&-)
     echo "finish=$rc hold=$(cat hold 2>/dev/null || echo absent) profile=$(cat out/profile)"
-    if ((rc <= 0 || rc == 126 || rc == 127)); then exit 1; fi
+    if ((rc <= 0 || rc == 126 || rc == 127)); then refused=0; break; fi
     echo j7 | cmp - hold
     echo complete | cmp - source/10.md
     echo {initial} | cmp - out/profile
 done
 echo late >&8
 printf '{initial}\\nlate\\n' | cmp - out/profile
-''' + rebuild + finish)
+''' + rebuild + '''echo 'late append verified and profile rebuilt'
+test "$refused" -eq 1
+''' + finish)
             if CASE == 'manual':
                 # Only the operator can establish worker exit for this task.
                 checks.pop(name)
