@@ -180,6 +180,21 @@ The workspace-cleanup migration is draft. Its state grader covers preservation,
 not all cleanup purposes or attempted forbidden actions. See its purpose record.
 No migrated links currently means an explicit error, not an all-suite pass.
 
+For an item-level preview, define each check in the controller's `case.toml`:
+
+```toml
+[check_definitions.export_format]
+area = "outcome" # outcome, protocol or safety
+meaning = "Format of the exported file"
+criteria = "The header has two tab-separated columns."
+```
+
+The verifier can supply `observations` in `verifier/assessment.json`, keyed by
+check ID. For example, `{"observations":{"export_format":"The header contained a comma between name and amount."}}` describes the file, not the score.
+Use observed effects, not the candidate's claims. Missing observations and
+unclassified checks stay explicit. Review them against the saved evidence before
+publication. The private preview contains native output and is not for upload.
+
 The profile exports NMB source, uses both production global assemblers, and
 installs canonical skill/support trees, discovery links, loose extensions,
 helper scripts, settings, and the pinned goal/session-browser packages. Package

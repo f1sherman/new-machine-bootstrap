@@ -1,4 +1,4 @@
-FROM node:22-bookworm-slim@sha256:43ac6c60b8f89723f746e8a92ce91abd5017e627ce1ddfe4238355d3a30b772c
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl git jq procps python3 ruby util-linux \
     && rm -rf /var/lib/apt/lists/*
