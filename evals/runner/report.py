@@ -209,7 +209,9 @@ def comparison_rows(rows, complete):
         points = relative = 'No matched baseline'
         if name == 'current':
             points = relative = 'Baseline'
-        elif complete and trial_ids(group) == trial_ids(baseline):
+        elif not complete:
+            points = relative = 'Comparison withheld: incomplete or unverified study'
+        elif trial_ids(group) == trial_ids(baseline):
             before = sum(bool(row['passed']) for row in baseline) / len(baseline)
             points = f'{100 * (rate - before):+.2f}'
             relative = relative_change(before, rate)
@@ -460,7 +462,8 @@ def render(run, output):
                 + ('; total cost: ' + row.get('cost', {}).get('status', 'unverified') if separate else '')}) for row in case_rows))
         if '{{PASS_FAIL_OR_INCOMPLETE}}' in section:
             section = repeat_row(section, 'PASS_FAIL_OR_INCOMPLETE', ({
-                'RUN_ID': f"{row['condition']} / r{row['repeat']}", 'VERSION': row.get('block', 'legacy'),
+                'RUN_ID': f"{row.get('block', 'legacy')} / {case} / {row['condition']} / r{row['repeat']}",
+                'VERSION': row['condition'],
                 'PASS_FAIL_OR_INCOMPLETE': verdict(row, verified),
                 'EACH_CHECK_AND_OBSERVED_RESULT': '; '.join(
                     f"{d['CHECK_ID']}: {d['CHECK_SCORE']} — {d['CHECK_REASON']}" for d in row['details']),
