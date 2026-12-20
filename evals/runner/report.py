@@ -189,8 +189,10 @@ def trial_ids(group):
 
 
 def verdict(row, verified):
-    if not verified or row['status'] != 'complete':
-        return 'Incomplete'
+    if row['status'] != 'complete':
+        return row['status'].capitalize()
+    if not verified:
+        return 'Complete (unverified)'
     return 'Pass' if row['passed'] else 'Fail'
 
 
@@ -199,9 +201,9 @@ def comparison_rows(rows, complete):
                     'empty': 'No instructions in the tested component'}
     groups = {}
     for row in rows:
-        groups.setdefault(row['condition'], []).append(row)
-    baseline = groups.get('current', [])
-    for name, group in groups.items():
+        groups.setdefault((row.get('block'), row['condition']), []).append(row)
+    for (block_id, name), group in groups.items():
+        baseline = groups.get((block_id, 'current'), [])
         passed = sum(bool(row.get('passed')) for row in group)
         rate = passed / len(group)
         points = relative = 'No matched baseline'
@@ -211,7 +213,8 @@ def comparison_rows(rows, complete):
             before = sum(bool(row['passed']) for row in baseline) / len(baseline)
             points = f'{100 * (rate - before):+.2f}'
             relative = relative_change(before, rate)
-        yield {'VERSION_ROLE_AND_ID': name, 'CHANGE_AND_PURPOSE': descriptions.get(name, name),
+        label = f'{block_id} / {name}' if block_id else name
+        yield {'VERSION_ROLE_AND_ID': label, 'CHANGE_AND_PURPOSE': descriptions.get(name, name),
                'ORIGINAL_COUNT': f'{passed:,} of {len(group):,}' if complete else 'Incomplete or unverified',
                'REVIEWED_COUNT': 'Not assessed', 'REVIEWED_PASS_PERCENT': f'{rate:.2%}' if complete else 'Unavailable',
                'SIGNED_POINT_DIFFERENCE': points, 'SIGNED_PERCENT_OR_EXPLANATION': relative}
