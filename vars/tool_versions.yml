@@ -74,6 +74,6 @@ tool_versions:
 
   pi_packages:
     # renovate: datasource=npm depName=@narumitw/pi-goal
-    goal: 0.56.0
+    goal: 0.57.0
     # renovate: datasource=npm depName=pi-session-manager
     session_manager: 0.1.0
