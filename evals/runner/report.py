@@ -184,6 +184,16 @@ def repeat_row(text, slot, records):
     return text[:start] + ''.join(fill(text[start:end], item) for item in records) + text[end:]
 
 
+def trial_ids(group):
+    return {(row.get('block'), row['case'], row['repeat']) for row in group}
+
+
+def verdict(row, verified):
+    if not verified or row['status'] != 'complete':
+        return 'Incomplete'
+    return 'Pass' if row['passed'] else 'Fail'
+
+
 def comparison_rows(rows, complete):
     descriptions = {'current': 'Baseline instructions', 'without': 'Selected instruction removed',
                     'empty': 'No instructions in the tested component'}
@@ -197,8 +207,7 @@ def comparison_rows(rows, complete):
         points = relative = 'No matched baseline'
         if name == 'current':
             points = relative = 'Baseline'
-        elif complete and baseline and {(r.get('block'), r['case'], r['repeat']) for r in group} == {
-                (r.get('block'), r['case'], r['repeat']) for r in baseline}:
+        elif complete and trial_ids(group) == trial_ids(baseline):
             before = sum(bool(row['passed']) for row in baseline) / len(baseline)
             points = f'{100 * (rate - before):+.2f}'
             relative = relative_change(before, rate)
@@ -442,14 +451,14 @@ def render(run, output):
         if '{{PASS_FAIL_OR_INCOMPLETE}}' in section:
             section = repeat_row(section, 'PASS_FAIL_OR_INCOMPLETE', ({
                 'RUN_ID': f"{row['condition']} / r{row['repeat']}", 'VERSION': row.get('block', 'legacy'),
-                'PASS_FAIL_OR_INCOMPLETE': ('Incomplete' if not verified or row['status'] != 'complete'
-                                            else 'Pass' if row['passed'] else 'Fail'),
+                'PASS_FAIL_OR_INCOMPLETE': verdict(row, verified),
                 'EACH_CHECK_AND_OBSERVED_RESULT': '; '.join(
                     f"{d['CHECK_ID']}: {d['CHECK_SCORE']} — {d['CHECK_REASON']}" for d in row['details']),
                 'EVIDENCE_LIMIT': 'Only the recorded task was tested.'} for row in case_rows))
         definitions = metadata.get('check_definitions', {})
+        requirements = definitions.values() if isinstance(definitions, dict) else []
         section = fill(section, {'CASE_KEY': f'case-{index:03d}', 'CASE_TITLE': case,
-            'EXACT_REQUIREMENT': ' '.join(spec['criteria'] for spec in (definitions.values() if isinstance(definitions, dict) else [])
+            'EXACT_REQUIREMENT': ' '.join(spec['criteria'] for spec in requirements
                                           if isinstance(spec, dict) and isinstance(spec.get('criteria'), str))
                                  or 'No separate requirements supplied. See the task and verifier.',
             'LOCAL_VERSION_IDS_AND_CRITERION_DEFINITIONS': 'Each row shows one attempt. A 1 means pass and a 0 means fail.',
