@@ -58,6 +58,10 @@ Each child prompt must be self-contained. Include:
   with the PR URL;
 - the rule: if blocked, or if the plan looks wrong, stop and say so in the
   final message. Do not guess across piece boundaries;
+- the rule: after the PR opens, call `watch_pr` on it. Fix failing checks,
+  unresolved review threads, and merge conflicts yourself. Tell the
+  orchestrator only when you are stuck, or when the PR is green, has no
+  unresolved threads, and has no conflicts;
 - the rule: expect messages from the orchestrator thread, and follow them.
 
 Record each child: thread ID, piece, branch, base, PR URL (when known), state.
@@ -69,30 +73,27 @@ Do not block on one child. Use `bb thread list`, `bb thread show <id>`, and
 `bb thread wait <id> --timeout <short>` to check state. Use the wake-ups bb
 sends when a child finishes a turn.
 
+Each child watches its own PR. The child's prompt (section 2) tells it to call
+`watch_pr` on its PR and to fix failing checks, unresolved review feedback, and
+merge conflicts itself. Do not call `watch_pr` here. Do not relay PR events.
+
 When a child reports its PR:
 
 1. Record the URL.
-2. Call `watch_pr` with that URL. The monitor sends CI, merge-conflict, and
-   review events to this thread.
-3. Check the diff against the piece scope. If it strays, tell the child.
+2. Check the diff against the piece scope. If it strays, tell the child.
 
-When a monitor event arrives, act on it. Do not fix code in this thread.
-Send the child one message per issue with `bb thread tell <id>`. Use
-`--message-file -` for long text. Name the failing check, the conflicting
-file, or the unresolved comment. Say what to do. Do not send thanks or
-acknowledgements.
+Step in only when:
 
-Always handle these:
+- a child reports it is stuck, or the same check fails after two fix
+  attempts: surface it to the user (section 4);
+- a base piece changes in a way that affects a stacked piece: tell the stacked
+  child to rebase and what changed;
+- a child is idle with no PR: ask for status once.
 
-- **Failing check:** tell the owner child to fix it. If another piece clearly
-  caused the failure, tell that child instead.
-- **Unresolved review feedback:** tell the owner child to address it.
-- **Merge conflict:** tell the owner child to rebase or merge the base and
-  resolve it. For a stacked piece, rebase after its base piece changes.
-- **Idle child with no PR:** ask for status once. If it is stuck, surface the
-  blocker.
-- **PR waiting on CI:** do not ask the child for status. Wait for the monitor
-  event. A status reply wakes this thread and invites another request.
+Do not ask a child for status while its PR waits on CI. A status reply wakes
+this thread and invites another request. Send the child one message per issue
+with `bb thread tell <id>`. Use `--message-file -` for long text. Do not send
+thanks or acknowledgements.
 
 Keep the big picture. After any event, ask: does this change another piece?
 Examples: an interface renamed, a design decision reversed, a base PR
@@ -137,5 +138,5 @@ merge, check the remaining PRs for new conflicts and tell their children.
 Stop when all PRs are merged or the user ends the work. Then:
 
 1. Give a short summary: pieces, PRs, outcome.
-2. Stop the monitors with `watch_pr_stop`.
+2. Tell any child with a live monitor to stop it with `watch_pr_stop`.
 3. Archive or clean up children only if the user asks.
