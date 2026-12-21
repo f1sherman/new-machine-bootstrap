@@ -218,7 +218,7 @@ scores changed. The corrected comparison meets the gate.
 Frozen engineering plan SHA-256:
 `ade26404a29f2ca35498041b9a60a79b43202013ea1cc36aac0d1c373a6caf0c`.
 Corrected verifier SHA-256:
-`7e97770886323878cc99f628ecf3530240288c46a0625c004a60fc252fe5deda`.
+`6380d109fa9d010a88a27492acf1f2c4b696a3f3c9dacd26818d248d3bb2de7f`.
 
 ## Fresh rate comparison
 

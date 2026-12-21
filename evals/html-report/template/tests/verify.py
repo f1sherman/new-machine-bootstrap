@@ -116,7 +116,8 @@ def run_portions(details, runs):
             ids = {run['id'] for run in runs if any(occurrences(run['id'], text))}
             if heading:
                 variant = variants[next(iter(ids))] if len(ids) == 1 else None
-                if variant and (heading == variant or heading.endswith(f'({variant})')):
+                if variant and (heading.casefold() == variant.casefold()
+                                or heading.casefold().endswith(f'({variant.casefold()})')):
                     text = heading + ' ' + text
                 else:
                     yield heading, set()

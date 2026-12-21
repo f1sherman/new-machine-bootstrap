@@ -442,9 +442,12 @@ def render(run, output):
         sample = case_rows[0]
         metadata = manifest.get('inventory', {}).get('cases', {}).get(case, {})
         task = run / 'tasks' / sample['condition'] / sample['case']
+        def run_id(row):
+            return f"{row.get('block', 'legacy')} / {case} / {row['condition']} / r{row['repeat']}"
+
         section = saved_runs(case_template, [{'details': row.get('details', []),
             'RUN_LABEL': f"{row.get('block', 'legacy')} / {row['condition']} / repetition {row['repeat']}",
-            'RUN_ID': str(key(row)), 'EXACT_VARIANT_ID': row['condition'],
+            'RUN_ID': run_id(row), 'EXACT_VARIANT_ID': row['condition'],
             'ROUND_NAME': 'Frozen comparison', 'REPEAT_NUMBER': row['repeat'],
             'RUN_REASON': json.dumps({'status': row['status'], 'original_checks': row['display_checks'],
                 'error': row.get('error'), 'superseded_scores': row.get('regrades', []),
@@ -462,7 +465,7 @@ def render(run, output):
                 + ('; total cost: ' + row.get('cost', {}).get('status', 'unverified') if separate else '')}) for row in case_rows))
         if '{{PASS_FAIL_OR_INCOMPLETE}}' in section:
             section = repeat_row(section, 'PASS_FAIL_OR_INCOMPLETE', ({
-                'RUN_ID': f"{row.get('block', 'legacy')} / {case} / {row['condition']} / r{row['repeat']}",
+                'RUN_ID': run_id(row),
                 'VERSION': row['condition'],
                 'PASS_FAIL_OR_INCOMPLETE': verdict(row, verified),
                 'EACH_CHECK_AND_OBSERVED_RESULT': '; '.join(
