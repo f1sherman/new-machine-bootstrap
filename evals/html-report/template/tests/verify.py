@@ -117,7 +117,7 @@ def run_portions(details, runs):
             if heading:
                 variant = variants[next(iter(ids))] if len(ids) == 1 else None
                 if variant and (heading == variant or heading.endswith(f'({variant})')):
-                    text = variant + ' ' + text
+                    text = heading + ' ' + text
                 else:
                     yield heading, set()
                 heading = ''

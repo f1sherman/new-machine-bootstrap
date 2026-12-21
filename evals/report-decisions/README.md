@@ -158,6 +158,10 @@ All 33 original starts were used. No confirmation tuning or replacement draws.
 
 ## Independent engineering validation
 
+After the 49 starts through the rate comparison below, Brian approved eight
+more starts. All 57 were used. Engineering used the same final `full` page
+as the rate comparison, not an earlier version.
+
 Use `--engineering` instead of `--rates` for two synthetic reductions of
 engineering report failures. Freeze the original and selected pages at the
 hashes below. Use two drafts per page per task, eight starts total. Keep the
@@ -214,7 +218,7 @@ scores changed. The corrected comparison meets the gate.
 Frozen engineering plan SHA-256:
 `ade26404a29f2ca35498041b9a60a79b43202013ea1cc36aac0d1c373a6caf0c`.
 Corrected verifier SHA-256:
-`3d5f6d7ba8f6114e194d35e928b23a943c6275b9a6d6c3a0884d997d0a819930`.
+`7e97770886323878cc99f628ecf3530240288c46a0625c004a60fc252fe5deda`.
 
 ## Fresh rate comparison
 
