@@ -58,10 +58,13 @@ Each child prompt must be self-contained. Include:
   with the PR URL;
 - the rule: if blocked, or if the plan looks wrong, stop and say so in the
   final message. Do not guess across piece boundaries;
-- the rule: after the PR opens, call `watch_pr` on it. Fix failing checks,
-  unresolved review threads, and merge conflicts yourself. Tell the
-  orchestrator only when you are stuck, or when the PR is green, has no
-  unresolved threads, and has no conflicts;
+- the rule: when the PR opens, send the orchestrator its URL at once. Then call
+  `watch_pr` on it. Fix failing checks, unresolved review threads, and merge
+  conflicts yourself;
+- the rule: if the same check still fails after two fix attempts, stop and
+  tell the orchestrator. Also tell it when you are otherwise stuck, and when
+  the PR is green, has no unresolved threads, and has no conflicts. Send no
+  other status messages;
 - the rule: expect messages from the orchestrator thread, and follow them.
 
 Record each child: thread ID, piece, branch, base, PR URL (when known), state.
