@@ -470,8 +470,7 @@ def render(run, output):
                 'PASS_FAIL_OR_INCOMPLETE': verdict(row, verified),
                 'EACH_CHECK_AND_OBSERVED_RESULT': '; '.join(
                     f"{d['CHECK_ID']}: {d['CHECK_SCORE']} — {d['CHECK_REASON']}" for d in row['details']),
-                'EVIDENCE_LIMIT': ('Total cost: ' + row.get('cost', {}).get('status', 'unverified')
-                                   if separate else 'Only the recorded task was tested.')} for row in case_rows))
+                'EVIDENCE_LIMIT': 'These checks do not establish outcomes beyond this trial.'} for row in case_rows))
         section = fill(section, {'CASE_KEY': f'case-{index:03d}', 'CASE_TITLE': case,
             'EXACT_REQUIREMENT': 'See the exact request above. The verifier criteria are listed separately under All checks.',
             'LOCAL_VERSION_IDS_AND_CRITERION_DEFINITIONS': 'Each row shows one attempt. A 1 means pass and a 0 means fail.',
