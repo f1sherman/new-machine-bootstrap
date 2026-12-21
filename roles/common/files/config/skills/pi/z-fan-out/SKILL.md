@@ -29,8 +29,10 @@ agents or Pi subagents.
    - have a check that proves it is done.
 3. Mark dependencies. A piece that needs another piece's code is a stacked
    piece. Start it after its base piece has a branch. Base it on that branch.
-4. Prefer fewer pieces. If the change does not split cleanly, say so and
-   propose one thread instead. Do not force a split.
+4. Size each piece for human review: about 200 lines of non-test,
+   non-documentation change. Split a larger piece further. Tests and docs
+   for a piece go in that piece's PR and do not count toward the 200 lines.
+   If a change is already that small, say so and propose one thread instead.
 5. Show the user the plan: pieces, branch names, dependencies, merge order.
    Start the children only after the user agrees, unless the request already
    said to go ahead.
