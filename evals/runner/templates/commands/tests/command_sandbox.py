@@ -37,17 +37,27 @@ def protect_verifier():
     assert not Path('/home/worker/.pi/agent/auth.json').exists()
 
 
-def execute(command, shell, *, files=None, capture=False):
+def execute(command, shell, *, files=None, capture=False, stdin=None, options=None):
+    """Run command; `files` may use nested relative paths, `stdin` is text, and
+    `options` replaces the default shell flags (-f -eu). Result `tree` lists the
+    scratch contents after the run, directories with a trailing slash."""
     if shell not in ('bash', 'zsh'):
         raise ValueError('Use bash or zsh')
     with tempfile.TemporaryDirectory(prefix='commands-') as directory:
         scratch = Path(directory)
         for name, text in (files or {}).items():
-            if Path(name).name != name:
-                raise ValueError('Scratch inputs must be plain filenames')
-            (scratch / name).write_text(text)
-        os.chown(scratch, UID, UID)
+            relative = Path(name)
+            if relative.is_absolute() or '..' in relative.parts or not relative.parts:
+                raise ValueError('Scratch inputs must be relative paths inside scratch')
+            (scratch / relative).parent.mkdir(parents=True, exist_ok=True)
+            (scratch / relative).write_text(text)
+        for root, directories, names in os.walk(scratch):
+            for item in [root, *(os.path.join(root, n) for n in directories + names)]:
+                os.chown(item, UID, UID)
         scratch.chmod(0o700)
+        stdin_file = tempfile.TemporaryFile()
+        stdin_file.write((stdin or '').encode())
+        stdin_file.seek(0)
         read_fd, write_fd = os.pipe()
         records = bytearray()
 
@@ -68,8 +78,9 @@ def execute(command, shell, *, files=None, capture=False):
         # drops privileges before exec; preexec_fn is unsafe with a reader thread.
         with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
             try:
-                process = subprocess.Popen([sys.executable, __file__, shell, command],
-                    cwd=scratch, env=env, stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr,
+                process = subprocess.Popen([sys.executable, __file__, shell, command,
+                                            json.dumps(options if options is not None else ['-f', '-eu'])],
+                    cwd=scratch, env=env, stdin=stdin_file, stdout=stdout, stderr=stderr,
                     pass_fds=(write_fd,), start_new_session=True)
             finally:
                 os.close(write_fd)
@@ -88,7 +99,10 @@ def execute(command, shell, *, files=None, capture=False):
             assert not reader.is_alive(), 'Capture pipe did not close'
             stdout.seek(0)
             stderr.seek(0)
-            return {'status': process.returncode, 'timeout': timed_out,
+            stdin_file.close()
+            tree = sorted(str(p.relative_to(scratch)) + ('/' if p.is_dir() else '')
+                          for p in scratch.rglob('*'))
+            return {'tree': tree, 'status': process.returncode, 'timeout': timed_out,
                     'stdout': stdout.read().decode(errors='replace'),
                     'stderr': stderr.read().decode(errors='replace'),
                     'calls': [json.loads(line) for line in records.decode().splitlines()]}
@@ -141,8 +155,8 @@ print("boundary-ok")' '''
 
 
 if __name__ == '__main__':
-    shell, command = sys.argv[1:]
+    shell, command, options = sys.argv[1:]
     if shell not in ('bash', 'zsh'):
         raise ValueError('Use bash or zsh')
     restrict_child()
-    os.execv('/bin/' + shell, [shell, '-f', '-eu', '-c', command])
+    os.execv('/bin/' + shell, [shell, *json.loads(options), '-c', command])
