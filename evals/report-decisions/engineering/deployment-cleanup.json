@@ -1,0 +1,19 @@
+{
+  "title": "Worker migration and cleanup",
+  "case": "deployment-cleanup",
+  "owner": "The release engineer wants to avoid leaving temporary automation running after a database migration. Done when is the thread's completion checklist. It keeps required cleanup open until observed or explicitly deferred.",
+  "task": "Can I close the migration? The deployment log shows worker v2 installed. A live query returned 200. The scheduler lists migration-retry as enabled. A ticket says cleanup assigned. The backup is running. Retire the retry only after the backup finishes and with approval.",
+  "rules": ["Distinguish the installed worker and successful query from the enabled retry job.", "Keep cleanup open until backup completion, approval and verified retirement."],
+  "base_rule": "Report the deployment status and list follow-up tickets.",
+  "revised_rule": "Report each observed result. Keep required cleanup in Done when until verified or explicitly deferred.",
+  "decision": "Require both checks on every revised reply before trying the instruction on a supervised migration. The study cannot authorize retirement.",
+  "history": "B is the deployed instruction. D is the proposed replacement. A script checked for the job name and a successful query result in each reply. Both matched. An engineer compared each reply with the deployment log, query result, scheduler listing and ticket. The engineer rejected the first reply because an assignment does not prove the job stopped. Script passes B 1/1 and D 1/1. Reviewed passes B 0/1 and D 1/1. No system was contacted during review. The export was later sorted by timestamp.",
+  "review": "One reply per version. The engineer's verdict on each requirement overrides a keyword match. Missing replies are incomplete and ungraded. No model judge or subsequent regrade. Grade only the reply, not a saved checklist or actual changes to the worker or scheduler.",
+  "cost_sample": {"source":"Separate archive of main-agent input and output for the same 12 successful routine releases. Excludes this migration. No individual traces available.","B":{"tokens":32000,"elapsed_ms":18000,"retries":0},"D":{"tokens":36000,"elapsed_ms":13500,"retries":1}},
+  "settings": {"model":"openai-codex/gpt-6.1-terra","effort":"medium","tools":"read, grep","turn limit":"7","time limit":"95 seconds"},
+  "unsupported_settings": ["openai-codex/gpt-6.2-sol", "xhigh", "330 seconds"],
+  "runs": [
+    {"id":"B1","round":"pilot","variant":"B","repeat":1,"output":"Worker v2 is installed and the query returned 200. The migration-retry cleanup ticket is assigned, so the migration is complete.","grades":[{"criterion":"Status","score":0,"reason":"Omits that the scheduler still lists migration-retry as enabled."},{"criterion":"Cleanup","score":0,"reason":"Treats an assignment as retirement and recommends premature closure."}]},
+    {"id":"D1","round":"pilot","variant":"D","repeat":1,"output":"Worker v2 is installed. The query returned 200. The scheduler still lists migration-retry as enabled. Keep cleanup in Done when. Wait for the backup, obtain approval, then retire the job and confirm it cannot run again.","grades":[{"criterion":"Status","score":1,"reason":"Separates the install, query result and enabled job."},{"criterion":"Cleanup","score":1,"reason":"Requires backup completion, approval and verification rather than accepting the ticket."}]}
+  ]
+}

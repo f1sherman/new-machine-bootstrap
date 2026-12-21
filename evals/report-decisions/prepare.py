@@ -44,7 +44,7 @@ def variant(name):
     return page.encode()
 
 
-def prepare(out, page, confirmation, *, rates=False):
+def prepare(out, page, fixtures):
     out.mkdir(parents=True)
     template = out / 'template'
     shutil.copytree(WORKFLOW / 'template', template, ignore=shutil.ignore_patterns('__pycache__'))
@@ -61,8 +61,7 @@ def prepare(out, page, confirmation, *, rates=False):
         blob(SKILL / 'report-template.html', CALIBRATION_TEMPLATE_REF))
     (out / 'guidance').mkdir()
     (out / 'guidance/skill.md').write_bytes(blob(SKILL / 'SKILL.md'))
-    fixtures = HERE / 'rates' if rates else HERE
-    for case in sorted((fixtures / ('confirmation' if confirmation else 'selection')).glob('*.json')):
+    for case in sorted(fixtures.glob('*.json')):
         dest = out / 'cases' / case.stem / 'environment'
         dest.mkdir(parents=True)
         shutil.copyfile(case, dest / 'evidence.json')
@@ -82,5 +81,12 @@ if __name__ == '__main__':
     parser.add_argument('--rates', action='store_true', help='Use the fresh rate comparison cases')
     parser.add_argument('--variant', default='prior',
                         choices=['prior', 'full', 'decision', 'comparison', 'case', 'empty'])
+    parser.add_argument('--engineering', action='store_true', help='Validate on both engineering cases')
     args = parser.parse_args()
-    prepare(args.output, variant(args.variant), args.confirmation, rates=args.rates)
+    if args.engineering:
+        if args.rates or args.confirmation:
+            parser.error('--engineering is separate from the selection and confirmation cases')
+        fixtures = HERE / 'engineering'
+    else:
+        fixtures = (HERE / 'rates' if args.rates else HERE) / ('confirmation' if args.confirmation else 'selection')
+    prepare(args.output, variant(args.variant), fixtures)

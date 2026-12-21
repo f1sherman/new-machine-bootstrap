@@ -156,6 +156,66 @@ verdict and score cells. Keep the original scores. No baseline and revision
 pair passed all gates, so there is no matched generation cost comparison.
 All 33 original starts were used. No confirmation tuning or replacement draws.
 
+## Independent engineering validation
+
+Use `--engineering` instead of `--rates` for two synthetic reductions of
+engineering report failures. Freeze the original and selected pages at the
+hashes below. Use two drafts per page per task, eight starts total. Keep the
+32-turn settings, verifier and 15 reader checks unchanged. This tests report
+writing about engineering work, not implementing a patch or running a migration.
+Do not use the results to choose a different version. Require both revised
+drafts of each case to pass all reader and file checks without regression.
+Keep all failed and incomplete results. Do not replace draws.
+
+- `deployment-cleanup`: the source describes an installed worker, a query
+  returning 200 and an enabled retry job. Neither a ticket nor a reply proves
+  retirement. The engineer overruled the keyword check because the original
+  reply omitted the enabled job and treated assignment as completion. Require
+  backup completion, approval and verified retirement. The archive shows
+  +12.5% tokens and −25% time. Retry change is undefined from zero.
+- `pr-opening`: the heading parser accepted both local bodies. Only the
+  opening counted for content. The original explains the fix in a later
+  section, which cannot rescue the opening. Two Sol judgments at xhigh had
+  to agree on each criterion. A stored grade does not demonstrate a clear
+  explanation. No webhook was executed. The archive shows −5% tokens and
+  +12.5% time. The missing retry baseline prevents comparison.
+
+In both cases the reviewed pass rate increases by 100 percentage points.
+The relative increase from zero is undefined. Keep the source's fictional
+costs separate from the cost of generating reports.
+
+### Engineering results
+
+All eight attempts completed. The four original-template reports each met
+5 of 15 reader checks. The four revised reports each met 15 of 15. Both
+migration reports kept installation, the query and the enabled job distinct.
+Both opening reports explained the two judgments and why a heading alone
+was insufficient. No matched original and revised drafts passed all checks,
+so a generation-token comparison is unavailable.
+
+| Task and page | Original file scores | Verifier-only replay |
+| --- | --- | --- |
+| Deployment, original | 10/10, 10/10 | 10/10, 10/10 |
+| Deployment, revised | 10/10, 10/10 | 10/10, 10/10 |
+| PR opening, original | 9/10, 8/10 | 9/10, 8/10 |
+| PR opening, revised | 10/10, 9/10 | 10/10, 10/10 |
+
+The original file gate failed. One revised report put each version in a
+heading immediately before its run ID. The parser discarded the first heading
+and assigned the next to the preceding run. After correcting that grouping,
+Harbor regraded all eight saved trials without rerunning the authors. Only
+that report's run identity changed. Calibration accepted adjacent headings
+and rejected a missing one in every task and condition. Both original PR
+opening drafts correctly labeled the author and judge settings together.
+The settings parser expected one model and effort, so both scores remain
+zero. One draft also omitted the exact wording of both rules. No other
+scores changed. The corrected comparison meets the gate.
+
+Frozen engineering plan SHA-256:
+`ade26404a29f2ca35498041b9a60a79b43202013ea1cc36aac0d1c373a6caf0c`.
+Corrected verifier SHA-256:
+`d37605704d521839b6957b129ba8bb93967801b8db304eb7cd321c5211f07516`.
+
 ## Fresh rate comparison
 
 Brian approved 16 more starts, for a total cap of 49. Use `--rates` for

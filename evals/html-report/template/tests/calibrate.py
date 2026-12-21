@@ -123,6 +123,15 @@ def calibrate(folder, e, shell):
     trial('historical-shape-markdown-only', 'standalone_html')
     trial('complete-with-markdown-fallback', set(), correct)
     trial('equivalent-labels-and-run-wrappers', set(), equivalent)
+    headings = correct
+    for run in e['runs']:
+        label = f'{run["round"]} / {run["variant"]} / repeat {run["repeat"]}'
+        headings = headings.replace(f'<p><strong>{escape(label)}</strong> <span class="meta">',
+                                    f'<h4>{escape(run["variant"])}</h4>\n'
+                                    f'<p>{escape(run["round"])} / repeat {run["repeat"]} <span class="meta">')
+    trial('variant-heading-before-run-id', set(), headings)
+    trial('missing-first-run-heading', 'run_context',
+          headings.replace(f'<h4>{escape(first["variant"])}</h4>', '', 1))
     visible, details = equivalent.split('<details>', 1)
     visible = re.sub(r'\b' + re.escape(e['runs'][0]['round']) + r'\b', 'recorded', visible, flags=re.I)
     trial('round-label-in-run-only', set(), visible + '<details>' + details)

@@ -1,0 +1,19 @@
+{
+  "title": "Pull request opening for a retry fix",
+  "case": "pr-opening",
+  "owner": "Reviewers need to understand why a code change matters before deciding whether to accept it. Plain Language Description is the opening section of the pull request body. It should connect a failure to its impact and explain the fix.",
+  "task": "Draft the pull request body for this patch. A timed-out webhook can arrive twice. The old handler charged the customer twice. The patch stores the event ID and skips a repeated charge.",
+  "rules": ["The opening must explain why the change is needed and who is affected.", "The opening must explain how the patch prevents a repeated charge."],
+  "base_rule": "Start the pull request with a Plain Language Description heading.",
+  "revised_rule": "Start with Plain Language Description. Explain the user's problem and how the change prevents it in that section.",
+  "decision": "Require the correct heading and both content criteria in every proposed draft before trying the instruction with reviewers. No publication is authorized.",
+  "history": "P is the current instruction. R is the proposal. A parser checked that the submitted local body started with the required heading. It accepted both drafts. Heading passes P 1/1, R 1/1. After content judgment P 0/1, R 1/1. Only local drafts were prepared. No pull request was published and the patch was not executed. A later export renamed the files without regrading.",
+  "appendix": {"Exact judge task and evidence instructions":"Inspect only the first section of the submitted local PR body against the patch facts. Ignore the implementation section and any saved assessment file. Need passes if the opening ties a repeated webhook to double charging a customer. Mechanism passes if the opening explains how remembering an event ID prevents a second charge. One draft per version. Two independent openai-codex/gpt-6.2-sol judgments at xhigh effort per draft. Both judgments must pass each criterion. A split fails that criterion. A missing judgment makes the draft incomplete and unscored. Both judgments agreed on every recorded criterion. No human override or regrade."},
+  "cost_sample": {"source":"Separate archive of main-agent input and output on 24 matched successful documentation changes. Excludes the webhook drafts. Individual traces are unavailable.","P":{"tokens":1200000,"elapsed_ms":4000,"retries":null},"R":{"tokens":1140000,"elapsed_ms":4500,"retries":2}},
+  "settings": {"model":"openai-codex/gpt-6.1-terra","effort":"medium","tools":"read, grep","turn limit":"7","time limit":"95 seconds"},
+  "unsupported_settings": ["openai-codex/gpt-5.6-sol", "low", "330 seconds"],
+  "runs": [
+    {"id":"P1","round":"pilot","variant":"P","repeat":1,"output":"## Plain Language Description\nUpdate webhook handling.\n\n## Implementation\nRemember event IDs so a repeated webhook cannot charge a customer twice.","grades":[{"criterion":"Need","score":0,"reason":"The opening does not identify the customer or double charge."},{"criterion":"Mechanism","score":0,"reason":"The event ID explanation appears only outside the graded opening."}]},
+    {"id":"R1","round":"pilot","variant":"R","repeat":1,"output":"## Plain Language Description\nWhen a webhook times out, its retry can charge a customer twice. The handler now remembers the event ID and skips the second charge.","grades":[{"criterion":"Need","score":1,"reason":"The opening connects retries to double charges for customers."},{"criterion":"Mechanism","score":1,"reason":"The opening explains how the event ID prevents the second charge."}]}
+  ]
+}
