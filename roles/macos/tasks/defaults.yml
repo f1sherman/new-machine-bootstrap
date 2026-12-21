@@ -56,7 +56,12 @@
 
 - name: Remove SizeUp preferences
   command: defaults delete com.irradiatedsoftware.SizeUp
+  register: sizeup_preferences_removed
   when: sizeup_preferences_check.rc == 0
+  changed_when: sizeup_preferences_removed.rc == 0
+  failed_when: >-
+    sizeup_preferences_removed.rc != 0 and
+    "not found" not in sizeup_preferences_removed.stderr
 
 - name: Stop Rectangle to reload managed settings
   command: pkill -x Rectangle
