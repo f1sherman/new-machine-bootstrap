@@ -1,6 +1,6 @@
 schema_version = 1
 guidance_dir = "../../../roles/common/files/pi/base-fragments"
-fragment = "24-terminal-commands.md"
+fragment = "25-zsh-shell.md"
 tasks = "tasks"
 template = "../../runner/templates/commands"
 
