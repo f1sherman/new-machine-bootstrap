@@ -296,17 +296,18 @@ def terminal_tool_turn(message, tail):
 def evidence_files(root):
     if root.is_symlink() or root.parent.is_symlink():
         raise ValueError(f'Unsafe evidence path: {root}')
+    files = []
     for file in root.rglob('*'):
         if file.is_symlink() or not (file.is_dir() or file.is_file()):
             raise ValueError(f'Unsafe evidence path: {file}')
-        if file.is_file():
-            yield file
+        if not file.is_dir():
+            files.append(file)
+    return files
 
 
 def collect(job, row, image_pins=None, sidecar=None):
-    files = list(evidence_files(job))
     results = []
-    for file in files:
+    for file in evidence_files(job):
         if file.name != 'result.json':
             continue
         result = json.loads(file.read_text())
@@ -352,10 +353,12 @@ def collect(job, row, image_pins=None, sidecar=None):
         manifest = json.loads((job.parent.parent / 'manifest.json').read_text())
         proof = json.loads((file.parent / 'agent/native-resources.json').read_text())
         if (proof.get('contexts') != [] or proof.get('skills') != []
-                or proof.get('thinking') != manifest['thinking']
-                or any(m.get('thinkingLevel') != manifest['thinking']
-                       or f"{m.get('provider')}/{m.get('model')}" != manifest['model'] for _, m in messages)):
-            raise ValueError('Stock resources or role differ from the plan')
+                or proof.get('thinking') != manifest['thinking']):
+            raise ValueError('Stock startup differs from the plan')
+        for _, message in messages:
+            model = f"{message.get('provider')}/{message.get('model')}"
+            if model != manifest['model'] or message.get('thinkingLevel') != manifest['thinking']:
+                raise ValueError('Stock model or effort differs from the plan')
     if 'block' in row:
         from evals.runner.native_evidence import cost_result, suite_trial
         manifest = json.loads((job.parent.parent / 'manifest.json').read_text())
