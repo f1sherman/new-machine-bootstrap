@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from evals.runner.run import (ROOT, main, stage, summarize, collect, hashes, guidance_target,
-                             check_image_proof)
+                             check_image_proof, seal)
 
 
 class RunnerTests(unittest.TestCase):
@@ -42,6 +42,24 @@ class RunnerTests(unittest.TestCase):
                 guidance_target(path)
         self.assertEqual(guidance_target('skills/example/SKILL.md'), 'skills/example/SKILL.md')
         self.assertEqual(guidance_target('AGENTS.md'), 'AGENTS.md')
+
+    def test_linked_job_evidence_is_neither_collected_nor_sealed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            job = root / 'run/jobs/trial'
+            job.mkdir(parents=True)
+            (root / 'run/report.json').write_text('{}')
+            outside = root / 'private'
+            outside.write_text('not a Harbor result')
+            link = job / 'result.json'
+            for target in (outside, root / 'absent', root):
+                link.symlink_to(target)
+                with self.assertRaisesRegex(ValueError, 'Unsafe evidence'):
+                    collect(job, {})
+                with self.assertRaisesRegex(ValueError, 'Unsafe evidence'):
+                    seal(root / 'run')
+                link.unlink()
+            self.assertFalse((root / 'run/receipts.json').exists())
 
     def test_new_packages_and_cases_need_no_runner_changes(self):
         with tempfile.TemporaryDirectory() as folder:
