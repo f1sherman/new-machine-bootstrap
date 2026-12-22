@@ -1,0 +1,1 @@
+- Arrays start at 1. Use `${(P)name}` for `${!name}`, `read "?prompt: " var` for `read -p`, and `print` or `printf` for `echo -e`.

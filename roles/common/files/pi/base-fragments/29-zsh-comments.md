@@ -1,0 +1,1 @@
+- Do not put `#` comments in paste blocks.

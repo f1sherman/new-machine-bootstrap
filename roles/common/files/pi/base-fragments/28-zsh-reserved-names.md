@@ -1,0 +1,1 @@
+- Never name a variable `path`, `status`, `argv`, `commands`, `functions`, `aliases`, `options`, or `history`.

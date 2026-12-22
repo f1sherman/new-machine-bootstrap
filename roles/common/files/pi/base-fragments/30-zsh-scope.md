@@ -1,0 +1,1 @@
+- Files that other tools run (CI steps, repo scripts) follow the file's own shebang and the repo rules. Commands you run yourself follow the tool's shell. This section covers only examples the user copies and pastes.

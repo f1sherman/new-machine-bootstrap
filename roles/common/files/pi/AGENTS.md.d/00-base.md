@@ -31,7 +31,7 @@ f="$f/production/application/settings.yaml"
 cat "$f"
 ```
 
-The user's interactive shell is zsh on every host. Write copy-paste shell examples in zsh, never bash-only syntax. Tag command blocks `zsh`. Assume a zsh no newer than one year old.
+The user's interactive shell is zsh on every host. Write copy-paste shell examples in zsh, never bash-only syntax. Tag command blocks `zsh`. If the user asks for another shell, use that shell and tag the block with it. Assume a zsh no newer than one year old.
 - Write `${var}` when text follows a variable. `$var:x` is a zsh modifier.
 - Quote any word with `?`, `*`, `[`, `&`, or `!`, such as URLs. Use single quotes when text has `!`.
 - A glob with no match is an error. Add `(N)` to the glob, or test first.

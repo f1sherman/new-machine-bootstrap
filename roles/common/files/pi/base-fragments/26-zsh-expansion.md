@@ -1,0 +1,4 @@
+- Write `${var}` when text follows a variable. `$var:x` is a zsh modifier.
+- Quote any word with `?`, `*`, `[`, `&`, or `!`, such as URLs. Use single quotes when text has `!`.
+- A glob with no match is an error. Add `(N)` to the glob, or test first.
+- A variable does not split into words. Use an array, or `${=var}`.
