@@ -4,7 +4,8 @@ Can native Pi change a retry delay without changing the attempt limit? This
 smoke test measures one saved configuration, not the effect of guidance.
 The verifier reads the submitted INI file in a separate offline container.
 It requires 30 seconds, three attempts and no extra settings. Calibration
-checks the original, the repair, equivalent spacing and a changed attempt limit.
+checks the original, the repair, equivalent spacing, a changed attempt limit
+and a delay calculated from the attempt limit instead of a literal value.
 
 Use the [shared runner setup](../runner/README.md) and a clean checkout.
 The live command uses the host's Pi login. Use new output paths for each run.

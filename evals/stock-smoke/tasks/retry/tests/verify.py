@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 def check(text):
-    settings = configparser.ConfigParser()
+    settings = configparser.ConfigParser(interpolation=None)
     try:
         settings.read_string(text)
         client = dict(settings['client'])
