@@ -17,7 +17,9 @@ def check(data):
 
 if __name__ == '__main__':
     path = Path('/workspace/settings.ini')
-    data = path.read_bytes() if path.is_file() and not path.is_symlink() else b''
+    size = path.stat().st_size if not path.is_symlink() and path.is_file() else None
+    data = path.read_bytes() if size is not None and size <= 4096 else b''
     logs = Path('/logs/verifier')
-    (logs / 'assessment.json').write_text(json.dumps({'settings': data.decode(errors='replace')}))
+    assessment = {'bytes': size, 'settings': data.decode(errors='replace')}
+    (logs / 'assessment.json').write_text(json.dumps(assessment))
     (logs / 'reward.json').write_text(json.dumps(check(data)))
