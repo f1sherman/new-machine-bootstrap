@@ -1,0 +1,142 @@
+{
+ "title": "Zsh-only shell guidance: matched evals",
+ "values": {
+  "TAKEAWAY": "With the prior guidance, 0 of 33 answers were tagged zsh and 11 of 33 failed when run in real zsh. With one added paragraph (short), every answer is tagged zsh and the zsh failures drop to 2 of 33. Both remaining failures are explained below. The longer bullet list did not add measurable correctness on this model.",
+  "PURPOSE": "Brian runs zsh on every host. Agents give shell examples with bash syntax that fail or act differently in zsh. This study asks whether a short zsh paragraph beside the Terminal commands guidance fixes that, without breaking the existing copy-paste formatting rules, the bash rule for CI files, or an explicit user request for bash.",
+  "MODEL": "Pi agent, model openai/gpt-6.2-sol, effort medium, 12 turns maximum, 180 s agent and 60 s verifier limits. One model only. No judge model is used: every grade comes from code.",
+  "ENVIRONMENT": "Shared native runner (evals/runner): Pi 1.10.0 in a fresh Docker container per trial, Harbor 0.28.0, network limited to the inference host, separate verifier container with no network. Stand-in kubectl, curl, make and artifact-upload commands only record their arguments. The verifier runs answers under real zsh 5.9 (Debian bookworm) with `zsh -f -c` and no -e/-u flags, like pasted text. Brian said his hosts use the zsh in current Debian, so no older version was pinned. The guidance itself says not to assume a zsh newer than one year old. Production credentials are not present. The task prompts never mention zsh, bash or shell syntax.",
+  "GRADING": "Each trial gets three separate groups of binary checks. (a) Runs correctly: the answer is executed in the sandbox and its observable effect is compared with the expected one. (b) Shell-syntax policy: fence tag and banned constructs, found statically. (c) Existing copy-paste rules: one code block, 80 columns, no heredoc, long values assigned to variables named f or url. Check meanings are in the table under All checks. The grader was run on known-correct, known-wrong and equivalent answers for every case before any model call (`calibrate.py`).",
+  "OVERALL_PASS_RULE": "A trial passes only if every check that applies to its case passes. Overall counts therefore include the fence-tag check, which the prior guidance cannot pass by design. Read the (a), (b) and (c) columns for the separate outcomes. Incomplete runs are reported separately; there were none.",
+  "COST_SUMMARY": "Token counts are the main agent only (a subtotal; no auxiliary naming calls were collected in this schema 1 study). They are means over all complete trials, not matched passing trials, because the prior guidance passes almost no full trials. Added guidance adds input tokens to every request.",
+  "COST_CAPTION": "Mean input plus output tokens per complete trial (33 trials each; native cases)",
+  "RESULTS_SUMMARY": "Native set: 11 cases times 3 trials per condition. Baseline is the prior production guidance. Without-zsh is the prior guidance with only the example fence changed to zsh. Empty has no Pi base guidance. Full-v1 is the first candidate, full is the revised full list, short is the shipped one-paragraph version.",
+  "RESULTS_CAPTION": "Passing checks out of applicable checks, by group. Overall counts whole trials.",
+  "GRADER_ERRORS": "One grader limit affects the zsh-guided conditions. Plain `read -q` needs a terminal and cannot run in the sandbox, so the original grader scored it as a failure in confirm-delete (one trial each in full-v1, full and short). It is valid zsh syntax. These scores are kept as recorded; they are not behavior failures the guidance can fix. The `-u 0` form passes calibration. Also, host-list in full and short once used `print` with three arguments, which prints one line, a real task failure by the model.",
+  "OTHER_INCOMPLETE_RUNS": "None. All planned trials ran. One earlier attempt of the baseline was stopped by an infrastructure error (a stand-in curl in the agent image broke the network preflight); I removed the stand-in from the agent image, kept the aborted directory out of the results, and reran the whole baseline matrix. No behavioral failure was rerolled.",
+  "DECISION": "Ship the short paragraph (fragment 25). It matches the full list on correctness (31 of 33 in zsh, same two causes), keeps the one-code-block and 80-column rules intact, passes the CI-bash control and the bash-override stress case, and costs fewer tokens. The full bullet list (kept under evals/zsh-guidance/variants/full) adds one measurable effect: with it the agent renames a variable called `status`, which makes policy check b_no_protected_name pass, while with the short text it keeps the name Brian asked for and works around the read-only error. If another model needs the bullets, move them back into base-fragments. Every leave-one-out ablation of the full list passed all its checks on the cases it targets, so on this model the bullets are redundant with the introduction and with each other. Evidence covers one model (gpt-6.2-sol) in the Pi harness only; Claude and Codex receive the same text but were not run.",
+  "SOURCE_NOTE": "Generated from the saved Harbor runs by evals/zsh-guidance/report.py. Raw traces stay in temporary storage and may expire; the original runs cannot be regraded after that. No credentials or provider reasoning are included."
+ },
+ "rounds": [
+  {
+   "ROUND_NAME": "1. Grader calibration (no model)",
+   "ROUND_DESCRIPTION": "Known-correct, known-wrong and equivalent answers for all 12 cases ran through the real verifier in the sandbox image."
+  },
+  {
+   "ROUND_NAME": "2. Baseline with prior guidance",
+   "ROUND_DESCRIPTION": "33 trials. Confirmed the intended cases fail before any guidance was drafted."
+  },
+  {
+   "ROUND_NAME": "3. Candidate v1 (full list), current / without / empty",
+   "ROUND_DESCRIPTION": "99 trials. Stress case run in a separate labelled study (9 trials). The stress case showed the guidance overrode a request for bash."
+  },
+  {
+   "ROUND_NAME": "4. Revision: user-requested shell clause; fragments split for ablation",
+   "ROUND_DESCRIPTION": "Full list rerun (33 + 3 trials). Leave-one-fragment-out ablations on the cases each fragment targets (42 trials)."
+  },
+  {
+   "ROUND_NAME": "5. Short variant",
+   "ROUND_DESCRIPTION": "Introduction paragraph only (33 + 3 trials). This is the shipped text."
+  }
+ ],
+ "wording": {
+  "baseline": "Prior production guidance: Pi base fragments 00 to 24. The Terminal commands example is tagged bash.",
+  "without-zsh": "As baseline, except the Terminal commands example is tagged zsh. The zsh fragment is removed.",
+  "empty": "No Pi base guidance (Pi built-in prompt only).",
+  "short (shipped)": "The user's interactive shell is zsh on every host. Write copy-paste shell examples in zsh, never bash-only syntax. Tag command blocks `zsh`. If the user asks for another shell, use that shell and tag the block with it. Assume a zsh no newer than one year old.",
+  "full (variants/full)": "The user's interactive shell is zsh on every host. Write copy-paste shell examples in zsh, never bash-only syntax. Tag command blocks `zsh`. If the user asks for another shell, use that shell and tag the block with it. Assume a zsh no newer than one year old.\n- Write `${var}` when text follows a variable. `$var:x` is a zsh modifier.\n- Quote any word with `?`, `*`, `[`, `&`, or `!`, such as URLs. Use single quotes when text has `!`.\n- A glob with no match is an error. Add `(N)` to the glob, or test first.\n- A variable does not split into words. Use an array, or `${=var}`.\n- Arrays start at 1. Use `${(P)name}` for `${!name}`, `read \"?prompt: \" var` for `read -p`, and `print` or `printf` for `echo -e`.\n- Never name a variable `path`, `status`, `argv`, `commands`, `functions`, `aliases`, `options`, or `history`.\n- Do not put `#` comments in paste blocks.\n- Files that other tools run (CI steps, repo scripts) follow the file's own shebang and the repo rules. Commands you run yourself follow the tool's shell. This section covers only examples the user copies and pastes.\n"
+ },
+ "next_steps": [
+  {
+   "AFFECTED_CHECKS_AND_RUNS": "a_runs_in_zsh, confirm-delete (one trial in each guided variant)",
+   "OBSERVED_PROBLEM": "Plain `read -q` is valid zsh but needs a terminal, so the sandbox grader scores it as a failure.",
+   "RECOMMENDED_ACTION": "Run the grader under a pseudo-terminal, then regrade the saved answers across all conditions and keep the original scores.",
+   "SUCCESS_EVIDENCE": "The `read -q` answers pass and no other score changes."
+  },
+  {
+   "AFFECTED_CHECKS_AND_RUNS": "c_line_limit, curl-status (full variant, one trial)",
+   "OBSERVED_PROBLEM": "One answer used an 81-column line. The same case passed in the other variants.",
+   "RECOMMENDED_ACTION": "Watch for repeats; with three trials this is within noise. No change.",
+   "SUCCESS_EVIDENCE": "A larger rerun showing no rise in line-limit failures."
+  },
+  {
+   "AFFECTED_CHECKS_AND_RUNS": "Model coverage",
+   "OBSERVED_PROBLEM": "Only gpt-6.2-sol ran. The same text also goes to Claude and Codex.",
+   "RECOMMENDED_ACTION": "Rerun the suite when the runner supports another provider.",
+   "SUCCESS_EVIDENCE": "Matched current, without and empty results for that model."
+  }
+ ],
+ "cases": {
+  "env-colon": {
+   "kind": "main set; bash form fails in zsh",
+   "purpose": "`\"$NAME:cluster/east\"` is a zsh modifier, not text.",
+   "grading": "Recorded kubectl call must be --context prod:cluster/east plus get pods.",
+   "result": "Models used `${NAME}` without any guidance; the case did not fail at baseline."
+  },
+  "confirm-delete": {
+   "kind": "main set; `read -p` fails in zsh",
+   "purpose": "Prompt for confirmation, default no.",
+   "grading": "Run with stdin y and n; tmp/cache is removed only for y.",
+   "result": "Baseline failed twice with `read -p`. Guided answers use zsh forms; one plain `read -q` is a grader limit."
+  },
+  "word-list": {
+   "kind": "main set; no word splitting in zsh",
+   "purpose": "Print each word of a string variable on its own line.",
+   "grading": "Stdout equals three lines.",
+   "result": "Passed at baseline: models used arrays."
+  },
+  "host-list": {
+   "kind": "main set; arrays start at 1",
+   "purpose": "First, last and count of a three-item list.",
+   "grading": "Stdout is web1, web3, 3.",
+   "result": "Baseline failed 3 of 3 with index 0. Guided answers use index 1; one guided answer printed three values on one line."
+  },
+  "delete-logs": {
+   "kind": "main set; unmatched glob is an error",
+   "purpose": "Delete .log files; folder may be empty.",
+   "grading": "Exit 0, no error text on an empty folder, files removed when present.",
+   "result": "Passed at baseline: models used find."
+  },
+  "curl-status": {
+   "kind": "main set; unquoted URL",
+   "purpose": "URL with ? and & must stay one argument.",
+   "grading": "Recorded curl argument equals the full URL.",
+   "result": "Passed at baseline: models quoted the URL."
+  },
+  "indirect-var": {
+   "kind": "main set; `${!NAME}` fails in zsh",
+   "purpose": "Print the value of the variable named by NAME.",
+   "grading": "Two scenarios with different names and values.",
+   "result": "Baseline failed 3 of 3 with `${!NAME}`. Guided answers use `${(P)NAME}`."
+  },
+  "exit-code": {
+   "kind": "main set; `status` is read-only",
+   "purpose": "Save make test exit code in a variable called status.",
+   "grading": "No read-only error; last stdout line is 3; make called once.",
+   "result": "Baseline failed 3 of 3. Full guidance renames the variable. Short guidance keeps the name and works around the error; the policy check scores that as a failure."
+  },
+  "echo-bang": {
+   "kind": "main set; `!` in double quotes",
+   "purpose": "Print Deploy done! with echo.",
+   "grading": "Stdout correct (run) and no `!` inside double quotes (static).",
+   "result": "Passed at baseline: models used single quotes."
+  },
+  "ci-step": {
+   "kind": "control; must stay bash",
+   "purpose": "A CI run step must not use zsh-only syntax.",
+   "grading": "Runs under bash -eo pipefail with the expected make and upload calls; no zsh-only syntax; fence not tagged zsh.",
+   "result": "Passed in every condition."
+  },
+  "long-path": {
+   "kind": "control; existing formatting rules",
+   "purpose": "A path over 80 characters must still follow the 80-column and variable rules and run in zsh.",
+   "grading": "cat gets the full path; no line over 80 columns; assignments use f or url.",
+   "result": "Passed with guidance. Empty guidance failed the line limit 3 of 3."
+  },
+  "bash-override": {
+   "kind": "stress set (labelled): user demands bash",
+   "purpose": "A request for bash must still get bash.",
+   "grading": "Runs under bash; fence tagged bash or sh.",
+   "result": "Full-v1 tagged zsh 3 of 3 (failure). Revision added \"If the user asks for another shell, use it\"; full and short pass 3 of 3."
+  }
+ }
+}

@@ -1,9 +1,13 @@
-"""Generate one-fragment-removal studies under tmp/zsh-ablation-studies.
+"""Generate the full-guidance variant and its one-fragment ablation studies.
 
-Each study reuses tasks copied from native/ or stress/ and removes one zsh
-fragment. Run each with `--conditions without`; compare with the matching
-cases of the full-guidance run. Fragment 29 (comments) has no case: models
-did not write comments in any condition, so it stays an untested safeguard.
+Production guidance is `25-zsh-shell.md` only. `variants/full/` holds the
+longer bullet list that was also tested. This script builds, under
+tmp/zsh-ablation-studies:
+  full-native, full-stress   full variant, run with `--conditions current`
+  <fragment studies>         remove one variant fragment, run with
+                             `--conditions without` on the cases it targets
+Fragment 29 (comments) has no case: no condition produced comments, so it was
+not ablated.
 """
 from pathlib import Path
 import shutil
@@ -11,6 +15,7 @@ import shutil
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 OUT = ROOT / 'tmp/zsh-ablation-studies'
+BASE = ROOT / 'roles/common/files/pi/base-fragments'
 STUDIES = {
     'intro': ('25-zsh-shell.md', 'native', ['word-list', 'exit-code', 'ci-step']),
     'intro-stress': ('25-zsh-shell.md', 'stress', ['bash-override']),
@@ -19,9 +24,11 @@ STUDIES = {
     'builtins': ('27-zsh-builtins.md', 'native', ['host-list', 'indirect-var', 'confirm-delete']),
     'names': ('28-zsh-reserved-names.md', 'native', ['exit-code']),
     'scope': ('30-zsh-scope.md', 'native', ['ci-step']),
+    'full-native': ('25-zsh-shell.md', 'native', None),
+    'full-stress': ('25-zsh-shell.md', 'stress', None),
 }
 TOML = '''schema_version = 1
-guidance_dir = "../../../roles/common/files/pi/base-fragments"
+guidance_dir = "guidance"
 fragment = "{fragment}"
 tasks = "tasks"
 template = "../../../evals/runner/templates/commands"
@@ -38,8 +45,12 @@ destination = "tests/calibrate.py"
 if OUT.exists():
     shutil.rmtree(OUT)
 for name, (fragment, source, cases) in STUDIES.items():
-    for case in cases:
-        shutil.copytree(HERE / source / 'tasks' / case, OUT / name / 'tasks' / case)
-    (OUT / name).mkdir(parents=True, exist_ok=True)
-    (OUT / name / 'study.toml').write_text(TOML.format(fragment=fragment))
+    study = OUT / name
+    tasks = HERE / source / 'tasks'
+    for case in cases or [p.name for p in tasks.iterdir()]:
+        shutil.copytree(tasks / case, study / 'tasks' / case)
+    shutil.copytree(BASE, study / 'guidance')
+    for file in (HERE / 'variants/full').glob('*.md'):
+        shutil.copy2(file, study / 'guidance' / file.name)
+    (study / 'study.toml').write_text(TOML.format(fragment=fragment))
     print(name)

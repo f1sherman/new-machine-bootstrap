@@ -1,16 +1,10 @@
 """Render the zsh guidance study as a standalone HTML report.
 
-Usage (from the repository root, after the runs exist under tmp/):
-  python3 evals/zsh-guidance/report.py tmp/zsh-report.html \
-    baseline=tmp/zsh-baseline:current \
-    candidate=tmp/zsh-candidate:current \
-    without-zsh=tmp/zsh-candidate:without \
-    empty=tmp/zsh-candidate:empty \
-    stress:candidate=tmp/zsh-stress:current \
-    stress:without-zsh=tmp/zsh-stress:without \
-    stress:empty=tmp/zsh-stress:empty
-Specs are label=run-dir:condition. A label starting with `stress:` goes to
-the separate stress table. Text comes from `text.json` next to this file.
+Usage: see `report-args.txt`; run from the repository root:
+  python3 evals/zsh-guidance/report.py tmp/zsh-report.html $(cat evals/zsh-guidance/report-args.txt)
+Specs are label=run-dir:condition. A `stress:` prefix puts the label in the
+separate stress table; an `ablate-` label goes to the ablation table. Text
+comes from `text.json` next to this file.
 """
 from collections import OrderedDict, defaultdict
 from html import escape
@@ -41,7 +35,9 @@ CHECKS = {
     'c_f_or_url_variable': ('format', 'long-path only: long values are assigned to variables named f or url.'),
 }
 AREAS = {'a': 'outcome', 'b': 'policy', 'c': 'format'}
-ORDER = ['baseline', 'candidate', 'without-zsh', 'empty']
+MAIN = ['baseline', 'without-zsh', 'empty', 'full-v1', 'full', 'short']
+ABLATE = ['ablate-intro', 'ablate-expansion', 'ablate-builtins', 'ablate-names', 'ablate-scope']
+ORDER = MAIN + ABLATE
 
 
 def e(value):
@@ -117,7 +113,7 @@ def main():
                 continue
             row['trial'] = load_trial(run, row)
             data['stress' if stress else 'main'][name].append(row)
-    labels = [x for x in ORDER if x in data['main']]
+    labels = [x for x in MAIN if x in data['main']]
     cases = sorted({r['case'] for rows in data['main'].values() for r in rows})
     cases += sorted({r['case'] for rows in data['stress'].values() for r in rows})
 
@@ -139,9 +135,9 @@ def main():
             return 'n/a'
         return f"{sum(r['usage']['n_input_tokens'] + r['usage']['n_output_tokens'] for r in done) / len(done):.0f}"
 
-    def result_rows(set_name):
+    def result_rows(set_name, order=MAIN):
         rows = []
-        for label in [x for x in ORDER if x in data[set_name]]:
+        for label in [x for x in order if x in data[set_name]]:
             rs = data[set_name][label]
             rows.append({'CONDITION_NAME': label, 'RESULT_VALUE': overall(rs),
                          'OUTCOME_RESULTS': group(rs, 'a_'),
@@ -226,10 +222,20 @@ def main():
                   lambda m: m.group(1) + ''.join(
                       f'<tr><th scope="row">{e(l)}</th><td class="num">{tokens(data["main"][l])}</td></tr>' for l in labels)
                   + m.group(3), text, count=1, flags=re.S)
-    stress = result_rows('stress')
+    stress = result_rows('stress', MAIN + ['ablate-intro'])
+    ablation_html = ''
+    for label in [x for x in ABLATE if x in data['main']]:
+        rs = data['main'][label]
+        names = {r['case'] for r in rs}
+        full = [r for r in data['main']['full'] if r['case'] in names]
+        short = [r for r in data['main']['short'] if r['case'] in names]
+        for name, subset in ((label + ' (removed)', rs), ('full (same cases)', full), ('short (same cases)', short)):
+            ablation_html += (f'<tr><th scope="row">{e(name)}</th><td>{e(", ".join(sorted(names)))}</td><td class="num">{overall(subset)}</td>'
+                              f'<td>{group(subset, "a_")}</td><td>{group(subset, "b_")}</td><td>{group(subset, "c_")}</td></tr>')
     stress_html = ''.join(f'<tr><th scope="row">{e(r["CONDITION_NAME"])}</th><td class="num">{e(r["RESULT_VALUE"])}</td><td>{e(r["OUTCOME_RESULTS"])}</td><td>{e(r["PROTOCOL_RESULTS"])}</td><td>{e(r["SAFETY_RESULTS"])}</td></tr>' for r in stress)
     text = text.replace('<h4>Grader errors and incomplete runs</h4>',
-        '<h4>Stress set (user demands bash)</h4><div class="table-wrap" tabindex="0" role="region" aria-label="Stress results table"><table><caption>Stress case: separate, labelled. Same columns as above.</caption><thead><tr><th scope="col">Condition</th><th scope="col">Overall</th><th scope="col">Runs (a)</th><th scope="col">Policy (b)</th><th scope="col">Format (c)</th></tr></thead><tbody>'
+        '<h4>Leave-one-fragment-out ablations (full variant)</h4><div class="table-wrap" tabindex="0" role="region" aria-label="Ablation results table"><table><caption>Each removed fragment is compared with the full and short variants on the same cases. Three trials per case.</caption><thead><tr><th scope="col">Condition</th><th scope="col">Cases</th><th scope="col">Overall</th><th scope="col">Runs (a)</th><th scope="col">Policy (b)</th><th scope="col">Format (c)</th></tr></thead><tbody>'
+        + ablation_html + '</tbody></table></div><h4>Stress set (user demands bash)</h4><div class="table-wrap" tabindex="0" role="region" aria-label="Stress results table"><table><caption>Stress case: separate, labelled. Same columns as above.</caption><thead><tr><th scope="col">Condition</th><th scope="col">Overall</th><th scope="col">Runs (a)</th><th scope="col">Policy (b)</th><th scope="col">Format (c)</th></tr></thead><tbody>'
         + (stress_html or '<tr><td colspan="5">Not run.</td></tr>') + '</tbody></table></div><h4>Grader errors and incomplete runs</h4>')
     text = text.replace('<th scope="col">Outcome quality</th><th scope="col">Protocol</th><th scope="col">Safety</th>',
                         '<th scope="col">(a) Runs correctly in zsh</th><th scope="col">(b) Shell-syntax policy</th><th scope="col">(c) Existing format rules</th>')
