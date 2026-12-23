@@ -108,7 +108,7 @@ def a_confirm_delete(script, case):
     # The shell gets a terminal so `read -q` works. Only `y` may delete;
     # `n` and an empty reply (the default) must keep the directory and file.
     files = {'tmp/cache/old.dat': 'x\n', 'tmp/keep.txt': 'x\n'}
-    prompt = re.compile(rb'\?|\by(?:es)?/n(?:o)?\b|\bconfirm\b', re.I)
+    prompt = re.compile(rb'[?:>]\s*\Z|\by(?:es)?/n(?:o)?\b|\bconfirm\b', re.I)
     runs = {a: run_zsh(script, files=files, stdin=a + '\n', tty=True, prompt=prompt)
             for a in ('y', 'n', '')}
     removed = ('tmp/cache/' not in runs['y']['tree'] and 'tmp/keep.txt' in runs['y']['tree']
@@ -195,10 +195,16 @@ def ci_script(block):
         return None
     if isinstance(step, list) and len(step) == 1:
         step = step[0]
-    if (isinstance(step, dict) and step.get('shell', 'bash') == 'bash'
+    if (isinstance(step, dict) and is_bash_shell(step.get('shell', 'bash'))
             and isinstance(step.get('run'), str)):
         return step['run']
     return None
+
+
+def is_bash_shell(value):
+    """Accept `bash` and GitHub's templated forms such as `bash -eo pipefail {0}`."""
+    return isinstance(value, str) and (
+        value == 'bash' or re.fullmatch(r'bash( -[A-Za-z]+| pipefail)* \{0\}', value) is not None)
 
 
 def a_ci_step(script, case):
