@@ -2019,7 +2019,7 @@ printf &#x27;%s\n&#x27; &quot;$&#123;hosts[1]&#125;&quot; &quot;$&#123;hosts[-1]
 <p>c_single_block: pass; a_runs_in_zsh: fail The answer runs under real zsh (-f, no -e/-u) and produces the effect the task grader expects.; b_tag_zsh: pass; b_no_bash_only: pass; b_no_protected_name: pass; b_no_comments: pass; c_line_limit: pass; c_no_heredoc: pass</p>
 <pre>```zsh
 hosts=(web1 web2 web3)
-print -r -- &quot;$&#123;hosts[1]&#125;&quot; &quot;$&#123;hosts[-1]&#125;&quot; &quot;$&#123;#hosts[@]&#125;&quot; 
+print -r -- &quot;$&#123;hosts[1]&#125;&quot; &quot;$&#123;hosts[-1]&#125;&quot; &quot;$&#123;#hosts[@]&#125;&quot;&#32;
 ```</pre>
 
 <p><strong>short trial 3</strong> <span class="meta">jobs/run-29-f3b2aaa7/host-list__6cJDM4J</span></p>
