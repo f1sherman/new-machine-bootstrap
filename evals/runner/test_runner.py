@@ -74,6 +74,16 @@ class RunnerTests(unittest.TestCase):
                 stop_trial_containers(job, {})
             docker.assert_not_called()
 
+            (trial / 'candidate-compose-project.json').unlink()
+            (trial / 'candidate-compose-project.json').write_text('"worker"')
+            (trial / 'agent').mkdir()
+            (trial / 'agent/verifier-compose-project.json').symlink_to(outside)
+            docker.side_effect = ['a' * 64, '']
+            with patch('subprocess.run') as remove:
+                stop_trial_containers(job, {})
+            self.assertEqual(docker.call_args.args[0][-1], 'label=com.docker.compose.project=worker')
+            remove.assert_called_once_with(['docker', 'rm', '-f', 'a' * 64], env={}, check=True, timeout=30)
+
     @unittest.skipIf(os.geteuid() == 0, 'root can read mode-000 directories')
     def test_unreadable_job_directory_cannot_be_sealed(self):
         with tempfile.TemporaryDirectory() as folder:

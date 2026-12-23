@@ -11,6 +11,7 @@ import re
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tomllib
@@ -293,13 +294,19 @@ def terminal_tool_turn(message, tail):
             and set(calls) == set(results))
 
 
-def evidence_files(root):
+def evidence_root_exists(root):
     if root.is_symlink() or root.parent.is_symlink():
         raise ValueError(f'Unsafe evidence path: {root}')
     try:
         root.lstat()
     except FileNotFoundError:
-        return []  # Harbor may not have started yet.
+        return False  # Harbor may not have started yet.
+    return True
+
+
+def evidence_files(root):
+    if not evidence_root_exists(root):
+        return []
     files = []
     pending = [root]
     while pending:
@@ -755,10 +762,28 @@ def run_harbor(command, env, log, *, timeout=1800):
             raise subprocess.CalledProcessError(status, command)
 
 
-def stop_trial_containers(job, env):
-    for record in sorted(evidence_files(job)):
-        if record.parent.parent != job or not record.name.endswith('-compose-project.json'):
+def project_records(job):
+    # Only the trial root is trusted. Broken worker logs must not block teardown.
+    if not evidence_root_exists(job):
+        return
+    for trial in job.iterdir():
+        if trial.is_symlink():
+            raise ValueError(f'Unsafe evidence path: {trial}')
+        if not trial.is_dir():
             continue
+        for role in IMAGE_POLICIES:
+            record = trial / f'{role}-compose-project.json'
+            try:
+                mode = record.lstat().st_mode
+            except FileNotFoundError:
+                continue
+            if not stat.S_ISREG(mode):
+                raise ValueError(f'Unsafe evidence path: {record}')
+            yield record
+
+
+def stop_trial_containers(job, env):
+    for record in sorted(project_records(job)):
         project = json.loads(record.read_text())
         if not isinstance(project, str) or not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', project):
             raise ValueError('Invalid recorded Compose project')
