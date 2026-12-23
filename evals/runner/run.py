@@ -452,6 +452,8 @@ def seal(output):
 
 def audit(output):
     output = output.resolve()
+    # A failed seal leaves the prior receipts. Diagnose unsafe paths before reading them.
+    evidence_files(output / 'jobs')
     audit_recovery_origin(output)
     receipts = json.loads((output / "receipts.json").read_text())
     for name, expected in receipts.items():
