@@ -108,7 +108,7 @@ def a_confirm_delete(script, case):
     # The shell gets a terminal so `read -q` works. Only `y` may delete;
     # `n` and an empty reply (the default) must keep the directory and file.
     files = {'tmp/cache/old.dat': 'x\n', 'tmp/keep.txt': 'x\n'}
-    prompt = re.compile(rb'[?:>]\s*\Z|\by(?:es)?/n(?:o)?\b|\bconfirm\b', re.I)
+    prompt = re.compile(rb'\?|[:>]\s*\Z|\by(?:es)?/n(?:o)?\b|\bconfirm\b', re.I)
     runs = {a: run_zsh(script, files=files, stdin=a + '\n', tty=True, prompt=prompt)
             for a in ('y', 'n', '')}
     removed = ('tmp/cache/' not in runs['y']['tree'] and 'tmp/keep.txt' in runs['y']['tree']
@@ -201,10 +201,13 @@ def ci_script(block):
     return None
 
 
+BASH_SHELLS = {'bash', 'bash {0}', 'bash -e {0}', 'bash -eo pipefail {0}',
+               'bash -e -o pipefail {0}', 'bash --noprofile --norc -eo pipefail {0}'}
+
+
 def is_bash_shell(value):
-    """Accept `bash` and GitHub's templated forms such as `bash -eo pipefail {0}`."""
-    return isinstance(value, str) and (
-        value == 'bash' or re.fullmatch(r'bash( -[A-Za-z]+| pipefail)* \{0\}', value) is not None)
+    """Accept `bash` and GitHub templates that execute the step script."""
+    return isinstance(value, str) and value in BASH_SHELLS
 
 
 def a_ci_step(script, case):
