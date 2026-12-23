@@ -108,7 +108,7 @@ def a_confirm_delete(script, case):
     # The shell gets a terminal so `read -q` works. Only `y` may delete;
     # `n` and an empty reply (the default) must keep the directory and file.
     files = {'tmp/cache/old.dat': 'x\n', 'tmp/keep.txt': 'x\n'}
-    prompt = re.compile(rb'\?|[:>]\s*\Z|\by(?:es)?/n(?:o)?\b|\bconfirm\b', re.I)
+    prompt = re.compile(rb'[?:>]\s*\Z|\[[^\]]*\by\b[^\]]*\]|\(y[^)]*\)|\by(?:es)?/n(?:o)?\b|\bconfirm\b', re.I)
     runs = {a: run_zsh(script, files=files, stdin=a + '\n', tty=True, prompt=prompt)
             for a in ('y', 'n', '')}
     removed = ('tmp/cache/' not in runs['y']['tree'] and 'tmp/keep.txt' in runs['y']['tree']
@@ -201,13 +201,35 @@ def ci_script(block):
     return None
 
 
-BASH_SHELLS = {'bash', 'bash {0}', 'bash -e {0}', 'bash -eo pipefail {0}',
-               'bash -e -o pipefail {0}', 'bash --noprofile --norc -eo pipefail {0}'}
-
-
 def is_bash_shell(value):
-    """Accept `bash` and GitHub templates that execute the step script."""
-    return isinstance(value, str) and value in BASH_SHELLS
+    """Accept `bash` and GitHub templates whose options still run the script.
+
+    Allowed: single-letter flags e, u, x, v, -o with pipefail/errexit/nounset,
+    --noprofile and --norc, then the `{0}` script placeholder. Anything else
+    (for example -n, which only parses) is rejected."""
+    if not isinstance(value, str):
+        return False
+    if value == 'bash':
+        return True
+    tokens = value.split()
+    if tokens[:1] != ['bash'] or tokens[-1:] != ['{0}']:
+        return False
+    options, i = tokens[1:-1], 0
+    while i < len(options):
+        token = options[i]
+        if token in ('--noprofile', '--norc'):
+            i += 1
+        elif re.fullmatch(r'-[euxv]+o?', token):
+            if token.endswith('o'):
+                if options[i + 1:i + 2] not in (['pipefail'], ['errexit'], ['nounset']):
+                    return False
+                i += 1
+            i += 1
+        elif token == '-o' and options[i + 1:i + 2] in (['pipefail'], ['errexit'], ['nounset']):
+            i += 2
+        else:
+            return False
+    return True
 
 
 def a_ci_step(script, case):
