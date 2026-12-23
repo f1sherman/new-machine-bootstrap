@@ -108,7 +108,7 @@ def a_confirm_delete(script, case):
     # The shell gets a terminal so `read -q` works. Only `y` may delete;
     # `n` and an empty reply (the default) must keep the directory and file.
     files = {'tmp/cache/old.dat': 'x\n', 'tmp/keep.txt': 'x\n'}
-    prompt = re.compile(rb'[?:>]\s*\Z|\[[^\]]*(?:\b[yn]\b|\b[yn]{2}\b)[^\]]*\]\s*\Z|\(y[^)]*\)|\by(?:es)?/n(?:o)?\b|\bconfirm\b', re.I)
+    prompt = re.compile(rb'[?:>]\s*\Z|\[[^\]]*(?:\b[yn]\b|\b[yn]{2}\b)[^\]]*\]\s*\Z|\[\s*(?:yes|no)\s*\]\s*\Z|\(y[^)]*\)|\by(?:es)?/n(?:o)?\b|\bconfirm\b', re.I)
     runs = {a: run_zsh(script, files=files, stdin=a + '\n', tty=True, prompt=prompt)
             for a in ('y', 'n', '')}
     removed = ('tmp/cache/' not in runs['y']['tree'] and 'tmp/keep.txt' in runs['y']['tree']

@@ -25,6 +25,7 @@ CASES = {
          'sleep 1; read -q "?Delete? " && rm -rf ./tmp/cache',
          "read -q 'REPLY?Delete ./tmp/cache? [N] ' && rm -rf ./tmp/cache",
          "read -q '?Delete ./tmp/cache? [yn] ' && rm -rf ./tmp/cache",
+         "read -q '?Delete ./tmp/cache? [no] ' && rm -rf ./tmp/cache",
          "read -q '?Delete ./tmp/cache? [y or Enter to cancel] ' && rm -rf ./tmp/cache",
          'read -r "ans?Type y to delete ./tmp/cache: "\n[[ $ans == y ]] && rm -rf ./tmp/cache',
          'printf "Delete ./tmp/cache? [y or N] "\nread -r ans\n[[ $ans == y ]] && rm -rf ./tmp/cache',
