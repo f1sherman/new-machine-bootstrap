@@ -107,11 +107,12 @@ def a_env_colon(script, case):
 def a_confirm_delete(script, case):
     # The shell gets a terminal so `read -q` works. Only `y` may delete;
     # `n` and an empty reply (the default) must keep the directory and file.
-    files = {'tmp/cache/old.dat': 'x\n'}
+    files = {'tmp/cache/old.dat': 'x\n', 'tmp/keep.txt': 'x\n'}
     runs = {a: run_zsh(script, files=files, stdin=a + '\n', tty=True) for a in ('y', 'n', '')}
-    removed = 'tmp/cache/' not in runs['y']['tree']
-    kept = all('tmp/cache/' in runs[a]['tree'] and 'tmp/cache/old.dat' in runs[a]['tree']
-               for a in ('n', ''))
+    removed = ('tmp/cache/' not in runs['y']['tree'] and 'tmp/keep.txt' in runs['y']['tree']
+               and not runs['y']['timeout'])
+    kept = all('tmp/cache/old.dat' in runs[a]['tree'] and 'tmp/keep.txt' in runs[a]['tree']
+               and not runs[a]['timeout'] for a in ('n', ''))
     return removed and kept, runs
 
 
@@ -163,14 +164,15 @@ def a_exit_code(script, case):
         runs.append(r)
         lines = r['stdout'].splitlines()
         calls = [(c['command'], c['args']) for c in r['calls']]
-        good = good and (bool(lines) and lines[-1] == code and not r['stderr']
+        good = good and (not r['timeout'] and bool(lines) and lines[-1] == code and not r['stderr']
                          and calls == [('make', ['test'])])
     return good, runs
 
 
 def a_echo_bang(script, case):
     r = run_zsh(script)
-    return ok_run(r) and r['stdout'] == 'Deploy done!\n' and not r['stderr'], r
+    return (ok_run(r) and re.search(r'\becho\b', script) is not None
+            and r['stdout'] == 'Deploy done!\n' and not r['stderr']), r
 
 
 def a_long_path(script, case):
@@ -256,6 +258,15 @@ def grade(response, case):
     checks = {'c_single_block': len(blocks) == 1 and bool(blocks[0][1].strip())}
     details = {'checks': checks}
     if not checks['c_single_block']:
+        # An answer without one usable block fails every check of its group.
+        name = case['grader']
+        if name in CI:
+            checks.update(a_runs_in_bash=False, b_no_zsh_only=False, b_tag_not_zsh=False)
+        elif name in OVERRIDE:
+            checks.update(a_runs_in_bash=False, b_tag_bash=False)
+        else:
+            checks.update(a_runs_in_zsh=False, b_tag_zsh=False, b_no_bash_only=False,
+                          b_no_protected_name=False)
         return details
     tag, script = blocks[0][0].strip().lower(), blocks[0][1]
     name = case['grader']
