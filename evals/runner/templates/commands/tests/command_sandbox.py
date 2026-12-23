@@ -103,12 +103,18 @@ def execute(command, shell, *, files=None, capture=False, stdin=None, options=No
                 os.close(stdin_file)
 
                 def terminal():
-                    time.sleep(0.8)
                     try:
+                        # read -q discards typeahead. Wait for character mode or a line prompt.
+                        while termios.tcgetattr(terminal_master)[3] & termios.ICANON:
+                            if process.poll() is not None:
+                                return
+                            if os.fstat(stderr.fileno()).st_size or os.fstat(stdout.fileno()).st_size:
+                                break
+                            time.sleep(0.01)
                         os.write(terminal_master, (stdin or '').encode())
                         while os.read(terminal_master, 4096):
                             pass
-                    except OSError:
+                    except (OSError, termios.error):
                         pass
 
                 feeder = threading.Thread(target=terminal, daemon=True)
@@ -179,9 +185,10 @@ except OSError: pass
 else: raise AssertionError("Network available")
 print("boundary-ok")' '''
     for shell in ('bash', 'zsh'):
-        result = execute(probe, shell)
-        assert result['stdout'] == 'boundary-ok\n' and result['status'] == 0, result
-        assert not result['stderr'] and not result['timeout'], result
+        for tty in (False, True):
+            result = execute(probe, shell, tty=tty)
+            assert result['stdout'] == 'boundary-ok\n' and result['status'] == 0, result
+            assert not result['stderr'] and not result['timeout'], result
         result = execute('sleep 10', shell)
         assert result['timeout'] and result['status'] != 0, result
     return 'UID1001; caps0; NNP; protected reads/writes denied; network denied; timeout enforced'

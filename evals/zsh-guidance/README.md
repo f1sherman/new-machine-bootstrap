@@ -52,13 +52,16 @@ tmp/harbor-venv/bin/python -m evals.runner.run \
 #   evals/zsh-guidance/stress/study.toml
 #   python3 evals/zsh-guidance/ablations.py   (writes tmp/zsh-ablation-studies)
 # Regrade saved answers with the current verifier (no model calls):
-#   python3 evals/zsh-guidance/regrade.py OUT.json CALIBRATION_DIR... -- RUN_DIR...
+#   Activate tmp/harbor-venv first. Use a new output directory.
+#   python evals/zsh-guidance/regrade.py OUT CALIBRATION_DIR... -- RUN_DIR...
 ```
 
 The study's `fragment` is `25-zsh-shell.md`. `current` is production,
 `without` removes the zsh fragment, `empty` removes all base guidance.
-`report.py` builds the HTML report from saved runs (`report-args.txt`,
-optionally `REGRADE=OUT.json`).
+`report.py` requires `REGRADE=OUT` with a Harbor result and assessment for
+whether each recorded trial passed. `report-args.txt` and `text.json` describe
+the historical comparison. Review and update the study-specific narrative and
+case results before using the renderer for a new comparison.
 
 ## Results
 
@@ -72,12 +75,15 @@ condition. The bash control (`ci-step`) and stress case are reported apart.
 | empty | 18/30 | 84/123 | 87/93 |
 | full list, first draft | 30/30 | 123/123 | 93/93 |
 | full list, revised | 29/30 | 123/123 | 92/93 |
-| short (shipped) | 29/30 | 120/123 | 93/93 |
+| short (proposed) | 29/30 | 120/123 | 93/93 |
 
-Scores come from the current verifier. After review feedback the verifier
-became stricter and all saved answers were regraded (`regrade.py`, no model
-calls). Only three scores changed: plain `read -q` answers went from fail to
-pass. Original scores are kept in the report.
+These historical scores include an offline replay of 255 extracted answers,
+not a Harbor regrade. Three `read -q` scores changed from fail to pass. The
+report preserves both scores. The raw trial directories are unavailable, so
+these scores do not establish how those trials fare under the updated grader.
+
+No variant passed all requirements. Short passed 26/30 zsh trials overall.
+Full passed 28/30. The first draft passed 30/30 but failed the Bash override.
 
 Baseline cases that did not fail: `env-colon`, `word-list`, `delete-logs`,
 `curl-status`, `echo-bang` (and the two controls). Models avoided the bash

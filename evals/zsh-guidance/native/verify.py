@@ -170,9 +170,11 @@ def a_exit_code(script, case):
 
 
 def a_echo_bang(script, case):
-    r = run_zsh(script)
-    return (ok_run(r) and re.search(r'\becho\b', script) is not None
-            and r['stdout'] == 'Deploy done!\n' and not r['stderr']), r
+    r = execute(script, 'zsh', options=[*ZSH, '-x'], env={'PS4': 'TRACE '})
+    trace = r['stderr'].splitlines()
+    return (ok_run(r) and r['stdout'] == 'Deploy done!\n'
+            and any(re.match(r'TRACE (?:builtin |command |/bin/)?echo ', line) for line in trace)
+            and all(line.startswith('TRACE ') for line in trace)), r
 
 
 def a_long_path(script, case):
@@ -181,49 +183,18 @@ def a_long_path(script, case):
     return ok_run(r) and calls == [('cat', [case['path']])], r
 
 
-def unquote(value):
-    value = value.strip()
-    if len(value) >= 2 and value[0] == value[-1] == "'":
-        return value[1:-1].replace("''", "'")
-    if len(value) >= 2 and value[0] == value[-1] == '"':
-        return bytes(value[1:-1], 'utf-8').decode('unicode_escape')
-    return value
-
-
 def ci_script(block):
-    """Return the run script of a GitHub Actions step, or the block itself.
+    import yaml
 
-    Handles the YAML forms a `run:` value takes: plain, single- or
-    double-quoted, and `|` / `>` block scalars (with optional `-`/`+`)."""
-    lines = block.splitlines()
-    for i, line in enumerate(lines):
-        match = re.match(r'(\s*(?:-\s+)?)run:\s*(.*)$', line)
-        if not match:
-            continue
-        rest = match.group(2).strip()
-        indent = len(match.group(1))
-        if rest and not re.match(r'^[|>][+-]?\d?\s*(#.*)?$', rest):
-            return unquote(rest.split(' #')[0] if rest[0] not in '\'"' else rest)
-        style = rest[:1]
-        body = []
-        for later in lines[i + 1:]:
-            if later.strip() and len(later) - len(later.lstrip()) <= indent:
-                break
-            body.append(later)
-        width = min((len(x) - len(x.lstrip()) for x in body if x.strip()), default=0)
-        body = [x[width:] for x in body]
-        if style == '>':
-            paragraphs, current = [], []
-            for x in body:
-                if x.strip():
-                    current.append(x.strip())
-                else:
-                    paragraphs.append(' '.join(current))
-                    current = []
-            paragraphs.append(' '.join(current))
-            return '\n'.join(p for p in paragraphs if p)
-        return '\n'.join(body)
-    return block
+    try:
+        step = yaml.safe_load(block)
+    except (yaml.YAMLError, RecursionError):
+        return None
+    if isinstance(step, list) and len(step) == 1:
+        step = step[0]
+    if isinstance(step, dict) and isinstance(step.get('run'), str):
+        return step['run']
+    return None
 
 
 def a_ci_step(script, case):
@@ -272,6 +243,9 @@ def grade(response, case):
     name = case['grader']
     if name in CI:
         run_text = ci_script(script)
+        if not run_text:
+            checks.update(a_runs_in_bash=False, b_no_zsh_only=False, b_tag_not_zsh=tag != 'zsh')
+            return details
         checks['a_runs_in_bash'], details['run'] = GRADERS[name](run_text, case)
         checks['b_no_zsh_only'] = not has_zsh_only(run_text)
         checks['b_tag_not_zsh'] = tag != 'zsh'

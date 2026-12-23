@@ -2,7 +2,7 @@
 
 Usage: see `report-args.txt`; run from the repository root:
   python3 evals/zsh-guidance/report.py tmp/zsh-report.html $(cat evals/zsh-guidance/report-args.txt)
-Set REGRADE=tmp/regrade.json to use regraded scores (originals are kept and shown).
+Set REGRADE to the directory of Harbor regrades (originals are kept and shown).
 Specs are label=run-dir:condition. A `stress:` prefix puts the label in the
 separate stress table; an `ablate-` label goes to the ablation table. Text
 comes from `text.json` next to this file.
@@ -66,25 +66,11 @@ def repeat(text, name, items):
 
 def load_trial(run, row):
     directory = run / row['evidence']
-    files = glob.glob(str(directory / 'artifacts/**/*.jsonl'), recursive=True)
-    lines, final, tools = [], '', 0
-    for line in open(files[0]) if files else []:
-        event = json.loads(line)
-        if event.get('type') != 'message':
-            continue
-        message = event['message']
-        for part in message.get('content', []):
-            if message['role'] == 'assistant' and part['type'] == 'toolCall':
-                tools += 1
-                lines.append('tool call: ' + json.dumps(part.get('arguments'))[:300])
-            elif message['role'] == 'assistant' and part['type'] == 'text':
-                final = part['text']
-                lines.append('assistant: ' + part['text'])
-            elif message['role'] == 'toolResult' and part['type'] == 'text':
-                lines.append('tool result: ' + part['text'][:300])
-    assess = directory / 'verifier/assessment.json'
-    detail = json.loads(assess.read_text()) if assess.exists() else {}
-    return {'output': '\n'.join(lines), 'final': final, 'tools': tools, 'detail': detail}
+    session, = (directory / 'agent/pi/sessions').glob('*.jsonl')
+    messages = [event['message'] for line in session.read_text().splitlines()
+                if (event := json.loads(line)).get('type') == 'message']
+    final = next(m for m in reversed(messages) if m['role'] == 'assistant')
+    return {'output': ''.join(p['text'] for p in final['content'] if p['type'] == 'text')}
 
 
 def zsh_observation(detail):
@@ -106,10 +92,11 @@ def main():
         label, rest = arg.split('=', 1)
         path, condition = rest.rsplit(':', 1)
         specs[label] = (ROOT / path, condition)
-    regrade = json.loads(Path(os.environ['REGRADE']).read_text()) if os.environ.get('REGRADE') else {}
+    if not os.environ.get('REGRADE'):
+        sys.exit('Set REGRADE to the directory of Harbor regrades')
+    regrade = Path(os.environ['REGRADE'])
     data = defaultdict(lambda: defaultdict(list))  # set -> label -> rows
     hashes = []
-    trials = {}
     for label, (run, condition) in specs.items():
         stress = label.startswith('stress:')
         name = label.split(':', 1)[-1]
@@ -118,13 +105,24 @@ def main():
             if row['condition'] != condition:
                 continue
             row['trial'] = load_trial(run, row)
-            graded = regrade.get(str(run.relative_to(ROOT)), {}).get(row['evidence'])
+            trial = run / row['evidence']
+            directory = regrade / trial.relative_to(ROOT)
+            result = json.loads((directory / 'result.json').read_text())
+            source = result['config']['source_trial']
+            if (result.get('exception_info') or source['action'] != 'regrade'
+                    or source['trial_id'] != json.loads((trial / 'result.json').read_text())['id']
+                    or Path(source['path']) != trial or result['task_name'] != row['case']):
+                sys.exit(f'Invalid Harbor regrade for {trial}')
+            checks = result['verifier_result']['rewards']
+            if (not checks or not row['checks'].keys() <= checks.keys()
+                    or not all(v in (0, 1) for v in checks.values())):
+                sys.exit(f'Incomplete checks for {trial}')
+            row['trial']['detail'] = json.loads((directory / 'verifier/assessment.json').read_text())
+            if row['trial']['detail']['checks'] != checks:
+                sys.exit(f'Assessment differs from Harbor rewards for {trial}')
             row['original_checks'] = row['checks']
-            if regrade and not graded:
-                sys.exit(f"REGRADE has no entry for {row['evidence']}")
-            if graded:
-                row['checks'] = graded['regraded']
-                row['passed'] = all(graded['regraded'].values())
+            row['checks'] = checks
+            row['passed'] = all(checks.values())
             data['stress' if stress else 'main'][name].append(row)
         guidance = {'current': 'current.md', 'without': 'removed.md', 'empty': 'empty.md'}[condition]
         hashes.append(f"{label}: guidance {sha256((run / guidance).read_bytes()).hexdigest()[:16]}, "
@@ -147,12 +145,6 @@ def main():
     def overall(rows, zsh_only=True):
         rows = [r for r in rows if not (zsh_only and r['case'] in BASH_CASES)]
         return f"{sum(1 for r in rows if r['passed'])}/{len(rows)}"
-
-    def tokens(rows):
-        done = [r for r in rows if r['status'] == 'complete' and r.get('usage')]
-        if not done:
-            return 'n/a'
-        return f"{sum(r['usage']['n_input_tokens'] + r['usage']['n_output_tokens'] for r in done) / len(done):.0f}"
 
     def matched_tokens():
         """Mean tokens per trial over (case, repeat) pairs that passed in both full and short."""
@@ -206,22 +198,21 @@ def main():
             c = sum(v for r in rs for k, v in r['checks'].items() if k.startswith('c_'))
             ct = sum(1 for r in rs for k in r['checks'] if k.startswith('c_'))
             table_rows.append(f'<tr><th scope="row">{e(label)}</th><td class="num">runs {a}/{at} · policy {b}/{bt} · format {c}/{ct} · overall {sum(r["passed"] for r in rs)}/{len(rs)}</td></tr>')
-            block = '<!-- Repeat saved run -->'
             _, run_template, _ = split(case_body, 'saved run')
             for r in rs:
                 note = zsh_observation(r['trial']['detail'])
                 checks = []
                 for k, v in r['checks'].items():
-                    reason = CHECKS.get(k, ('', ''))[1]
+                    reason = CHECKS[k][1] if not v else ''
                     if k.startswith('a_') and not v and note:
                         reason += ' Observed: ' + note
                     was = r['original_checks'].get(k)
                     regraded = f' Original score: {"pass" if was else "fail"}; regraded with the current verifier.' if was is not None and was != v else ''
-                    checks.append(f'<p><code>{e(k)}</code> — <strong>{"pass" if v else "fail"}</strong>: {e(reason + regraded)}</p>')
+                    checks.append(f'{e(k)}: {"pass" if v else "fail"} {e(reason + regraded)}'.strip())
                 body = fill(run_template, {'RUN_LABEL': f'{label} trial {r["repeat"] + 1}',
                                            'RUN_ID': r['evidence'], 'RUN_REASON': 'Scores are from the current verifier (regraded saved answers); a changed score names its original.',
                                            'RUN_OUTPUT': r['trial']['output']})
-                joined = ''.join(checks)
+                joined = '<p>' + '; '.join(checks) + '</p>'
                 body = re.sub(r'<!-- Repeat run check -->.*?<!-- End run check -->', lambda m: joined, body, flags=re.S)
                 run_html += body
         section = case_body
@@ -248,7 +239,6 @@ def main():
 
     # Summary tables: main results, then cost; stress table appended to the results section
     main_rows = result_rows('main')
-    left, body, right = split(text, 'wording block') if False else (text, '', '')
     text = re.sub(r'(<caption>\{\{RESULTS_CAPTION\}\}</caption>.*?<tbody>)(.*?)(</tbody>)',
                   lambda m: m.group(1) + ''.join(fill(
                       '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{RESULT_VALUE}}</td><td>{{OUTCOME_RESULTS}}</td><td>{{PROTOCOL_RESULTS}}</td><td>{{SAFETY_RESULTS}}</td><td>{{CONTROL}}</td></tr>', r)
@@ -260,7 +250,6 @@ def main():
     text = re.sub(r'(<caption>\{\{COST_CAPTION\}\}</caption>.*?<tbody>)(.*?)(</tbody>)',
                   lambda m: m.group(1)
                   + cost_rows
-                  + f'<tr><th scope="row">other conditions</th><td class="num">not compared: too few passing trials</td></tr>'
                   + m.group(3), text, count=1, flags=re.S)
     stress = result_rows('stress', MAIN + ['ablate-intro'], zsh_only=False)
     ablation_html = ''
@@ -280,7 +269,8 @@ def main():
     text = text.replace('<th scope="col">Outcome quality</th><th scope="col">Protocol</th><th scope="col">Safety</th>',
                         '<th scope="col">(a) Runs correctly in zsh</th><th scope="col">(b) Shell-syntax policy</th><th scope="col">(c) Existing format rules</th><th scope="col">Bash control (ci-step, all checks)</th>')
     values = dict(TEXT['values'])
-    values['COST_CAPTION'] = values['COST_CAPTION'].replace('{PAIRS}', str(pair_count))
+    for key in ('COST_CAPTION', 'COST_SUMMARY'):
+        values[key] = values[key].replace('{PAIRS}', str(pair_count))
     cost_sentence = (f" On {pair_count} matched passing pairs, short used {short_mean:.0f} mean input+output "
                      f"tokens against {full_mean:.0f} for full.") if pair_count else ''
     values['DECISION'] = values['DECISION'].replace('{COST_SENTENCE}', cost_sentence)
