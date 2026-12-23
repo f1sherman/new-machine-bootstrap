@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import resource
+import select
 import signal
 import pty
 import subprocess
@@ -12,7 +13,6 @@ import sys
 import tempfile
 import termios
 import threading
-import time
 
 
 UID = 1001
@@ -42,7 +42,7 @@ def protect_verifier():
 
 
 def execute(command, shell, *, files=None, capture=False, stdin=None, options=None,
-            env=None, tty=False):
+            env=None, tty=False, prompt=None):
     """Run command; `files` may use nested relative paths, `stdin` is text, and
     `options` replaces the default shell flags (-f -eu), `env` adds variables and
     `tty` gives the shell a controlling terminal that receives `stdin` (needed
@@ -104,13 +104,20 @@ def execute(command, shell, *, files=None, capture=False, stdin=None, options=No
 
                 def terminal():
                     try:
-                        # read -q discards typeahead. Wait for character mode or a line prompt.
-                        while termios.tcgetattr(terminal_master)[3] & termios.ICANON:
-                            if process.poll() is not None:
-                                return
-                            if os.fstat(stderr.fileno()).st_size or os.fstat(stdout.fileno()).st_size:
+                        # A prompt can go to /dev/tty, stdout or stderr. Do not send typeahead.
+                        output = bytearray()
+                        while process.poll() is None:
+                            if select.select([terminal_master], [], [], 0.01)[0]:
+                                output.extend(os.read(terminal_master, 4096)[:65536 - len(output)])
+                            visible = bytes(output) + b'\n'.join(
+                                os.pread(stream.fileno(), 65536, 0) for stream in (stdout, stderr))
+                            if prompt is not None:
+                                if prompt.search(visible):
+                                    break
+                            elif visible.strip() or not termios.tcgetattr(terminal_master)[3] & termios.ICANON:
                                 break
-                            time.sleep(0.01)
+                        else:
+                            return
                         os.write(terminal_master, (stdin or '').encode())
                         while os.read(terminal_master, 4096):
                             pass

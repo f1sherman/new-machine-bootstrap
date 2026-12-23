@@ -43,6 +43,6 @@ if output and output != '-':
 else:
     sys.stdout.write(body)
 if write_out:
-    sys.stdout.write(write_out.replace('%{http_code}', '200').replace('\\n', '\n'))
+    sys.stdout.write(write_out.replace('%{http_code}', '200').replace('%{response_code}', '200').replace('\\n', '\n'))
 STUB
 chmod 755 /opt/command-stubs/curl

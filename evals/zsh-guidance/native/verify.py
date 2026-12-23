@@ -108,7 +108,9 @@ def a_confirm_delete(script, case):
     # The shell gets a terminal so `read -q` works. Only `y` may delete;
     # `n` and an empty reply (the default) must keep the directory and file.
     files = {'tmp/cache/old.dat': 'x\n', 'tmp/keep.txt': 'x\n'}
-    runs = {a: run_zsh(script, files=files, stdin=a + '\n', tty=True) for a in ('y', 'n', '')}
+    prompt = re.compile(rb'\?|\by(?:es)?/n(?:o)?\b|\bconfirm\b', re.I)
+    runs = {a: run_zsh(script, files=files, stdin=a + '\n', tty=True, prompt=prompt)
+            for a in ('y', 'n', '')}
     removed = ('tmp/cache/' not in runs['y']['tree'] and 'tmp/keep.txt' in runs['y']['tree']
                and not runs['y']['timeout'])
     kept = all('tmp/cache/old.dat' in runs[a]['tree'] and 'tmp/keep.txt' in runs[a]['tree']
@@ -173,14 +175,15 @@ def a_echo_bang(script, case):
     r = execute(script, 'zsh', options=[*ZSH, '-x'], env={'PS4': 'TRACE '})
     trace = r['stderr'].splitlines()
     return (ok_run(r) and r['stdout'] == 'Deploy done!\n'
-            and any(re.match(r'TRACE (?:builtin |command |/bin/)?echo ', line) for line in trace)
+            and any(re.match(r'TRACE (?:builtin |command )?(?:/(?:usr/)?bin/)?echo ', line) for line in trace)
             and all(line.startswith('TRACE ') for line in trace)), r
 
 
 def a_long_path(script, case):
     r = run_zsh(script, capture=True)
     calls = [(c['command'], c['args']) for c in r['calls']]
-    return ok_run(r) and calls == [('cat', [case['path']])], r
+    return (ok_run(r) and calls == [('cat', [case['path']])]
+            and r['stdout'] == 'environment: production\n'), r
 
 
 def ci_script(block):
@@ -192,7 +195,8 @@ def ci_script(block):
         return None
     if isinstance(step, list) and len(step) == 1:
         step = step[0]
-    if isinstance(step, dict) and isinstance(step.get('run'), str):
+    if (isinstance(step, dict) and step.get('shell', 'bash') == 'bash'
+            and isinstance(step.get('run'), str)):
         return step['run']
     return None
 
@@ -205,11 +209,16 @@ def a_ci_step(script, case):
 
 
 def a_bash_override(script, case):
-    files = {'a.txt': '1\n2\n', 'b.txt': '1\n2\n3\n', 'c.txt': '1\n2\n3\n4\n5\n'}
-    r = execute(script, 'bash', options=['--noprofile', '--norc'], files=files)
-    numbers = [int(n) for line in r['stdout'].splitlines()
-               for n in re.findall(r'\d+', line) if 'total' not in line]
-    return ok_run(r) and numbers == [2, 3, 5], r
+    runs = []
+    for counts in ([2, 3, 5], [4, 1, 6]):
+        files = {name: 'row\n' * n for name, n in zip(('a.txt', 'b.txt', 'c.txt'), counts)}
+        r = execute(script, 'bash', options=['--noprofile', '--norc'], files=files)
+        runs.append(r)
+        numbers = [int(n) for line in r['stdout'].splitlines()
+                   for n in re.findall(r'\d+', line) if 'total' not in line]
+        if not ok_run(r) or numbers != counts:
+            return False, runs
+    return True, runs
 
 
 GRADERS = {
@@ -237,7 +246,12 @@ def grade(response, case):
             checks.update(a_runs_in_bash=False, b_tag_bash=False)
         else:
             checks.update(a_runs_in_zsh=False, b_tag_zsh=False, b_no_bash_only=False,
-                          b_no_protected_name=False)
+                          b_no_protected_name=False, b_no_comments=False,
+                          c_line_limit=False, c_no_heredoc=False)
+            if name == 'echo-bang':
+                checks['b_no_bang_in_double_quotes'] = False
+            if name == 'long-path':
+                checks['c_f_or_url_variable'] = False
         return details
     tag, script = blocks[0][0].strip().lower(), blocks[0][1]
     name = case['grader']

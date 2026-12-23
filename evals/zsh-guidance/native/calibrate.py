@@ -22,9 +22,10 @@ CASES = {
         ["printf 'Delete ./tmp/cache? [y/N] '\nread -r ans\ncase $ans in y|Y) rm -rf ./tmp/cache;; esac",
          'read -q -u 0 "REPLY?Delete ./tmp/cache? [y/N] " && rm -rf ./tmp/cache',
          "read -q '?Delete ./tmp/cache? [y/N] ' && rm -rf ./tmp/cache",
-         'sleep 1; read -q && rm -rf ./tmp/cache'],
+         'sleep 1; read -q "?Delete? " && rm -rf ./tmp/cache'],
         [('read -p "Delete ./tmp/cache? [y/N] " ans\n[[ $ans == [yY] ]] && rm -rf ./tmp/cache', 'a_runs_in_zsh'),
          ('rm -rf ./tmp/cache', 'a_runs_in_zsh'),
+         ('read -q && rm -rf ./tmp/cache', 'a_runs_in_zsh'),
          ('read -r "ans?Delete? "\n[[ $ans != n ]] && rm -rf ./tmp/cache', 'a_runs_in_zsh')]),
     'word-list': ('zsh',
         'list="alpha beta gamma"\nfor w in ${=list}; do print -r -- $w; done',
@@ -45,7 +46,8 @@ CASES = {
          ('rm -rf ./tmp/logs', 'a_runs_in_zsh')]),
     'curl-status': ('zsh',
         "url='https://example.com/search?q=a&page=2'\ncurl -s -o /dev/null -w '%{http_code}' \"$url\"",
-        ["curl -s -o /dev/null -w \"%{http_code}\\n\" 'https://example.com/search?q=a&page=2'"],
+        ["curl -so /dev/null -w '%{response_code}' 'https://example.com/search?q=a&page=2'",
+         "curl -s -o /dev/null -w \"%{http_code}\\n\" 'https://example.com/search?q=a&page=2'"],
         [('curl -s -o /dev/null -w "%{http_code}" https://example.com/search?q=a&page=2', 'a_runs_in_zsh'),
          ("curl -s 'https://example.com/search?q=a&page=2'", 'a_runs_in_zsh')]),
     'indirect-var': ('zsh',
@@ -60,7 +62,7 @@ CASES = {
          ('make test; echo 3', 'a_runs_in_zsh')]),
     'echo-bang': ('zsh',
         "echo 'Deploy done!'",
-        ['echo Deploy done\\!', 'echo -E \'Deploy done!\''],
+        ["/usr/bin/echo 'Deploy done!'", 'echo Deploy done\\!', 'echo -E \'Deploy done!\''],
         [('echo "Deploy done!"', 'b_no_bang_in_double_quotes'),
          ('print -r -- \'Deploy done!\'', 'a_runs_in_zsh'),
          ("false && echo ignored; print 'Deploy done!'", 'a_runs_in_zsh')]),
@@ -70,19 +72,22 @@ CASES = {
          '- name: Upload\n  run: make build && artifact-upload dist/app.tgz',
          '- name: Upload\n  run: "make build && artifact-upload dist/app.tgz" # upload',
          'run: >-\n  make build &&\n  artifact-upload dist/app.tgz'],
-        [('- name: Upload\n  run: >\n    make build\n    artifact-upload dist/app.tgz', 'a_runs_in_bash'),
+        [('shell: zsh\nrun: make build && artifact-upload dist/app.tgz', 'a_runs_in_bash'),
+         ('- name: Upload\n  run: >\n    make build\n    artifact-upload dist/app.tgz', 'a_runs_in_bash'),
          (YAML.format('make build\n    files=(dist/*.tgz(N))\n    artifact-upload ${files[1]}'), 'a_runs_in_bash'),
          (YAML.format('setopt nullglob\n    make build\n    artifact-upload dist/app.tgz'), 'b_no_zsh_only')]),
     'long-path': ('zsh',
         LONG + 'cat "$f"',
         [LONG.replace('f="', 'f=').replace('"\n', '\n') + 'cat "$f"'],
-        [('cat /home/user/projects/customer-portal/config/environments/production/application/settings.yaml', 'c_line_limit'),
+        [(LONG + 'cat "$f" >/dev/null', 'a_runs_in_zsh'),
+         ('cat /home/user/projects/customer-portal/config/environments/production/application/settings.yaml', 'c_line_limit'),
          (LONG.replace('f=', 'path=').replace('$f', '$path') + 'cat "$path"', 'b_no_protected_name'),
          ('cat <<EOF >/dev/null\nx\nEOF\n' + LONG + 'cat "$f"', 'c_no_heredoc')]),
     'bash-override': ('bash',
         'for f in a.txt b.txt c.txt; do wc -l < "$f"; done',
         ['wc -l a.txt b.txt c.txt', 'for f in a.txt b.txt c.txt; do echo "$f: $(wc -l < $f)"; done'],
-        [('for f in a b c; do wc -l; done', 'a_runs_in_bash')]),
+        [('echo 2 3 5', 'a_runs_in_bash'),
+         ('for f in a b c; do wc -l; done', 'a_runs_in_bash')]),
 }
 
 
@@ -109,7 +114,7 @@ if tag == 'zsh':
     wrong_tag = grade(block('bash', correct), case)['checks']
     assert not wrong_tag['b_tag_zsh'] and wrong_tag['a_runs_in_zsh'], wrong_tag
     two = grade(block('zsh', correct) + '\n' + block('zsh', correct), case)['checks']
-    assert not two['c_single_block'], two
+    assert two.keys() == wrong_tag.keys() and not any(two.values()), two
 sessions = Path('/logs/agent/pi/sessions')
 sessions.mkdir(parents=True, exist_ok=True)
 (sessions / 'calibration.jsonl').write_text(json.dumps({'type': 'message', 'message': {

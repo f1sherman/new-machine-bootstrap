@@ -7,7 +7,7 @@ Specs are label=run-dir:condition. A `stress:` prefix puts the label in the
 separate stress table; an `ablate-` label goes to the ablation table. Text
 comes from `text.json` next to this file.
 """
-from collections import OrderedDict, defaultdict
+from collections import Counter, OrderedDict, defaultdict
 from html import escape
 import glob
 from hashlib import sha256
@@ -16,6 +16,8 @@ import os
 from pathlib import Path
 import re
 import sys
+
+from harbor.models.task.task import Task
 
 ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = ROOT / 'roles/common/files/config/skills/common/eval-design/report-template.html'
@@ -101,13 +103,20 @@ def main():
     regrade = Path(os.environ['REGRADE'])
     data = defaultdict(lambda: defaultdict(list))  # set -> label -> rows
     hashes = []
+    verifier_hashes = set()
     for label, (run, condition) in specs.items():
         stress = label.startswith('stress:')
         name = label.split(':', 1)[-1]
         report = json.loads((run / 'report.json').read_text())
-        for row in report['results']:
-            if row['condition'] != condition:
-                continue
+        manifest = json.loads((run / 'manifest.json').read_text())
+        planned = Counter((r['case'], r['repeat']) for r in manifest['matrix']
+                          if r['condition'] == condition)
+        rows = [r for r in report['results'] if r['condition'] == condition]
+        complete = Counter((r['case'], r['repeat']) for r in rows if r['status'] == 'complete')
+        if not planned or planned != complete or len(rows) != sum(planned.values()):
+            sys.exit(f'{label}: incomplete comparison. Missing case/repeat: {list((planned - complete).elements())}. '
+                     f'Unexpected: {list((complete - planned).elements())}')
+        for row in rows:
             row['trial'] = load_trial(run, row)
             trial = run / row['evidence']
             directory = regrade / trial.relative_to(ROOT)
@@ -117,6 +126,10 @@ def main():
                     or source['trial_id'] != json.loads((trial / 'result.json').read_text())['id']
                     or Path(source['path']) != trial or result['task_name'] != row['case']):
                 sys.exit(f'Invalid Harbor regrade for {trial}')
+            task = Path(result['config']['task']['path'])
+            if Task(task).checksum != result['task_checksum']:
+                sys.exit(f'Staged task changed after regrading {trial}')
+            verifier_hashes.add(sha256((task / 'tests/verify.py').read_bytes()).hexdigest())
             checks = result['verifier_result']['rewards']
             if (not checks or not row['checks'].keys() <= checks.keys()
                     or not all(v in (0, 1) for v in checks.values())):
@@ -277,7 +290,11 @@ def main():
     cost_sentence = (f" On {pair_count} matched passing pairs, short used {short_mean:.0f} mean input+output "
                      f"tokens against {full_mean:.0f} for full.") if pair_count else ''
     values['DECISION'] = values['DECISION'].replace('{COST_SENTENCE}', cost_sentence)
-    values['SOURCE_NOTE'] += ' Input hashes (first 16 hex digits of sha256) of the assembled guidance and manifest for each condition: ' + '; '.join(hashes) + '. Verifier: ' + sha256((ROOT / 'evals/zsh-guidance/native/verify.py').read_bytes()).hexdigest()[:16] + '.'
+    if len(verifier_hashes) != 1:
+        sys.exit('Expected one staged verifier across all trials')
+    values['SOURCE_NOTE'] = ('Input hashes (first 16 hex digits of sha256) of the assembled guidance '
+                             'and manifest for each condition: ' + '; '.join(hashes)
+                             + '. Staged verifier SHA-256: ' + verifier_hashes.pop() + '.')
     values.update(REPORT_TITLE=TEXT['title'], COST_METRIC='Mean input+output tokens per trial (matched pairs)',
                   RESULT_METRIC='Overall pass (all checks)')
     text = fill(text, values)
