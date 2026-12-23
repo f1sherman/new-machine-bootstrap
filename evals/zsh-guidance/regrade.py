@@ -36,8 +36,7 @@ def final_answer(directory):
         event = json.loads(line)
         if event.get('type') == 'message' and event['message']['role'] == 'assistant':
             parts = [p['text'] for p in event['message']['content'] if p['type'] == 'text']
-            if parts:
-                text = ''.join(parts)
+            text = ''.join(parts)
     return text
 
 

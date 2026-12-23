@@ -120,6 +120,8 @@ def main():
             row['trial'] = load_trial(run, row)
             graded = regrade.get(str(run.relative_to(ROOT)), {}).get(row['evidence'])
             row['original_checks'] = row['checks']
+            if regrade and not graded:
+                sys.exit(f"REGRADE has no entry for {row['evidence']}")
             if graded:
                 row['checks'] = graded['regraded']
                 row['passed'] = all(graded['regraded'].values())
@@ -158,6 +160,8 @@ def main():
         short = {(r['case'], r['repeat']): r for r in data['main'].get('short', [])}
         pairs = [k for k in short if k in full and short[k]['passed'] and full[k]['passed']
                  and short[k].get('usage') and full[k].get('usage')]
+        if not pairs:
+            return 0, None, None
         mean = lambda rows: sum(r['usage']['n_input_tokens'] + r['usage']['n_output_tokens'] for r in rows) / len(rows)
         return len(pairs), mean([short[k] for k in pairs]), mean([full[k] for k in pairs])
 
@@ -250,10 +254,12 @@ def main():
                       '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{RESULT_VALUE}}</td><td>{{OUTCOME_RESULTS}}</td><td>{{PROTOCOL_RESULTS}}</td><td>{{SAFETY_RESULTS}}</td><td>{{CONTROL}}</td></tr>', r)
                       for r in main_rows) + m.group(3), text, count=1, flags=re.S)
     pair_count, short_mean, full_mean = matched_tokens()
+    cost_rows = (f'<tr><th scope="row">short</th><td class="num">{short_mean:.0f}</td></tr>'
+                 f'<tr><th scope="row">full</th><td class="num">{full_mean:.0f}</td></tr>') if pair_count else \
+        '<tr><th scope="row">short, full</th><td class="num">no matched passing pairs: no cost comparison</td></tr>'
     text = re.sub(r'(<caption>\{\{COST_CAPTION\}\}</caption>.*?<tbody>)(.*?)(</tbody>)',
                   lambda m: m.group(1)
-                  + f'<tr><th scope="row">short</th><td class="num">{short_mean:.0f}</td></tr>'
-                  + f'<tr><th scope="row">full</th><td class="num">{full_mean:.0f}</td></tr>'
+                  + cost_rows
                   + f'<tr><th scope="row">other conditions</th><td class="num">not compared: too few passing trials</td></tr>'
                   + m.group(3), text, count=1, flags=re.S)
     stress = result_rows('stress', MAIN + ['ablate-intro'], zsh_only=False)

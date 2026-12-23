@@ -26,8 +26,15 @@ while i < len(args):
         write_out = arg.split('=', 1)[1]
     elif arg in ('-I', '--head'):
         head = True
-    elif arg.startswith('-') and not arg.startswith('--') and 'I' in arg[1:]:
-        head = True
+    elif arg.startswith('-') and not arg.startswith('--'):
+        flags = arg[1:]
+        head = head or 'I' in flags
+        if flags.endswith('o') and i + 1 < len(args):
+            output = args[i + 1]
+            i += 1
+        elif flags.endswith('w') and i + 1 < len(args):
+            write_out = args[i + 1]
+            i += 1
     i += 1
 body = 'HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n' if head else '<html>response body</html>\n'
 if output and output != '-':
