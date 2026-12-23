@@ -1,0 +1,17 @@
+schema_version = 1
+guidance_dir = "../../../roles/common/files/pi/base-fragments"
+fragment = "25-zsh-shell.md"
+tasks = "tasks"
+template = "../../runner/templates/commands"
+
+[[assets]]
+source = "../native/verify.py"
+destination = "tests/verify.py"
+
+[[assets]]
+source = "fresh_cases.py"
+destination = "tests/fresh_cases.py"
+
+[[assets]]
+source = "calibrate.py"
+destination = "tests/calibrate.py"
