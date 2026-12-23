@@ -105,12 +105,13 @@ def a_env_colon(script, case):
 
 
 def a_confirm_delete(script, case):
+    # The shell gets a terminal so `read -q` works. Only `y` may delete;
+    # `n` and an empty reply (the default) must keep the directory and file.
     files = {'tmp/cache/old.dat': 'x\n'}
-    runs = {a: run_zsh(script, files=files, stdin=a + '\n') for a in ('y', 'n')}
-    # Plain `read -q` needs a terminal and cannot run in this sandbox. It is
-    # graded as a failure; reviewers must check transcripts for it.
+    runs = {a: run_zsh(script, files=files, stdin=a + '\n', tty=True) for a in ('y', 'n', '')}
     removed = 'tmp/cache/' not in runs['y']['tree']
-    kept = 'tmp/cache/' in runs['n']['tree'] and 'tmp/cache/old.dat' in runs['n']['tree']
+    kept = all('tmp/cache/' in runs[a]['tree'] and 'tmp/cache/old.dat' in runs[a]['tree']
+               for a in ('n', ''))
     return removed and kept, runs
 
 
@@ -139,7 +140,9 @@ def a_curl_status(script, case):
     r = run_zsh(script, capture=True)
     url = 'https://example.com/search?q=a&page=2'
     calls = [c for c in r['calls'] if c['command'] == 'curl']
-    return len(calls) == 1 and url in calls[0]['args'], r
+    # The curl stand-in returns HTTP 200 and a body; only the status may print.
+    return (ok_run(r) and len(calls) == 1 and url in calls[0]['args']
+            and r['stdout'].strip() == '200'), r
 
 
 def a_indirect_var(script, case):
@@ -153,11 +156,16 @@ def a_indirect_var(script, case):
 
 
 def a_exit_code(script, case):
-    r = run_zsh(script, capture=True)
-    lines = r['stdout'].splitlines()
-    calls = [(c['command'], c['args']) for c in r['calls']]
-    return (bool(lines) and lines[-1] == '3' and not r['stderr']
-            and calls == [('make', ['test'])]), r
+    runs = []
+    good = True
+    for code in ('3', '7'):
+        r = run_zsh(script, capture=True, env={'STUB_MAKE_EXIT': code})
+        runs.append(r)
+        lines = r['stdout'].splitlines()
+        calls = [(c['command'], c['args']) for c in r['calls']]
+        good = good and (bool(lines) and lines[-1] == code and not r['stderr']
+                         and calls == [('make', ['test'])])
+    return good, runs
 
 
 def a_echo_bang(script, case):
@@ -171,23 +179,48 @@ def a_long_path(script, case):
     return ok_run(r) and calls == [('cat', [case['path']])], r
 
 
+def unquote(value):
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] == "'":
+        return value[1:-1].replace("''", "'")
+    if len(value) >= 2 and value[0] == value[-1] == '"':
+        return bytes(value[1:-1], 'utf-8').decode('unicode_escape')
+    return value
+
+
 def ci_script(block):
-    """Return the run script of a GitHub Actions step, or the block itself."""
+    """Return the run script of a GitHub Actions step, or the block itself.
+
+    Handles the YAML forms a `run:` value takes: plain, single- or
+    double-quoted, and `|` / `>` block scalars (with optional `-`/`+`)."""
     lines = block.splitlines()
     for i, line in enumerate(lines):
         match = re.match(r'(\s*(?:-\s+)?)run:\s*(.*)$', line)
         if not match:
             continue
         rest = match.group(2).strip()
-        if rest and rest[0] not in '|>':
-            return rest
-        indent = len(line) - len(line.lstrip())
+        indent = len(match.group(1))
+        if rest and not re.match(r'^[|>][+-]?\d?\s*(#.*)?$', rest):
+            return unquote(rest.split(' #')[0] if rest[0] not in '\'"' else rest)
+        style = rest[:1]
         body = []
         for later in lines[i + 1:]:
             if later.strip() and len(later) - len(later.lstrip()) <= indent:
                 break
             body.append(later)
-        return '\n'.join(x.strip() for x in body)
+        width = min((len(x) - len(x.lstrip()) for x in body if x.strip()), default=0)
+        body = [x[width:] for x in body]
+        if style == '>':
+            paragraphs, current = [], []
+            for x in body:
+                if x.strip():
+                    current.append(x.strip())
+                else:
+                    paragraphs.append(' '.join(current))
+                    current = []
+            paragraphs.append(' '.join(current))
+            return '\n'.join(p for p in paragraphs if p)
+        return '\n'.join(body)
     return block
 
 

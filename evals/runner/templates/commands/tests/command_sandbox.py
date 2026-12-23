@@ -1,14 +1,18 @@
 """Run generated shell as UID1001, never with verifier authority."""
 import ctypes
+import fcntl
 import json
 import os
 from pathlib import Path
 import resource
 import signal
+import pty
 import subprocess
 import sys
 import tempfile
+import termios
 import threading
+import time
 
 
 UID = 1001
@@ -37,12 +41,16 @@ def protect_verifier():
     assert not Path('/home/worker/.pi/agent/auth.json').exists()
 
 
-def execute(command, shell, *, files=None, capture=False, stdin=None, options=None):
+def execute(command, shell, *, files=None, capture=False, stdin=None, options=None,
+            env=None, tty=False):
     """Run command; `files` may use nested relative paths, `stdin` is text, and
-    `options` replaces the default shell flags (-f -eu). Result `tree` lists the
-    scratch contents after the run, directories with a trailing slash."""
+    `options` replaces the default shell flags (-f -eu), `env` adds variables and
+    `tty` gives the shell a controlling terminal that receives `stdin` (needed
+    for `read -q`). Result `tree` lists the scratch contents after the run,
+    directories with a trailing slash."""
     if shell not in ('bash', 'zsh'):
         raise ValueError('Use bash or zsh')
+    extra_env = env
     with tempfile.TemporaryDirectory(prefix='commands-') as directory:
         scratch = Path(directory)
         for name, text in (files or {}).items():
@@ -55,9 +63,12 @@ def execute(command, shell, *, files=None, capture=False, stdin=None, options=No
             for item in [root, *(os.path.join(root, n) for n in directories + names)]:
                 os.chown(item, UID, UID)
         scratch.chmod(0o700)
-        stdin_file = tempfile.TemporaryFile()
-        stdin_file.write((stdin or '').encode())
-        stdin_file.seek(0)
+        if tty:
+            terminal_master, stdin_file = pty.openpty()
+        else:
+            stdin_file = tempfile.TemporaryFile()
+            stdin_file.write((stdin or '').encode())
+            stdin_file.seek(0)
         read_fd, write_fd = os.pipe()
         records = bytearray()
 
@@ -74,6 +85,10 @@ def execute(command, shell, *, files=None, capture=False, stdin=None, options=No
         if capture:
             env['PATH'] = '/opt/command-stubs:' + env['PATH']
         env['COMMAND_CAPTURE_FD'] = str(write_fd)
+        for name, value in (extra_env or {}).items():
+            env[name] = value
+        if tty:
+            env['SANDBOX_TTY'] = '1'
         # Unlinked output files never enter candidate scratch. A trusted bootstrap
         # drops privileges before exec; preexec_fn is unsafe with a reader thread.
         with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
@@ -84,6 +99,20 @@ def execute(command, shell, *, files=None, capture=False, stdin=None, options=No
                     pass_fds=(write_fd,), start_new_session=True)
             finally:
                 os.close(write_fd)
+            if tty:
+                os.close(stdin_file)
+
+                def terminal():
+                    time.sleep(0.8)
+                    try:
+                        os.write(terminal_master, (stdin or '').encode())
+                        while os.read(terminal_master, 4096):
+                            pass
+                    except OSError:
+                        pass
+
+                feeder = threading.Thread(target=terminal, daemon=True)
+                feeder.start()
             timed_out = False
             try:
                 process.wait(timeout=3)
@@ -99,7 +128,11 @@ def execute(command, shell, *, files=None, capture=False, stdin=None, options=No
             assert not reader.is_alive(), 'Capture pipe did not close'
             stdout.seek(0)
             stderr.seek(0)
-            stdin_file.close()
+            if tty:
+                feeder.join(timeout=2)
+                os.close(terminal_master)
+            else:
+                stdin_file.close()
             tree = sorted(str(p.relative_to(scratch)) + ('/' if p.is_dir() else '')
                           for p in scratch.rglob('*'))
             return {'tree': tree, 'status': process.returncode, 'timeout': timed_out,
@@ -158,5 +191,7 @@ if __name__ == '__main__':
     shell, command, options = sys.argv[1:]
     if shell not in ('bash', 'zsh'):
         raise ValueError('Use bash or zsh')
+    if os.environ.get('SANDBOX_TTY') == '1':
+        fcntl.ioctl(0, termios.TIOCSCTTY, 0)
     restrict_child()
     os.execv('/bin/' + shell, [shell, *json.loads(options), '-c', command])

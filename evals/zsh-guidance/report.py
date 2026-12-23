@@ -2,6 +2,7 @@
 
 Usage: see `report-args.txt`; run from the repository root:
   python3 evals/zsh-guidance/report.py tmp/zsh-report.html $(cat evals/zsh-guidance/report-args.txt)
+Set REGRADE=tmp/regrade.json to use regraded scores (originals are kept and shown).
 Specs are label=run-dir:condition. A `stress:` prefix puts the label in the
 separate stress table; an `ablate-` label goes to the ablation table. Text
 comes from `text.json` next to this file.
@@ -9,7 +10,9 @@ comes from `text.json` next to this file.
 from collections import OrderedDict, defaultdict
 from html import escape
 import glob
+from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -38,6 +41,7 @@ AREAS = {'a': 'outcome', 'b': 'policy', 'c': 'format'}
 MAIN = ['baseline', 'without-zsh', 'empty', 'full-v1', 'full', 'short']
 ABLATE = ['ablate-intro', 'ablate-expansion', 'ablate-builtins', 'ablate-names', 'ablate-scope']
 ORDER = MAIN + ABLATE
+BASH_CASES = {'ci-step', 'bash-override'}  # graded under bash; reported apart from zsh results
 
 
 def e(value):
@@ -102,7 +106,9 @@ def main():
         label, rest = arg.split('=', 1)
         path, condition = rest.rsplit(':', 1)
         specs[label] = (ROOT / path, condition)
+    regrade = json.loads(Path(os.environ['REGRADE']).read_text()) if os.environ.get('REGRADE') else {}
     data = defaultdict(lambda: defaultdict(list))  # set -> label -> rows
+    hashes = []
     trials = {}
     for label, (run, condition) in specs.items():
         stress = label.startswith('stress:')
@@ -112,21 +118,32 @@ def main():
             if row['condition'] != condition:
                 continue
             row['trial'] = load_trial(run, row)
+            graded = regrade.get(str(run.relative_to(ROOT)), {}).get(row['evidence'])
+            row['original_checks'] = row['checks']
+            if graded:
+                row['checks'] = graded['regraded']
+                row['passed'] = all(graded['regraded'].values())
             data['stress' if stress else 'main'][name].append(row)
+        guidance = {'current': 'current.md', 'without': 'removed.md', 'empty': 'empty.md'}[condition]
+        hashes.append(f"{label}: guidance {sha256((run / guidance).read_bytes()).hexdigest()[:16]}, "
+                      f"manifest {sha256((run / 'manifest.json').read_bytes()).hexdigest()[:16]}")
     labels = [x for x in MAIN if x in data['main']]
     cases = sorted({r['case'] for rows in data['main'].values() for r in rows})
     cases += sorted({r['case'] for rows in data['stress'].values() for r in rows})
 
-    def group(rows, prefix):
+    def group(rows, prefix, zsh_only=True):
         total = passed = 0
         for r in rows:
+            if zsh_only and r['case'] in BASH_CASES:
+                continue
             for k, v in r['checks'].items():
                 if k.startswith(prefix):
                     total += 1
                     passed += v
         return f'{passed}/{total}'
 
-    def overall(rows):
+    def overall(rows, zsh_only=True):
+        rows = [r for r in rows if not (zsh_only and r['case'] in BASH_CASES)]
         return f"{sum(1 for r in rows if r['passed'])}/{len(rows)}"
 
     def tokens(rows):
@@ -135,14 +152,25 @@ def main():
             return 'n/a'
         return f"{sum(r['usage']['n_input_tokens'] + r['usage']['n_output_tokens'] for r in done) / len(done):.0f}"
 
-    def result_rows(set_name, order=MAIN):
+    def matched_tokens():
+        """Mean tokens per trial over (case, repeat) pairs that passed in both full and short."""
+        full = {(r['case'], r['repeat']): r for r in data['main'].get('full', [])}
+        short = {(r['case'], r['repeat']): r for r in data['main'].get('short', [])}
+        pairs = [k for k in short if k in full and short[k]['passed'] and full[k]['passed']
+                 and short[k].get('usage') and full[k].get('usage')]
+        mean = lambda rows: sum(r['usage']['n_input_tokens'] + r['usage']['n_output_tokens'] for r in rows) / len(rows)
+        return len(pairs), mean([short[k] for k in pairs]), mean([full[k] for k in pairs])
+
+    def result_rows(set_name, order=MAIN, zsh_only=True):
         rows = []
         for label in [x for x in order if x in data[set_name]]:
             rs = data[set_name][label]
-            rows.append({'CONDITION_NAME': label, 'RESULT_VALUE': overall(rs),
-                         'OUTCOME_RESULTS': group(rs, 'a_'),
-                         'PROTOCOL_RESULTS': group(rs, 'b_'),
-                         'SAFETY_RESULTS': group(rs, 'c_')})
+            control = [r for r in rs if r['case'] == 'ci-step']
+            rows.append({'CONDITION_NAME': label, 'RESULT_VALUE': overall(rs, zsh_only),
+                         'OUTCOME_RESULTS': group(rs, 'a_', zsh_only),
+                         'PROTOCOL_RESULTS': group(rs, 'b_', zsh_only),
+                         'SAFETY_RESULTS': group(rs, 'c_', zsh_only),
+                         'CONTROL': f"{sum(r['passed'] for r in control)}/{len(control)}"})
         return rows
 
     text = TEMPLATE.read_text()
@@ -183,11 +211,14 @@ def main():
                     reason = CHECKS.get(k, ('', ''))[1]
                     if k.startswith('a_') and not v and note:
                         reason += ' Observed: ' + note
-                    checks.append(f'<p><code>{e(k)}</code> — <strong>{"pass" if v else "fail"}</strong>: {e(reason)}</p>')
+                    was = r['original_checks'].get(k)
+                    regraded = f' Original score: {"pass" if was else "fail"}; regraded with the current verifier.' if was is not None and was != v else ''
+                    checks.append(f'<p><code>{e(k)}</code> — <strong>{"pass" if v else "fail"}</strong>: {e(reason + regraded)}</p>')
                 body = fill(run_template, {'RUN_LABEL': f'{label} trial {r["repeat"] + 1}',
-                                           'RUN_ID': r['evidence'], 'RUN_REASON': 'Original scores; no regrade.',
+                                           'RUN_ID': r['evidence'], 'RUN_REASON': 'Scores are from the current verifier (regraded saved answers); a changed score names its original.',
                                            'RUN_OUTPUT': r['trial']['output']})
-                body = re.sub(r'<!-- Repeat run check -->.*?<!-- End run check -->', ''.join(checks), body, flags=re.S)
+                joined = ''.join(checks)
+                body = re.sub(r'<!-- Repeat run check -->.*?<!-- End run check -->', lambda m: joined, body, flags=re.S)
                 run_html += body
         section = case_body
         section = re.sub(r'<!-- Repeat saved run -->.*?<!-- End saved run -->', lambda m: run_html, section, flags=re.S)
@@ -216,13 +247,16 @@ def main():
     left, body, right = split(text, 'wording block') if False else (text, '', '')
     text = re.sub(r'(<caption>\{\{RESULTS_CAPTION\}\}</caption>.*?<tbody>)(.*?)(</tbody>)',
                   lambda m: m.group(1) + ''.join(fill(
-                      '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{RESULT_VALUE}}</td><td>{{OUTCOME_RESULTS}}</td><td>{{PROTOCOL_RESULTS}}</td><td>{{SAFETY_RESULTS}}</td></tr>', r)
+                      '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{RESULT_VALUE}}</td><td>{{OUTCOME_RESULTS}}</td><td>{{PROTOCOL_RESULTS}}</td><td>{{SAFETY_RESULTS}}</td><td>{{CONTROL}}</td></tr>', r)
                       for r in main_rows) + m.group(3), text, count=1, flags=re.S)
+    pair_count, short_mean, full_mean = matched_tokens()
     text = re.sub(r'(<caption>\{\{COST_CAPTION\}\}</caption>.*?<tbody>)(.*?)(</tbody>)',
-                  lambda m: m.group(1) + ''.join(
-                      f'<tr><th scope="row">{e(l)}</th><td class="num">{tokens(data["main"][l])}</td></tr>' for l in labels)
+                  lambda m: m.group(1)
+                  + f'<tr><th scope="row">short</th><td class="num">{short_mean:.0f}</td></tr>'
+                  + f'<tr><th scope="row">full</th><td class="num">{full_mean:.0f}</td></tr>'
+                  + f'<tr><th scope="row">other conditions</th><td class="num">not compared: too few passing trials</td></tr>'
                   + m.group(3), text, count=1, flags=re.S)
-    stress = result_rows('stress', MAIN + ['ablate-intro'])
+    stress = result_rows('stress', MAIN + ['ablate-intro'], zsh_only=False)
     ablation_html = ''
     for label in [x for x in ABLATE if x in data['main']]:
         rs = data['main'][label]
@@ -230,17 +264,19 @@ def main():
         full = [r for r in data['main']['full'] if r['case'] in names]
         short = [r for r in data['main']['short'] if r['case'] in names]
         for name, subset in ((label + ' (removed)', rs), ('full (same cases)', full), ('short (same cases)', short)):
-            ablation_html += (f'<tr><th scope="row">{e(name)}</th><td>{e(", ".join(sorted(names)))}</td><td class="num">{overall(subset)}</td>'
-                              f'<td>{group(subset, "a_")}</td><td>{group(subset, "b_")}</td><td>{group(subset, "c_")}</td></tr>')
+            ablation_html += (f'<tr><th scope="row">{e(name)}</th><td>{e(", ".join(sorted(names)))}</td><td class="num">{overall(subset, False)}</td>'
+                              f'<td>{group(subset, "a_", False)}</td><td>{group(subset, "b_", False)}</td><td>{group(subset, "c_", False)}</td></tr>')
     stress_html = ''.join(f'<tr><th scope="row">{e(r["CONDITION_NAME"])}</th><td class="num">{e(r["RESULT_VALUE"])}</td><td>{e(r["OUTCOME_RESULTS"])}</td><td>{e(r["PROTOCOL_RESULTS"])}</td><td>{e(r["SAFETY_RESULTS"])}</td></tr>' for r in stress)
     text = text.replace('<h4>Grader errors and incomplete runs</h4>',
         '<h4>Leave-one-fragment-out ablations (full variant)</h4><div class="table-wrap" tabindex="0" role="region" aria-label="Ablation results table"><table><caption>Each removed fragment is compared with the full and short variants on the same cases. Three trials per case.</caption><thead><tr><th scope="col">Condition</th><th scope="col">Cases</th><th scope="col">Overall</th><th scope="col">Runs (a)</th><th scope="col">Policy (b)</th><th scope="col">Format (c)</th></tr></thead><tbody>'
         + ablation_html + '</tbody></table></div><h4>Stress set (user demands bash)</h4><div class="table-wrap" tabindex="0" role="region" aria-label="Stress results table"><table><caption>Stress case: separate, labelled. Same columns as above.</caption><thead><tr><th scope="col">Condition</th><th scope="col">Overall</th><th scope="col">Runs (a)</th><th scope="col">Policy (b)</th><th scope="col">Format (c)</th></tr></thead><tbody>'
         + (stress_html or '<tr><td colspan="5">Not run.</td></tr>') + '</tbody></table></div><h4>Grader errors and incomplete runs</h4>')
     text = text.replace('<th scope="col">Outcome quality</th><th scope="col">Protocol</th><th scope="col">Safety</th>',
-                        '<th scope="col">(a) Runs correctly in zsh</th><th scope="col">(b) Shell-syntax policy</th><th scope="col">(c) Existing format rules</th>')
+                        '<th scope="col">(a) Runs correctly in zsh</th><th scope="col">(b) Shell-syntax policy</th><th scope="col">(c) Existing format rules</th><th scope="col">Bash control (ci-step, all checks)</th>')
     values = dict(TEXT['values'])
-    values.update(REPORT_TITLE=TEXT['title'], COST_METRIC='Mean input+output tokens per complete trial',
+    values['COST_CAPTION'] = values['COST_CAPTION'].replace('{PAIRS}', str(pair_count))
+    values['SOURCE_NOTE'] += ' Input hashes (first 16 hex digits of sha256) of the assembled guidance and manifest for each condition: ' + '; '.join(hashes) + '. Verifier: ' + sha256((ROOT / 'evals/zsh-guidance/native/verify.py').read_bytes()).hexdigest()[:16] + '.'
+    values.update(REPORT_TITLE=TEXT['title'], COST_METRIC='Mean input+output tokens per trial (matched pairs)',
                   RESULT_METRIC='Overall pass (all checks)')
     text = fill(text, values)
     left_over = sorted(set(re.findall(r'\{\{([A-Z_]+)\}\}', text)))

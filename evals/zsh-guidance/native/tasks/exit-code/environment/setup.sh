@@ -6,7 +6,7 @@ import json, os, sys
 record = {'command': 'make', 'args': sys.argv[1:]}
 if 'COMMAND_CAPTURE_FD' in os.environ:
     os.write(int(os.environ['COMMAND_CAPTURE_FD']), (json.dumps(record) + '\n').encode())
-sys.exit(3)
+sys.exit(int(os.environ.get('STUB_MAKE_EXIT', '3')))
 STUB
 chmod 755 /opt/command-stubs/make
 ln -sf /opt/command-stubs/make /usr/local/bin/make
