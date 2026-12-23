@@ -435,14 +435,21 @@ def audit_recovery_origin(output):
             raise ValueError('Recovery origin evidence changed: ' + name)
 
 
+def run_evidence(output):
+    files = evidence_files(output / 'jobs')
+    files.extend(evidence_files(output / 'calibration-evidence'))
+    builds = output / 'image-builds'
+    files.extend(path for path in evidence_files(builds)
+                 if path.parent == builds and path.name.endswith('.log'))
+    return sorted(files)
+
+
 def seal(output):
     audit_recovery_origin(output)
     files = [output / "manifest.json", output / "report.json", output / "summary.json"]
     files += [output / 'setup-recovery.json']
-    files += sorted(output.glob('before-setup-recovery-*.json'))
-    files += sorted(evidence_files(output / 'jobs'))
-    files += sorted((output / "image-builds").glob("*.log"))
-    files += sorted((output / 'calibration-evidence').rglob('*'))
+    files += sorted(path for path in output.iterdir() if path.match('before-setup-recovery-*.json'))
+    files += run_evidence(output)
     files += [output / 'approved-manifest.json', output / 'approved-restrictions.json']
     files += [output / name for name in ("runtime-build.log", "profile-build.log", "sidecar-build.log",
                                         "calibration.json", "approval.json")]
@@ -453,7 +460,7 @@ def seal(output):
 def audit(output):
     output = output.resolve()
     # A failed seal leaves the prior receipts. Diagnose unsafe paths before reading them.
-    evidence_files(output / 'jobs')
+    run_evidence(output)
     audit_recovery_origin(output)
     receipts = json.loads((output / "receipts.json").read_text())
     for name, expected in receipts.items():

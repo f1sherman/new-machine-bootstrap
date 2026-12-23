@@ -85,20 +85,21 @@ class RunnerTests(unittest.TestCase):
             remove.assert_called_once_with(['docker', 'rm', '-f', 'a' * 64], env={}, check=True, timeout=30)
 
     @unittest.skipIf(os.geteuid() == 0, 'root can read mode-000 directories')
-    def test_unreadable_job_directory_cannot_be_sealed(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            (root / 'report.json').write_text('{}')
-            hidden = root / 'jobs/run/trial'
-            hidden.mkdir(parents=True)
-            (hidden / 'result.json').write_text('{}')
-            hidden.chmod(0)
-            try:
-                with self.assertRaises(PermissionError):
-                    seal(root)
-                self.assertFalse((root / 'receipts.json').exists())
-            finally:
-                hidden.chmod(0o700)
+    def test_unreadable_evidence_directory_cannot_be_sealed(self):
+        for path in ('jobs/run/trial', 'calibration-evidence/case', 'image-builds'):
+            with self.subTest(path=path), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                (root / 'report.json').write_text('{}')
+                hidden = root / path
+                hidden.mkdir(parents=True)
+                (hidden / 'worker.log').write_text('evidence')
+                hidden.chmod(0)
+                try:
+                    with self.assertRaises(PermissionError):
+                        seal(root)
+                    self.assertFalse((root / 'receipts.json').exists())
+                finally:
+                    hidden.chmod(0o700)
 
     def test_new_packages_and_cases_need_no_runner_changes(self):
         with tempfile.TemporaryDirectory() as folder:
