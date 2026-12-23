@@ -281,6 +281,9 @@ def main():
                         '<th scope="col">(a) Runs correctly in zsh</th><th scope="col">(b) Shell-syntax policy</th><th scope="col">(c) Existing format rules</th><th scope="col">Bash control (ci-step, all checks)</th>')
     values = dict(TEXT['values'])
     values['COST_CAPTION'] = values['COST_CAPTION'].replace('{PAIRS}', str(pair_count))
+    cost_sentence = (f" On {pair_count} matched passing pairs, short used {short_mean:.0f} mean input+output "
+                     f"tokens against {full_mean:.0f} for full.") if pair_count else ''
+    values['DECISION'] = values['DECISION'].replace('{COST_SENTENCE}', cost_sentence)
     values['SOURCE_NOTE'] += ' Input hashes (first 16 hex digits of sha256) of the assembled guidance and manifest for each condition: ' + '; '.join(hashes) + '. Verifier: ' + sha256((ROOT / 'evals/zsh-guidance/native/verify.py').read_bytes()).hexdigest()[:16] + '.'
     values.update(REPORT_TITLE=TEXT['title'], COST_METRIC='Mean input+output tokens per trial (matched pairs)',
                   RESULT_METRIC='Overall pass (all checks)')
