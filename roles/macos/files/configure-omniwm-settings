@@ -132,6 +132,7 @@ class SettingsDocument
   end
 
   def reconcile!(rule_targets:, activate_assignments: false)
+    @data["general"].delete("language")
     @data["general"]["ipcEnabled"] = true
     @data["general"]["updateChecksEnabled"] = false
     @data["workspaceBar"].merge!(
