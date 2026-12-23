@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from evals.runner.run import (ROOT, main, stage, summarize, collect, hashes, guidance_target,
-                             check_image_proof, seal)
+                             check_image_proof, seal, stop_trial_containers)
 
 
 class RunnerTests(unittest.TestCase):
@@ -60,6 +60,35 @@ class RunnerTests(unittest.TestCase):
                     seal(root / 'run')
                 link.unlink()
             self.assertFalse((root / 'run/receipts.json').exists())
+
+    def test_cleanup_rejects_linked_project_before_contacting_docker(self):
+        with tempfile.TemporaryDirectory() as folder, patch('subprocess.check_output', return_value='') as docker:
+            root = Path(folder)
+            job = root / 'jobs/run'
+            trial = job / 'trial'
+            trial.mkdir(parents=True)
+            outside = root / 'other-project'
+            outside.write_text('"unrelated"')
+            (trial / 'candidate-compose-project.json').symlink_to(outside)
+            with self.assertRaisesRegex(ValueError, 'Unsafe evidence'):
+                stop_trial_containers(job, {})
+            docker.assert_not_called()
+
+    @unittest.skipIf(os.geteuid() == 0, 'root can read mode-000 directories')
+    def test_unreadable_job_directory_cannot_be_sealed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'report.json').write_text('{}')
+            hidden = root / 'jobs/run/trial'
+            hidden.mkdir(parents=True)
+            (hidden / 'result.json').write_text('{}')
+            hidden.chmod(0)
+            try:
+                with self.assertRaises(PermissionError):
+                    seal(root)
+                self.assertFalse((root / 'receipts.json').exists())
+            finally:
+                hidden.chmod(0o700)
 
     def test_new_packages_and_cases_need_no_runner_changes(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -296,12 +296,21 @@ def terminal_tool_turn(message, tail):
 def evidence_files(root):
     if root.is_symlink() or root.parent.is_symlink():
         raise ValueError(f'Unsafe evidence path: {root}')
+    try:
+        root.lstat()
+    except FileNotFoundError:
+        return []  # Harbor may not have started yet.
     files = []
-    for file in root.rglob('*'):
-        if file.is_symlink() or not (file.is_dir() or file.is_file()):
-            raise ValueError(f'Unsafe evidence path: {file}')
-        if not file.is_dir():
-            files.append(file)
+    pending = [root]
+    while pending:
+        with os.scandir(pending.pop()) as entries:
+            for entry in entries:
+                if entry.is_dir(follow_symlinks=False):
+                    pending.append(entry.path)
+                elif entry.is_file(follow_symlinks=False):
+                    files.append(Path(entry.path))
+                else:
+                    raise ValueError(f'Unsafe evidence path: {entry.path}')
     return files
 
 
@@ -747,7 +756,9 @@ def run_harbor(command, env, log, *, timeout=1800):
 
 
 def stop_trial_containers(job, env):
-    for record in sorted(job.glob('*/*-compose-project.json')):
+    for record in sorted(evidence_files(job)):
+        if record.parent.parent != job or not record.name.endswith('-compose-project.json'):
+            continue
         project = json.loads(record.read_text())
         if not isinstance(project, str) or not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', project):
             raise ValueError('Invalid recorded Compose project')
