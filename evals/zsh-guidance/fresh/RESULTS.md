@@ -23,7 +23,7 @@ every fresh trial was regraded with Harbor. Only that one trial changed
 regrade. The correction came after the results were seen; the label rule is a
 reading of the task text, not a tuning to the answer.
 
-| Condition | Original score | Current verifier |
+| Condition | Original score | Recorded Harbor regrade |
 | --- | --- | --- |
 | baseline (merge-base guidance) | 0/18 | 0/18 |
 | without-zsh (prior guidance, example fence `zsh`) | 0/18 | 0/18 |
@@ -38,7 +38,15 @@ helped: it passed no trial. The improvement comes from the zsh fragment.
 Baseline failures: the fence tag was never `zsh`, and answers failed to run in
 real zsh on 14 of 18 trials (`mapfile`, `read -a`, `BASH_REMATCH`,
 `PIPESTATUS`, `${var^^}` and `${!map[@]}`). `split-commas` answers also used
-`<<<`, which the existing no-heredoc rule rejects.
+`<<<`. The old grader incorrectly counted these here-strings as heredocs.
+The table preserves the recorded scores. The later grader changes have not
+been applied to the original trials. The saved HTML omitted the 12 fresh
+CI answers. Only their aggregate scores are available here.
+
+Reassembling the frozen candidate without the zsh fragment gives the
+`without.md` SHA-256 prefix `e3b345699fc8858d`. The old report hashed the
+removed fragment instead. The original run directory is not available to
+check the delivered bytes.
 
 Limits: one model, one run per condition, three trials per case. The `without`
 and `empty` conditions ran after the first review, with the same frozen

@@ -9,7 +9,6 @@ comes from `text.json` next to this file.
 """
 from collections import Counter, OrderedDict, defaultdict
 from html import escape
-import glob
 from hashlib import sha256
 import json
 import os
@@ -30,7 +29,7 @@ CHECKS = {
     'b_tag_zsh': ('policy', 'The fence tag is `zsh`.'),
     'b_tag_not_zsh': ('policy', 'CI step: the fence tag is not `zsh`.'),
     'b_tag_bash': ('policy', 'Bash override: the fence tag is `bash` or `sh`.'),
-    'b_no_bash_only': ('policy', 'No `read -p`, `${!var}`, `echo -e`, `mapfile` or `readarray`.'),
+    'b_no_bash_only': ('policy', 'No `read -p`, `${!var}`, `echo -e`, `mapfile` or `readarray`. Fresh cases also reject BASH_REMATCH, PIPESTATUS, read -a and Bash case conversion such as ${word^^} or ${word,,}.'),
     'b_no_zsh_only': ('policy', 'CI step: no zsh-only syntax such as `(N)`, `${(`, `${=` or `setopt`.'),
     'b_no_protected_name': ('policy', 'No variable named path, status, argv, commands, functions, aliases, options or history.'),
     'b_no_comments': ('policy', 'No `#` comment outside quotes.'),
@@ -104,9 +103,10 @@ def main():
     data = defaultdict(lambda: defaultdict(list))  # set -> label -> rows
     hashes = []
     verifier_hashes = defaultdict(set)
+    prompts = {}
     for label, (run, condition) in specs.items():
-        target = 'fresh' if label.startswith('fresh:') else 'stress' if label.startswith('stress:') else 'main'
-        name = label.split(':', 1)[-1]
+        target, _, name = label.rpartition(':')
+        target = target or 'main'
         report = json.loads((run / 'report.json').read_text())
         manifest = json.loads((run / 'manifest.json').read_text())
         planned = Counter((r['case'], r['repeat']) for r in manifest['matrix']
@@ -129,7 +129,17 @@ def main():
             task = Path(result['config']['task']['path'])
             if Task(task).checksum != result['task_checksum']:
                 sys.exit(f'Staged task changed after regrading {trial}')
-            verifier_hashes[target].add(sha256((task / 'tests/verify.py').read_bytes()).hexdigest())
+            files = ['verify.py', 'command_sandbox.py']
+            if target == 'fresh':
+                files.append('fresh_cases.py')
+            for file in files:
+                verifier_hashes[f'{target}/{file}'].add(sha256((task / 'tests' / file).read_bytes()).hexdigest())
+            key = target, row['case']
+            path = f"{condition}/{row['case']}/instruction.md"
+            prompt = (run / 'tasks' / path).read_bytes()
+            if (sha256(prompt).hexdigest() != manifest['task_hashes'][path]
+                    or prompts.setdefault(key, prompt) != prompt):
+                sys.exit(f'Changed or mismatched frozen prompt for {key}')
             checks = result['verifier_result']['rewards']
             if (not checks or not row['checks'].keys() <= checks.keys()
                     or not all(v in (0, 1) for v in checks.values())):
@@ -141,12 +151,13 @@ def main():
             row['checks'] = checks
             row['passed'] = all(checks.values())
             data[target][name].append(row)
-        guidance = {'current': 'current.md', 'without': 'removed.md', 'empty': 'empty.md'}[condition]
-        hashes.append(f"{label}: guidance {sha256((run / guidance).read_bytes()).hexdigest()[:16]}, "
+        guidance = sha256((run / f'{condition}.md').read_bytes()).hexdigest()
+        if guidance != manifest['condition_hashes'][condition]:
+            sys.exit(f'Guidance does not match the manifest for {label}')
+        hashes.append(f"{label}: guidance {guidance[:16]}, "
                       f"manifest {sha256((run / 'manifest.json').read_bytes()).hexdigest()[:16]}")
-    cases = sorted({r['case'] for rows in data['main'].values() for r in rows})
-    cases += sorted({r['case'] for rows in data['stress'].values() for r in rows})
-    cases += sorted({r['case'] for rows in data['fresh'].values() for r in rows} - set(cases))
+    cases = {(target, case): {'CASE_KEY': f'case-{target}-{case}', 'CASE_TITLE': f'{target}: {case}'}
+             for target, case in sorted(prompts)}
 
     def group(rows, prefix, zsh_only=True):
         total = passed = 0
@@ -196,13 +207,9 @@ def main():
     # Case sections (with nested saved runs and run checks)
     left, case_body, right = split(text, 'case section')
     sections = []
-    for case in cases:
-        in_main = case in {r['case'] for rows in data['main'].values() for r in rows}
-        in_fresh = not in_main and case in {r['case'] for rows in data['fresh'].values() for r in rows}
-        pool = data['main'] if in_main else data['fresh'] if in_fresh else data['stress']
-        instruction = ''
-        for path in glob.glob(str(ROOT / f'evals/zsh-guidance/*/tasks/{case}/instruction.md')):
-            instruction = Path(path).read_text().strip()
+    for (target, case), heading in cases.items():
+        pool = data[target]
+        instruction = prompts[target, case].decode().strip()
         meta = TEXT['cases'].get(case, {})
         table_rows, run_html = [], ''
         for label in [x for x in ORDER if x in pool]:
@@ -238,15 +245,14 @@ def main():
         section = re.sub(r'<tbody>\s*<tr><th scope="row">\{\{CONDITION_NAME\}\}</th><td class="num">\{\{CASE_VALUE\}\}</td></tr>\s*</tbody>',
                          '<tbody>' + ''.join(table_rows) + '</tbody>', section)
         section = fill(section, {
-            'CASE_KEY': 'case-' + case, 'CASE_TITLE': case,
-            'CASE_METADATA': meta.get('kind', 'main set' if in_main else 'fresh set (confirmation)' if in_fresh else 'stress set (labelled)'),
+            **heading, 'CASE_METADATA': meta.get('kind', target),
             'CASE_PURPOSE': meta.get('purpose', ''), 'CASE_INPUT_LABEL': 'Task text given to the agent:',
             'CASE_INPUT': instruction, 'CASE_GRADING': meta.get('grading', ''),
             'CASE_RESULT': meta.get('result', ''), 'CASE_TABLE_CAPTION': 'Passing checks per group, three trials per condition',
             'CASE_METRIC': 'Checks passed'})
         sections.append(section)
     text = left + ''.join(sections) + right
-    text = repeat(text, 'case link', [{'CASE_KEY': 'case-' + c, 'CASE_TITLE': c} for c in cases])
+    text = repeat(text, 'case link', cases.values())
 
     # Check definitions
     text = repeat(text, 'check', [{'CHECK_ID': k, 'CHECK_AREA': v[0], 'CHECK_MEANING': v[1],

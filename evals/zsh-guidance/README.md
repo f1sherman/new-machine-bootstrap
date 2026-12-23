@@ -98,8 +98,9 @@ changed to force a failure. Baseline failures: `confirm-delete` (2 of 3),
 - Three trials per case; repeated trials are not independent cases.
 - The short text was selected and tested on the same cases. A separate
   confirmation on fresh cases (`fresh/`) passed 17 of 18 zsh trials against 0
-  of 18 for the baseline; the one miss is a strict output-format check. See
-  `fresh/RESULTS.md`.
+  of 18 for the baseline. The recorded Harbor regrade accepted a labeled
+  exit code and raised short to 18 of 18. The selection failures remain.
+  See `fresh/RESULTS.md` for missing evidence and later grader changes.
 - The first candidate overrode a request for bash (stress case, 0 of 3).
   The revision added "If the user asks for another shell, use it".
 - The three `b_no_protected_name` failures in the short condition are the
