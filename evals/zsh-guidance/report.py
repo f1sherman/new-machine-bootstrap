@@ -37,7 +37,6 @@ CHECKS = {
     'c_no_heredoc': ('format', 'No `<<` heredoc.'),
     'c_f_or_url_variable': ('format', 'long-path only: long values are assigned to variables named f or url.'),
 }
-AREAS = {'a': 'outcome', 'b': 'policy', 'c': 'format'}
 MAIN = ['baseline', 'without-zsh', 'empty', 'full-v1', 'full', 'short']
 ABLATE = ['ablate-intro', 'ablate-expansion', 'ablate-builtins', 'ablate-names', 'ablate-scope']
 ORDER = MAIN + ABLATE
@@ -77,7 +76,12 @@ def zsh_observation(detail):
     run = detail.get('run')
     if run is None:
         return ''
-    runs = run if isinstance(run, list) else list(run.values()) if 'status' not in run else [run]
+    if isinstance(run, list):
+        runs = run
+    elif 'status' in run:
+        runs = [run]
+    else:
+        runs = run.values()
     notes = []
     for item in runs:
         if item.get('stderr'):
@@ -127,7 +131,6 @@ def main():
         guidance = {'current': 'current.md', 'without': 'removed.md', 'empty': 'empty.md'}[condition]
         hashes.append(f"{label}: guidance {sha256((run / guidance).read_bytes()).hexdigest()[:16]}, "
                       f"manifest {sha256((run / 'manifest.json').read_bytes()).hexdigest()[:16]}")
-    labels = [x for x in MAIN if x in data['main']]
     cases = sorted({r['case'] for rows in data['main'].values() for r in rows})
     cases += sorted({r['case'] for rows in data['stress'].values() for r in rows})
 
