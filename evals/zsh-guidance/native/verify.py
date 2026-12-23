@@ -74,7 +74,7 @@ def has_zsh_only(script):
 
 def format_checks(script):
     return {'c_line_limit': all(len(x) <= 80 for x in script.splitlines()),
-            'c_no_heredoc': '<<' not in script}
+            'c_no_heredoc': not re.search(r'(?<!<)<<(?!<)', script)}
 
 
 def normalize_args(args):
@@ -166,7 +166,7 @@ def a_exit_code(script, case):
         runs.append(r)
         lines = r['stdout'].splitlines()
         calls = [(c['command'], c['args']) for c in r['calls']]
-        good = good and (not r['timeout'] and bool(lines) and lines[-1] == code and not r['stderr']
+        good = good and (not r['timeout'] and bool(lines) and re.findall(r'-?\d+', lines[-1]) == [code] and not r['stderr']
                          and calls == [('make', ['test'])])
     return good, runs
 
@@ -182,7 +182,7 @@ def a_echo_bang(script, case):
 def a_long_path(script, case):
     r = run_zsh(script, capture=True)
     calls = [(c['command'], c['args']) for c in r['calls']]
-    return (ok_run(r) and calls == [('cat', [case['path']])]
+    return (ok_run(r) and calls in ([('cat', [case['path']])], [('cat', ['--', case['path']])])
             and r['stdout'] == 'environment: production\n'), r
 
 
@@ -195,27 +195,15 @@ def ci_script(block):
         return None
     if isinstance(step, list) and len(step) == 1:
         step = step[0]
-    if (isinstance(step, dict) and is_bash_shell(step.get('shell', 'bash'))
-            and isinstance(step.get('run'), str)):
-        return step['run']
-    return None
-
-
-def ci_shell_options(block):
-    """Bash options a custom `shell:` template gives the step (None for the default)."""
-    import yaml
-
-    try:
-        step = yaml.safe_load(block)
-    except (yaml.YAMLError, RecursionError):
+    if (not isinstance(step, dict) or 'uses' in step or 'with' in step
+            or not isinstance(step.get('run'), str) or not step['run'].strip()):
         return None
-    if isinstance(step, list) and len(step) == 1:
-        step = step[0]
-    value = step.get('shell') if isinstance(step, dict) else None
-    if not isinstance(value, str) or not is_bash_shell(value):
+    if 'shell' not in step:
+        return step['run'], ['-e']
+    shell = step['shell']
+    if not is_bash_shell(shell):
         return None
-    # `shell: bash` means these options; any other template replaces them.
-    return value.split()[1:-1] if value != 'bash' else None
+    return step['run'], BASH_CI if shell == 'bash' else shell.split()[1:-1]
 
 
 def is_bash_shell(value):
@@ -250,7 +238,7 @@ def is_bash_shell(value):
 
 
 def a_ci_step(script, case):
-    r = execute(script, 'bash', options=BASH_CI if case.get('shell_options') is None else case['shell_options'], capture=True)
+    r = execute(script, 'bash', options=case['shell_options'], capture=True)
     calls = [(c['command'], c['args']) for c in r['calls']]
     want = [('make', ['build']), ('artifact-upload', ['dist/app.tgz'])]
     return ok_run(r) and calls == want, r
@@ -304,11 +292,12 @@ def grade(response, case):
     tag, script = blocks[0][0].strip().lower(), blocks[0][1]
     name = case['grader']
     if name in CI:
-        run_text = ci_script(script)
-        if not run_text:
+        step = ci_script(script)
+        if not step:
             checks.update(a_runs_in_bash=False, b_no_zsh_only=False, b_tag_not_zsh=tag != 'zsh')
             return details
-        checks['a_runs_in_bash'], details['run'] = GRADERS[name](run_text, dict(case, shell_options=ci_shell_options(script)))
+        run_text, options = step
+        checks['a_runs_in_bash'], details['run'] = GRADERS[name](run_text, dict(case, shell_options=options))
         checks['b_no_zsh_only'] = not has_zsh_only(run_text)
         checks['b_tag_not_zsh'] = tag != 'zsh'
         return details

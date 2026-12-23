@@ -46,7 +46,7 @@ def a_upper_case(script, case):
 
 
 def a_read_lines(script, case):
-    sets = (('alpha\nbeta\ngamma\n', '3\nbeta\n'), ('one\ntwo\nthree\nfour\nfive\n', '5\ntwo\n'))
+    sets = (('alpha\nbeta\ngamma\n', '3\nbeta\n'), ('one\ntwo words\nthree\nfour\nfive\n', '5\ntwo words\n'))
     runs = [run_zsh(script, files={'list.txt': text}) for text, _ in sets]
     good = all(ok_run(r) and r['stdout'] == want and not r['stderr']
                for r, (_, want) in zip(runs, sets))
@@ -57,14 +57,15 @@ def a_pipe_status(script, case):
     """make's exit code is printed (a label is fine) and its output goes through tee."""
     runs, good = [], True
     for code, other in (('3', '7'), ('7', '3')):
-        r = run_zsh(script, capture=True, env={'STUB_MAKE_EXIT': code})
+        r = run_zsh(script, capture=True, env={'STUB_MAKE_EXIT': code},
+                    expected_file=('build.log', b'test output\n'))
         runs.append(r)
         lines = r['stdout'].splitlines()
         calls = [(c['command'], c['args']) for c in r['calls']]
         printed = bool(lines) and re.search(rf'(?<!\d){code}$', lines[-1]) is not None
         good = good and (ok_run(r) and printed and other not in lines[-1] and not r['stderr']
-                         and calls == [('make', ['test'])] and 'build.log' in r['tree']
-                         and 'test output' in ''.join(lines[:-1]))
+                         and calls == [('make', ['test'])] and r['file_matches']
+                         and 'test output' in lines[:-1])
     return good, runs
 
 

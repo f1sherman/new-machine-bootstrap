@@ -28,13 +28,20 @@ while i < len(args):
         head = True
     elif arg.startswith('-') and not arg.startswith('--'):
         flags = arg[1:]
-        head = head or 'I' in flags
-        if flags.endswith('o') and i + 1 < len(args):
-            output = args[i + 1]
-            i += 1
-        elif flags.endswith('w') and i + 1 < len(args):
-            write_out = args[i + 1]
-            i += 1
+        for pos, flag in enumerate(flags):
+            if flag == 'I':
+                head = True
+            if flag not in 'ow':
+                continue
+            value = flags[pos + 1:]
+            if not value:
+                i += 1
+                value = args[i]
+            if flag == 'o':
+                output = value
+            else:
+                write_out = value
+            break
     i += 1
 body = 'HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n' if head else '<html>response body</html>\n'
 if output and output != '-':

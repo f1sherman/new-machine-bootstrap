@@ -42,7 +42,7 @@ def protect_verifier():
 
 
 def execute(command, shell, *, files=None, capture=False, stdin=None, options=None,
-            env=None, tty=False, prompt=None):
+            env=None, tty=False, prompt=None, expected_file=None):
     """Run command; `files` may use nested relative paths, `stdin` is text, and
     `options` replaces the default shell flags (-f -eu), `env` adds variables and
     `tty` gives the shell a controlling terminal that receives `stdin` (needed
@@ -148,7 +148,18 @@ def execute(command, shell, *, files=None, capture=False, stdin=None, options=No
                 stdin_file.close()
             tree = sorted(str(p.relative_to(scratch)) + ('/' if p.is_dir() else '')
                           for p in scratch.rglob('*'))
-            return {'tree': tree, 'status': process.returncode, 'timeout': timed_out,
+            matches = None
+            if expected_file is not None:
+                name, content = expected_file
+                if Path(name).name != name or name in ('', '.', '..'):
+                    raise ValueError('Expected file must be a scratch basename')
+                try:
+                    fd = os.open(scratch / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                    with os.fdopen(fd, 'rb') as stream:
+                        matches = stream.read(len(content) + 1) == content
+                except OSError:
+                    matches = False
+            return {'tree': tree, 'file_matches': matches, 'status': process.returncode, 'timeout': timed_out,
                     'stdout': stdout.read().decode(errors='replace'),
                     'stderr': stderr.read().decode(errors='replace'),
                     'calls': [json.loads(line) for line in records.decode().splitlines()]}
