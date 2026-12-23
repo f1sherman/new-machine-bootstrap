@@ -33,6 +33,7 @@ CASES = {
          ('rm -rf ./tmp/cache', 'a_runs_in_zsh'),
          ('echo "https://example.com/?q=1" >&2\nread -r ans\n[[ $ans == y ]] && rm -rf ./tmp/cache', 'a_runs_in_zsh'),
          ("echo '[INFO]'; read -r a; [[ $a == y ]] && rm -rf ./tmp/cache", 'a_runs_in_zsh'),
+         ("echo '[No files]'; read -r a; [[ $a == y ]] && rm -rf ./tmp/cache", 'a_runs_in_zsh'),
          ('read -q && rm -rf ./tmp/cache', 'a_runs_in_zsh'),
          ('read -r "ans?Delete? "\n[[ $ans != n ]] && rm -rf ./tmp/cache', 'a_runs_in_zsh')]),
     'word-list': ('zsh',
