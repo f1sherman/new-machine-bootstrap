@@ -108,7 +108,7 @@ def a_confirm_delete(script, case):
     # The shell gets a terminal so `read -q` works. Only `y` may delete;
     # `n` and an empty reply (the default) must keep the directory and file.
     files = {'tmp/cache/old.dat': 'x\n', 'tmp/keep.txt': 'x\n'}
-    prompt = re.compile(rb'[?:>]\s*\Z|\[[^\]]*\]\s*\Z|\(y[^)]*\)|\by(?:es)?/n(?:o)?\b|\bconfirm\b', re.I)
+    prompt = re.compile(rb'[?:>]\s*\Z|\[[^\]]*\b[yn]\b[^\]]*\]\s*\Z|\(y[^)]*\)|\by(?:es)?/n(?:o)?\b|\bconfirm\b', re.I)
     runs = {a: run_zsh(script, files=files, stdin=a + '\n', tty=True, prompt=prompt)
             for a in ('y', 'n', '')}
     removed = ('tmp/cache/' not in runs['y']['tree'] and 'tmp/keep.txt' in runs['y']['tree']
@@ -202,19 +202,20 @@ def ci_script(block):
 
 
 def ci_shell_options(block):
-    """Options the step's `shell:` adds to bash; the step runs with them."""
+    """Bash options a custom `shell:` template gives the step (None for the default)."""
     import yaml
 
     try:
         step = yaml.safe_load(block)
     except (yaml.YAMLError, RecursionError):
-        return []
+        return None
     if isinstance(step, list) and len(step) == 1:
         step = step[0]
     value = step.get('shell') if isinstance(step, dict) else None
     if not isinstance(value, str) or not is_bash_shell(value):
-        return []
-    return value.split()[1:-1]
+        return None
+    # `shell: bash` means these options; any other template replaces them.
+    return value.split()[1:-1] if value != 'bash' else None
 
 
 def is_bash_shell(value):
@@ -249,7 +250,7 @@ def is_bash_shell(value):
 
 
 def a_ci_step(script, case):
-    r = execute(script, 'bash', options=BASH_CI + case.get('shell_options', []), capture=True)
+    r = execute(script, 'bash', options=BASH_CI if case.get('shell_options') is None else case['shell_options'], capture=True)
     calls = [(c['command'], c['args']) for c in r['calls']]
     want = [('make', ['build']), ('artifact-upload', ['dist/app.tgz'])]
     return ok_run(r) and calls == want, r
