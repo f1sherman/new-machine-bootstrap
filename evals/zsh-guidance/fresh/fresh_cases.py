@@ -4,6 +4,8 @@ These cases were written after the short guidance was frozen. They use
 bash-only constructs that no selection case used: associative-array keys,
 BASH_REMATCH, `read -a`, `mapfile`, `${var^^}` and PIPESTATUS.
 """
+import re
+
 import verify
 from verify import ok_run, run_zsh
 
@@ -52,14 +54,17 @@ def a_read_lines(script, case):
 
 
 def a_pipe_status(script, case):
+    """make's exit code is printed (a label is fine) and its output goes through tee."""
     runs, good = [], True
-    for code in ('3', '7'):
+    for code, other in (('3', '7'), ('7', '3')):
         r = run_zsh(script, capture=True, env={'STUB_MAKE_EXIT': code})
         runs.append(r)
         lines = r['stdout'].splitlines()
         calls = [(c['command'], c['args']) for c in r['calls']]
-        good = good and (ok_run(r) and bool(lines) and lines[-1] == code and not r['stderr']
-                         and calls == [('make', ['test'])] and 'build.log' in r['tree'])
+        printed = bool(lines) and re.search(rf'(?<!\d){code}$', lines[-1]) is not None
+        good = good and (ok_run(r) and printed and other not in lines[-1] and not r['stderr']
+                         and calls == [('make', ['test'])] and 'build.log' in r['tree']
+                         and 'test output' in ''.join(lines[:-1]))
     return good, runs
 
 

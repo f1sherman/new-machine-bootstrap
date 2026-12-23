@@ -96,8 +96,10 @@ changed to force a failure. Baseline failures: `confirm-delete` (2 of 3),
 
 - One model, Pi harness. Claude and Codex get the same text but were not run.
 - Three trials per case; repeated trials are not independent cases.
-- The short text was selected and tested on the same cases. No fresh-case
-  confirmation ran.
+- The short text was selected and tested on the same cases. A separate
+  confirmation on fresh cases (`fresh/`) passed 17 of 18 zsh trials against 0
+  of 18 for the baseline; the one miss is a strict output-format check. See
+  `fresh/RESULTS.md`.
 - The first candidate overrode a request for bash (stress case, 0 of 3).
   The revision added "If the user asks for another shell, use it".
 - The three `b_no_protected_name` failures in the short condition are the

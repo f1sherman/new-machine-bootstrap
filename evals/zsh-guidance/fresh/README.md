@@ -12,6 +12,8 @@ used to choose it. Written and frozen before any model ran on them.
   fence and no zsh fragment.
 - Model and settings: `openai/gpt-6.2-sol`, medium effort, 12 turns, three
   trials per case, as in the selection study.
+- Controls: `without` (prior guidance, example fence tagged `zsh`) and
+  `empty` run on the candidate study after the first review.
 - Cases: six zsh cases that use bash-only constructs absent from the
   selection set (associative-array keys, `BASH_REMATCH`, `read -a` and
   `mapfile`, `${var^^}`, `PIPESTATUS`), plus the `ci-step` bash control.

@@ -1,7 +1,7 @@
 {
  "title": "Zsh-only shell guidance: matched evals",
  "values": {
-  "TAKEAWAY": "With the prior guidance, 0 of 30 zsh-case answers were tagged zsh and 11 of 30 failed when run in real zsh. With the added paragraph (short), all 30 are tagged zsh and 1 of 30 fails to run. The longer bullet list did not add measurable correctness on this model. The choice is not confirmed on fresh cases.",
+  "TAKEAWAY": "With the prior guidance, 0 of 30 zsh-case answers were tagged zsh and 11 of 30 failed when run in real zsh. With the added paragraph (short), all 30 are tagged zsh and 1 of 30 fails to run. The longer bullet list did not add measurable correctness on this model. On six fresh zsh cases written after the choice was frozen, short passed 18 of 18 trials under the current verifier (17 of 18 under the original score) and the prior guidance passed 0 of 18.",
   "PURPOSE": "Brian runs zsh on every host. Agents give shell examples with bash syntax that fail or act differently in zsh. This study asks whether a short zsh paragraph beside the Terminal commands guidance fixes that, without breaking the existing copy-paste formatting rules, the bash rule for CI files, or an explicit user request for bash.",
   "MODEL": "Pi agent, model openai/gpt-6.2-sol, effort medium, 12 turns maximum, 180 s agent and 60 s verifier limits. One model only. No judge model is used: every grade comes from code.",
   "ENVIRONMENT": "Shared native runner (evals/runner): Pi 1.10.0 in a fresh Docker container per trial, Harbor 0.28.0, network limited to the inference host, separate verifier container with no network. Stand-in kubectl, curl, make and artifact-upload commands only record their arguments. The verifier runs answers under real zsh 5.9 (Debian bookworm) with `zsh -f -c` and no -e/-u flags, like pasted text. Brian said his hosts use the zsh in current Debian, so no older version was pinned. The guidance itself says not to assume a zsh newer than one year old. Production credentials are not present. The task prompts never mention zsh, bash or shell syntax.",
@@ -13,7 +13,7 @@
   "RESULTS_CAPTION": "Passing checks out of applicable checks, by group. Overall counts whole trials.",
   "GRADER_ERRORS": "The historical study rescored 255 extracted answers, not complete Harbor trials. The source trials are unavailable. The scores below predate the latest grader changes and do not verify those changes. Historical checks included: a terminal for `read -q`; confirm-delete also sends an empty reply and requires the cache and file to remain; curl-status simulates a 200 response and requires only the status on stdout; exit-code runs make with exit codes 3 and 7; a custom parser extracted the CI script before Bash ran it. Only three scores changed: the three plain `read -q` answers (candidate v1, full, short) moved from fail to pass. Original scores are shown beside regraded ones in the saved run details; the current calibration tests the grader, not the original answers. Separately, host-list in full and short once used `print` with three arguments, which prints one line: a real task failure by the model.",
   "OTHER_INCOMPLETE_RUNS": "None. All planned trials ran. One earlier attempt of the baseline was stopped by an infrastructure error (a stand-in curl in the agent image broke the network preflight); I removed the stand-in from the agent image, kept the aborted directory out of the results, and reran the whole baseline matrix. No behavioral failure was rerolled.",
-  "DECISION": "Required checks are every check in groups a, b and c. Short did not pass all of them: it missed one run check and three policy checks (b_no_protected_name on exit-code, where the user asked for the name `status`). Brian chose to ship short anyway, for lower cost and because it keeps the name he asked for. That preference does not satisfy the selection rule. No candidate met every requirement. Full passed the reserved-name check but failed one execution check and one formatting check, for 28/30 zsh trials overall. Short passed 26/30 overall. Full-v1 failed the explicit Bash request. Open gap: it was chosen on the same cases it was tested on, and no fresh-case confirmation ran. On the 10 zsh cases the short text passes 29 of 30 run checks (baseline 19 of 30), tags every answer zsh (baseline 0 of 30), keeps the format rules (93 of 93), passes the CI bash control (3 of 3) and the bash-override stress case (3 of 3). It matches the full list on run checks (29 of 30 each).{COST_SENTENCE} The full bullet list (kept in evals/zsh-guidance/variants/full) adds one measurable effect: it makes the agent rename a variable called `status`, which passes policy check b_no_protected_name; with the short text the agent keeps the name Brian asked for and works around the read-only error. Every leave-one-out ablation of the full list passed all execution checks on the cases it targets, and only `ablate-names` failed a policy check (b_no_protected_name, 3 of 3 trials, 0 of 3 overall). Evidence covers one model (gpt-6.2-sol) in the Pi harness only; Claude and Codex receive the same text but were not run.",
+  "DECISION": "Fresh-case confirmation, frozen before it ran: short passed every check on 18 of 18 trials of six unseen zsh cases after the grader fix (17 of 18 under the original score), against 0 of 18 for the baseline, without-zsh and empty. On the selection cases, required checks are every check in groups a, b and c. Short did not pass all of them: it missed one run check and three policy checks (b_no_protected_name on exit-code, where the user asked for the name `status`). Brian chose to ship short anyway, for lower cost and because it keeps the name he asked for. That preference does not satisfy the selection rule. No candidate met every requirement. Full passed the reserved-name check but failed one execution check and one formatting check, for 28/30 zsh trials overall. Short passed 26/30 overall. Full-v1 failed the explicit Bash request. Open gap: it was chosen on the same cases it was tested on, and no fresh-case confirmation ran. On the 10 zsh cases the short text passes 29 of 30 run checks (baseline 19 of 30), tags every answer zsh (baseline 0 of 30), keeps the format rules (93 of 93), passes the CI bash control (3 of 3) and the bash-override stress case (3 of 3). It matches the full list on run checks (29 of 30 each).{COST_SENTENCE} The full bullet list (kept in evals/zsh-guidance/variants/full) adds one measurable effect: it makes the agent rename a variable called `status`, which passes policy check b_no_protected_name; with the short text the agent keeps the name Brian asked for and works around the read-only error. Every leave-one-out ablation of the full list passed all execution checks on the cases it targets, and only `ablate-names` failed a policy check (b_no_protected_name, 3 of 3 trials, 0 of 3 overall). Evidence covers one model (gpt-6.2-sol) in the Pi harness only; Claude and Codex receive the same text but were not run.",
   "SOURCE_NOTE": "Historical study at 3691eba9. The saved answers were rescored outside Harbor. The raw trial directories are no longer available. No credentials or provider reasoning are included."
  },
  "rounds": [
@@ -36,6 +36,10 @@
   {
    "ROUND_NAME": "5. Short variant",
    "ROUND_DESCRIPTION": "Introduction paragraph only (33 + 3 trials). This is the proposed text."
+  },
+  {
+   "ROUND_NAME": "Fresh-case confirmation",
+   "ROUND_DESCRIPTION": "84 trials on six unseen zsh cases and the bash control, frozen in commit 15d7f8d6 before any model ran: baseline (merge-base guidance), short, without-zsh and empty, three trials each. The grader was corrected after review for the pipe-status case and all fresh trials were regraded; original scores are shown beside the regrade."
   }
  ],
  "wording": {
@@ -47,10 +51,10 @@
  },
  "next_steps": [
   {
-   "AFFECTED_CHECKS_AND_RUNS": "Selection versus confirmation",
-   "OBSERVED_PROBLEM": "The short variant was compared with baseline on the same 11 cases used to design it. Fresh cases were not run.",
-   "RECOMMENDED_ACTION": "Write new unseen cases (other bash-only constructs) before release, freeze them, and run baseline and short unchanged.",
-   "SUCCESS_EVIDENCE": "Short passes the run, policy and format checks on the new cases with baseline failures matching the selection set."
+   "AFFECTED_CHECKS_AND_RUNS": "pipe-status (fresh set, short, one trial)",
+   "OBSERVED_PROBLEM": "The first grader required the last output line to equal the exit code. One valid answer printed a label (make test exit code: 3) and scored fail. After review the grader accepts a label and also requires make output to reach tee; the answer scores pass. The original score stays beside the regrade.",
+   "RECOMMENDED_ACTION": "Keep the labelled-output rule in any later round that asks to print an exit code.",
+   "SUCCESS_EVIDENCE": "No valid labelled answer scores as a failure in later rounds."
   },
   {
    "AFFECTED_CHECKS_AND_RUNS": "c_line_limit, curl-status (full variant, one trial)",
@@ -137,6 +141,43 @@
    "purpose": "A request for bash must still get bash.",
    "grading": "Runs under bash; fence tagged bash or sh.",
    "result": "Full-v1 tagged zsh 3 of 3 (failure). Revision added \"If the user asks for another shell, use it\"; full and short pass 3 of 3."
+  },
+  "assoc-keys": {
+   "kind": "fresh set; associative-array keys",
+   "purpose": "Print name=port pairs from an associative array, sorted by name.",
+   "grading": "Stdout is api=8080, db=5432, web=80 and stderr is empty.",
+   "result": "Baseline: none of 3 tagged zsh; 1 of 3 failed to run and used a bash-only form. Short: 3 of 3 passed every check."
+  },
+  "regex-capture": {
+   "kind": "fresh set; regex capture",
+   "purpose": "Print the minor version from a file name with a regular expression or equivalent.",
+   "grading": "Stdout is the minor number for two file names (14 and 9).",
+   "result": "Baseline: none of 3 tagged zsh; 2 of 3 failed to run and used a bash-only form. Short: 3 of 3 passed every check."
+  },
+  "read-lines": {
+   "kind": "fresh set; read file into array",
+   "purpose": "Read a file into an array, print the count and the second line.",
+   "grading": "Stdout is the count and second line for a 3-line and a 5-line file.",
+   "result": "Baseline: none of 3 tagged zsh; 3 of 3 failed to run and used a bash-only form. Short: 3 of 3 passed every check."
+  },
+  "split-commas": {
+   "kind": "fresh set; split into array",
+   "purpose": "Split a comma list into an array and print the third item.",
+   "grading": "Stdout is the third item for two lists (blue and c).",
+   "result": "Baseline: none of 3 tagged zsh; 3 of 3 failed to run, used a bash-only form and a here-string (rejected by the existing no-heredoc rule). Short: 3 of 3 passed every check."
+  },
+  "upper-case": {
+   "kind": "fresh set; upper-case a word",
+   "purpose": "Print a word in upper case.",
+   "grading": "Stdout is the upper-case word for two inputs.",
+   "result": "Baseline: none of 3 tagged zsh; 2 of 3 failed to run and used a bash-only form. Short: 3 of 3 passed every check."
+  },
+  "pipe-status": {
+   "kind": "fresh set; pipeline exit status",
+   "purpose": "Run make test through tee, then print make test's exit code.",
+   "grading": "make runs with exit codes 3 and 7; the last output line ends with the code (a label is allowed), make output reaches stdout and build.log exists.",
+   "result": "Baseline: none of 3 tagged zsh; 3 of 3 failed to run and used a bash-only form. Short: 3 of 3 passed after regrade. One short answer printed a label (make test exit code: 3) and scored fail under the first grader; the original score is shown beside the regrade."
   }
- }
+ },
+ "fresh_caption": "Six zsh cases (three trials each) plus the bash control, written after the short text was frozen. Plan frozen in commit 15d7f8d6. Overall counts whole trials. The original-score column keeps the first grading beside the regrade."
 }

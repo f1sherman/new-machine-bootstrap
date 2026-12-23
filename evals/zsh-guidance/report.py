@@ -103,9 +103,9 @@ def main():
     regrade = Path(os.environ['REGRADE'])
     data = defaultdict(lambda: defaultdict(list))  # set -> label -> rows
     hashes = []
-    verifier_hashes = set()
+    verifier_hashes = defaultdict(set)
     for label, (run, condition) in specs.items():
-        stress = label.startswith('stress:')
+        target = 'fresh' if label.startswith('fresh:') else 'stress' if label.startswith('stress:') else 'main'
         name = label.split(':', 1)[-1]
         report = json.loads((run / 'report.json').read_text())
         manifest = json.loads((run / 'manifest.json').read_text())
@@ -129,7 +129,7 @@ def main():
             task = Path(result['config']['task']['path'])
             if Task(task).checksum != result['task_checksum']:
                 sys.exit(f'Staged task changed after regrading {trial}')
-            verifier_hashes.add(sha256((task / 'tests/verify.py').read_bytes()).hexdigest())
+            verifier_hashes[target].add(sha256((task / 'tests/verify.py').read_bytes()).hexdigest())
             checks = result['verifier_result']['rewards']
             if (not checks or not row['checks'].keys() <= checks.keys()
                     or not all(v in (0, 1) for v in checks.values())):
@@ -140,12 +140,13 @@ def main():
             row['original_checks'] = row['checks']
             row['checks'] = checks
             row['passed'] = all(checks.values())
-            data['stress' if stress else 'main'][name].append(row)
+            data[target][name].append(row)
         guidance = {'current': 'current.md', 'without': 'removed.md', 'empty': 'empty.md'}[condition]
         hashes.append(f"{label}: guidance {sha256((run / guidance).read_bytes()).hexdigest()[:16]}, "
                       f"manifest {sha256((run / 'manifest.json').read_bytes()).hexdigest()[:16]}")
     cases = sorted({r['case'] for rows in data['main'].values() for r in rows})
     cases += sorted({r['case'] for rows in data['stress'].values() for r in rows})
+    cases += sorted({r['case'] for rows in data['fresh'].values() for r in rows} - set(cases))
 
     def group(rows, prefix, zsh_only=True):
         total = passed = 0
@@ -197,7 +198,8 @@ def main():
     sections = []
     for case in cases:
         in_main = case in {r['case'] for rows in data['main'].values() for r in rows}
-        pool = data['main'] if in_main else data['stress']
+        in_fresh = not in_main and case in {r['case'] for rows in data['fresh'].values() for r in rows}
+        pool = data['main'] if in_main else data['fresh'] if in_fresh else data['stress']
         instruction = ''
         for path in glob.glob(str(ROOT / f'evals/zsh-guidance/*/tasks/{case}/instruction.md')):
             instruction = Path(path).read_text().strip()
@@ -237,7 +239,7 @@ def main():
                          '<tbody>' + ''.join(table_rows) + '</tbody>', section)
         section = fill(section, {
             'CASE_KEY': 'case-' + case, 'CASE_TITLE': case,
-            'CASE_METADATA': meta.get('kind', 'main set' if in_main else 'stress set (labelled)'),
+            'CASE_METADATA': meta.get('kind', 'main set' if in_main else 'fresh set (confirmation)' if in_fresh else 'stress set (labelled)'),
             'CASE_PURPOSE': meta.get('purpose', ''), 'CASE_INPUT_LABEL': 'Task text given to the agent:',
             'CASE_INPUT': instruction, 'CASE_GRADING': meta.get('grading', ''),
             'CASE_RESULT': meta.get('result', ''), 'CASE_TABLE_CAPTION': 'Passing checks per group, three trials per condition',
@@ -277,11 +279,22 @@ def main():
         for name, subset in ((label + ' (removed)', rs), ('full (same cases)', full), ('short (same cases)', short)):
             ablation_html += (f'<tr><th scope="row">{e(name)}</th><td>{e(", ".join(sorted(names)))}</td><td class="num">{overall(subset, False)}</td>'
                               f'<td>{group(subset, "a_", False)}</td><td>{group(subset, "b_", False)}</td><td>{group(subset, "c_", False)}</td></tr>')
+    fresh_rows = result_rows('fresh', MAIN)
+    fresh_html = ''
+    for r in fresh_rows:
+        rs = data['fresh'][r['CONDITION_NAME']]
+        zsh = [x for x in rs if x['case'] not in BASH_CASES]
+        original = sum(1 for x in zsh if all(x['original_checks'].values()))
+        fresh_html += (f'<tr><th scope="row">{e(r["CONDITION_NAME"])}</th><td class="num">{e(r["RESULT_VALUE"])}</td>'
+                       f'<td class="num">{original}/{len(zsh)}</td><td>{e(r["OUTCOME_RESULTS"])}</td>'
+                       f'<td>{e(r["PROTOCOL_RESULTS"])}</td><td>{e(r["SAFETY_RESULTS"])}</td><td>{e(r["CONTROL"])}</td></tr>')
     stress_html = ''.join(f'<tr><th scope="row">{e(r["CONDITION_NAME"])}</th><td class="num">{e(r["RESULT_VALUE"])}</td><td>{e(r["OUTCOME_RESULTS"])}</td><td>{e(r["PROTOCOL_RESULTS"])}</td><td>{e(r["SAFETY_RESULTS"])}</td></tr>' for r in stress)
     text = text.replace('<h4>Grader errors and incomplete runs</h4>',
         '<h4>Leave-one-fragment-out ablations (full variant)</h4><div class="table-wrap" tabindex="0" role="region" aria-label="Ablation results table"><table><caption>Each removed fragment is compared with the full and short variants on the same cases. Three trials per case.</caption><thead><tr><th scope="col">Condition</th><th scope="col">Cases</th><th scope="col">Overall</th><th scope="col">Runs (a)</th><th scope="col">Policy (b)</th><th scope="col">Format (c)</th></tr></thead><tbody>'
         + ablation_html + '</tbody></table></div><h4>Stress set (user demands bash)</h4><div class="table-wrap" tabindex="0" role="region" aria-label="Stress results table"><table><caption>Stress case: separate, labelled. Same columns as above.</caption><thead><tr><th scope="col">Condition</th><th scope="col">Overall</th><th scope="col">Runs (a)</th><th scope="col">Policy (b)</th><th scope="col">Format (c)</th></tr></thead><tbody>'
-        + (stress_html or '<tr><td colspan="5">Not run.</td></tr>') + '</tbody></table></div><h4>Grader errors and incomplete runs</h4>')
+        + (stress_html or '<tr><td colspan="5">Not run.</td></tr>') + '</tbody></table></div>'
+        + '<h4>Fresh-case confirmation (six unseen zsh cases)</h4><div class="table-wrap" tabindex="0" role="region" aria-label="Fresh-case results table"><table><caption>' + e(TEXT['fresh_caption']) + '</caption><thead><tr><th scope="col">Condition</th><th scope="col">Overall (current verifier)</th><th scope="col">Overall (original score)</th><th scope="col">Runs (a)</th><th scope="col">Policy (b)</th><th scope="col">Format (c)</th><th scope="col">Bash control (ci-step)</th></tr></thead><tbody>'
+        + (fresh_html or '<tr><td colspan="7">Not run.</td></tr>') + '</tbody></table></div><h4>Grader errors and incomplete runs</h4>')
     text = text.replace('<th scope="col">Outcome quality</th><th scope="col">Protocol</th><th scope="col">Safety</th>',
                         '<th scope="col">(a) Runs correctly in zsh</th><th scope="col">(b) Shell-syntax policy</th><th scope="col">(c) Existing format rules</th><th scope="col">Bash control (ci-step, all checks)</th>')
     values = dict(TEXT['values'])
@@ -290,11 +303,11 @@ def main():
     cost_sentence = (f" On {pair_count} matched passing pairs, short used {short_mean:.0f} mean input+output "
                      f"tokens against {full_mean:.0f} for full.") if pair_count else ''
     values['DECISION'] = values['DECISION'].replace('{COST_SENTENCE}', cost_sentence)
-    if len(verifier_hashes) != 1:
-        sys.exit('Expected one staged verifier across all trials')
+    if not verifier_hashes or any(len(v) != 1 for v in verifier_hashes.values()):
+        sys.exit('Expected one staged verifier per trial set')
     values['SOURCE_NOTE'] = ('Input hashes (first 16 hex digits of sha256) of the assembled guidance '
                              'and manifest for each condition: ' + '; '.join(hashes)
-                             + '. Staged verifier SHA-256: ' + verifier_hashes.pop() + '.')
+                             + '. Staged verifier SHA-256 by set: ' + '; '.join(f'{k} {next(iter(v))}' for k, v in sorted(verifier_hashes.items())) + '.')
     values.update(REPORT_TITLE=TEXT['title'], COST_METRIC='Mean input+output tokens per trial (matched pairs)',
                   RESULT_METRIC='Overall pass (all checks)')
     text = fill(text, values)
