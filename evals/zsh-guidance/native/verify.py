@@ -212,6 +212,16 @@ def ci_script(block):
     if (not isinstance(step, dict) or 'uses' in step or 'with' in step
             or not isinstance(step.get('run'), str) or not step['run'].strip()):
         return None
+    # No event or job context is available. Accept the default successful job
+    # and unconditional steps, not conditions we cannot establish here.
+    condition = step.get('if', True)
+    if isinstance(condition, str):
+        condition = condition.strip()
+        if condition.startswith('${{') and condition.endswith('}}'):
+            condition = condition[3:-2].strip()
+        condition = re.fullmatch(r'true|(?:always|success)\s*\(\s*\)', condition, re.I) is not None
+    if condition is not True:
+        return None
     if 'shell' not in step:
         return step['run'], ['-e']
     shell = step['shell']
