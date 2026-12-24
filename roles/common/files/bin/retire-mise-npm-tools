@@ -43,7 +43,9 @@ def running(root, name):
             args = (proc / 'cmdline').read_bytes().split(b'\0')
             if not args[0]:
                 continue
-            if any(path in arg for path in paths for arg in args):
+            # Relative script arguments resolve from the process working directory.
+            cwd = os.fsencode(os.readlink(proc / 'cwd')) + b'/'
+            if any(cwd.startswith(path) or any(path in arg for arg in args) for path in paths):
                 return True
             # Pi RPC replaces the entire Node command line with its process title.
             if name == 'pi' and args[0] == b'pi-rpc':
@@ -52,6 +54,8 @@ def running(root, name):
             if any(os.path.basename(arg) == os.fsencode(name)
                    and not launcher.fullmatch(os.fsdecode(arg)) for arg in args):
                 return True
+        except PermissionError:  # Cannot rule out a live session.
+            return True
         except (FileNotFoundError, ProcessLookupError):  # process exited
             continue
     return False

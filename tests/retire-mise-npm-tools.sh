@@ -76,14 +76,20 @@ test ! -e "$root/0.3.0"
 kill -0 "$rpc_pid"
 test -x "$pi_root/0.5.0/bin/pi"
 kill "$rpc_pid"
+(cd "$pi_root/0.6.0" && exec /bin/sleep 120) &
+cwd_pid=$!
+upgrade 7
+kill -0 "$cwd_pid"
+test -x "$pi_root/0.6.0/bin/pi"
+kill "$cwd_pid"
 if upgrade 8; then exit 1; fi
 test ! -e "$root/0.8.0"
-test -x "$root/0.6.0/bin/codex"
+test -x "$root/0.7.0/bin/codex"
 if upgrade 9; then exit 1; fi
 test -x "$root/0.9.0/bin/codex"
 test ! -e "$root/0.9.0/.bootstrap-verified"
-test -x "$root/0.6.0/bin/codex"
-test -x "$pi_root/0.6.0/bin/pi"
+test -x "$root/0.7.0/bin/codex"
+test -x "$pi_root/0.7.0/bin/pi"
 test -x "$root/0.0.1/bin/codex"
 test -x "$root/0.1.0/bin/codex"
 test -x "$root/0.2.0/bin/codex"
