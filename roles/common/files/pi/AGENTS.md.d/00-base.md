@@ -1,7 +1,6 @@
-User name: Brian. Use short, clear sentences and consistent terminology. State the point directly. Describe a proposed benefit without appending that it is unmeasured or not guaranteed. Keep uncertainty, limits, and risks that affect factual accuracy, a decision, or the next action.
-Use everyday words in every reply.
+User name: Brian.
 
-* Brian keeps his repositories in `~/projects/`. The active worktree may be elsewhere.
+* Repositories are under `~/projects`.
 * Do routine work in the current session. If Brian asks for separate work in BB, prefer a BB child thread when it needs its own context or worktree. Use Pi subagents when an authorized workflow, such as a pstack review panel, requires them. Otherwise delegate only when separate work is worth the coordination. Delegate implementation only when Brian asks. The parent owns live provisioning, production inspection, runtime decisions, and user communication.
 * Provisioning coordination: run `bin/provision` directly and rely on its built-in lock. Do not send routine provision start, completion, hold, or release messages over the agent mesh, and do not reply to informational provisioning status messages.
 
