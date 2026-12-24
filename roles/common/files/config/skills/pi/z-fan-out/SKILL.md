@@ -74,9 +74,9 @@ repository workflow. Tell the child to:
   URL immediately. Verify its monitor is active for that PR and branch. Start
   it if needed through the repository workflow (e.g. `z-monitor-pr` in BB).
 - Own each monitor and in-scope fixes for failed checks, review feedback and
-  conflicts until shutdown or verified handoff. Report missing monitoring.
-  Include the readiness checks from section 5 and handoff rules from section 6
-  in the prompt.
+  conflicts until shutdown or verified handoff. Report missing monitoring,
+  readiness and changes in ownership for each PR. Include the checks from
+  sections 5 and 6 in the prompt.
 
 Track each child by thread ID, scope, outcome, evidence, worktrees, dependencies,
 outstanding duties, owners and archive state. Separately link any PRs to the
@@ -122,9 +122,8 @@ child with `@thread:<id>`. Do not interrupt the user for routine progress.
 
 For each PR, require the current owner's confirmation and independently
 verify the open, non-draft PR against its expected base and current head.
-Use fresh provider evidence:
-checks pass, required approvals are present, no review feedback remains
-unresolved and there are no conflicts. Read all pages of results.
+Use fresh provider evidence. Verify passing checks, required approvals,
+no unresolved feedback and no conflicts. Read all pages of results.
 
 Use the repository's provider helpers or authenticated API for PR state,
 head commit statuses, reviews and comment threads. Verify each thread's
@@ -149,14 +148,15 @@ merge decides completion. No particular merge is required.
 
 1. Independently verify the agreed outcome against each planned check. Record
    the evidence and confirm recipients have the results they need outside
-   the child's worktrees.
+   the child's worktrees. Return incomplete work to the child.
 2. Account for every duty, including dependent work and every PR. For finished
    monitoring, verify shutdown through the repository workflow. For continuing
    work, verify an authorized successor accepted the scope, has durable access
    independent of the child and owns follow-up. For each live PR verify active
    monitoring and repair ownership there before releasing the child. Never
    stop a needed monitor just to archive. If handoff is unsupported, keep the
-   child responsible. Mark the child done only when no duties remain with it.
+   child responsible. Mark the child done only when the outcome is verified
+   and no duties remain with it.
 3. BB also archives descendants and can remove worktrees. Verify the ID is
    a direct child from this plan, idle with no cleanup holds or unarchived
    descendants (including hidden forks). Check every affected worktree for
