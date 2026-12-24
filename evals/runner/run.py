@@ -11,6 +11,7 @@ import re
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tomllib
@@ -41,6 +42,8 @@ def save(file, value):
 
 
 def hashes(folder):
+    if folder.is_symlink():
+        raise ValueError(f'Inputs must not contain symlinks: {folder}')
     result = {}
     for file in sorted(folder.rglob("*")):
         if file.is_symlink():
@@ -95,28 +98,35 @@ def guidance_target(value):
 def stage(study_file, output, model, trials, *, conditions=("current", "without", "empty"),
           thinking="medium", max_turns=12):
     study = tomllib.loads(study_file.read_text())
-    required = {"schema_version", "guidance_dir", "fragment", "tasks"}
-    if not required <= set(study) or set(study) - required - {"assets", "template", "guidance_ref", "guidance_target", "pi_mode"} or study["schema_version"] != 1:
-        raise ValueError("Study requires schema_version=1, guidance_dir, fragment, tasks")
+    stock = tuple(conditions) == ('stock',)
+    required = {'schema_version', 'tasks'}
+    optional = {'assets', 'template', 'pi_mode'}
+    if not stock:
+        required.update(('guidance_dir', 'fragment'))
+        optional.update(('guidance_ref', 'guidance_target'))
+    if not required <= study.keys() or study.keys() - required - optional or study['schema_version'] != 1:
+        raise ValueError(f'Expected schema_version=1 and fields {sorted(required)}; optional: {sorted(optional)}')
     install_target = guidance_target(study.get("guidance_target", "AGENTS.md"))
     pi_mode = study.get("pi_mode", "json")
     if pi_mode not in ("json", "rpc"):
         raise ValueError("pi_mode must be json or rpc")
-    if not conditions or len(set(conditions)) != len(conditions) or set(conditions) - {"current", "without", "empty"}:
-        raise ValueError("Select distinct current, without, or empty conditions")
+    if not stock and (not conditions or len(set(conditions)) != len(conditions)
+                      or set(conditions) - {'current', 'without', 'empty'}):
+        raise ValueError('Select stock alone or distinct current, without, or empty conditions')
     if thinking not in ("medium", "xhigh") or not 1 <= max_turns <= 80:
         raise ValueError("Use medium/xhigh thinking and 1 to 80 native turns")
     source = study_file.parent
-    guidance = (source / study["guidance_dir"]).resolve()
-    tasks = (source / study["tasks"]).resolve()
-    fragment = study["fragment"]
-    if Path(fragment).name != fragment or not fragment.endswith(".md"):
-        raise ValueError("fragment must name a file in guidance_dir")
+    tasks = source / study['tasks']
     hashes(tasks)
-    frozen = output / "inputs"
-    freeze_guidance(source, guidance, frozen / "guidance", study.get("guidance_ref"))
-    if not (frozen / "guidance" / fragment).is_file():
-        raise ValueError("fragment must name a file in guidance_dir at the selected ref")
+    frozen = output / 'inputs'
+    fragment = study.get('fragment')
+    if not stock:
+        guidance = (source / study['guidance_dir']).resolve()
+        if Path(fragment).name != fragment or not fragment.endswith('.md'):
+            raise ValueError('fragment must name a file in guidance_dir')
+        freeze_guidance(source, guidance, frozen / 'guidance', study.get('guidance_ref'))
+        if not (frozen / 'guidance' / fragment).is_file():
+            raise ValueError('fragment must name a file in guidance_dir at the selected ref')
     if "template" in study:
         template = source / study["template"]
         hashes(template)
@@ -148,7 +158,10 @@ def stage(study_file, output, model, trials, *, conditions=("current", "without"
             shutil.copy2(asset_source, target)
     hashes(frozen)
     assembler = frozen / "assemble-guidance"
-    current = compile_guidance(frozen / "guidance", output / "current.md", assembler)
+    if stock:
+        (output / 'stock.md').write_text('')
+    else:
+        current = compile_guidance(frozen / 'guidance', output / 'current.md', assembler)
     skill_header = None
     header = None
     if install_target != 'AGENTS.md':
@@ -281,9 +294,38 @@ def terminal_tool_turn(message, tail):
             and set(calls) == set(results))
 
 
+def evidence_root_exists(root):
+    if root.is_symlink() or root.parent.is_symlink():
+        raise ValueError(f'Unsafe evidence path: {root}')
+    try:
+        root.lstat()
+    except FileNotFoundError:
+        return False  # Harbor may not have started yet.
+    return True
+
+
+def evidence_files(root):
+    if not evidence_root_exists(root):
+        return []
+    files = []
+    pending = [root]
+    while pending:
+        with os.scandir(pending.pop()) as entries:
+            for entry in entries:
+                if entry.is_dir(follow_symlinks=False):
+                    pending.append(entry.path)
+                elif entry.is_file(follow_symlinks=False):
+                    files.append(Path(entry.path))
+                else:
+                    raise ValueError(f'Unsafe evidence path: {entry.path}')
+    return files
+
+
 def collect(job, row, image_pins=None, sidecar=None):
     results = []
-    for file in job.rglob("result.json"):
+    for file in evidence_files(job):
+        if file.name != 'result.json':
+            continue
         result = json.loads(file.read_text())
         if "task_name" in result:
             results.append((file, result))
@@ -323,6 +365,16 @@ def collect(job, row, image_pins=None, sidecar=None):
     if any(value is None for value in usage.values()):
         raise ValueError("Incomplete native agent usage")
     extra = {}
+    if row.get('condition') == 'stock':
+        manifest = json.loads((job.parent.parent / 'manifest.json').read_text())
+        proof = json.loads((file.parent / 'agent/native-resources.json').read_text())
+        if (proof.get('contexts') != [] or proof.get('skills') != []
+                or proof.get('thinking') != manifest['thinking']):
+            raise ValueError('Stock startup differs from the plan')
+        for _, message in messages:
+            model = f"{message.get('provider')}/{message.get('model')}"
+            if model != manifest['model'] or message.get('thinkingLevel') != manifest['thinking']:
+                raise ValueError('Stock model or effort differs from the plan')
     if 'block' in row:
         from evals.runner.native_evidence import cost_result, suite_trial
         manifest = json.loads((job.parent.parent / 'manifest.json').read_text())
@@ -383,23 +435,34 @@ def audit_recovery_origin(output):
             raise ValueError('Recovery origin evidence changed: ' + name)
 
 
+def run_evidence(output):
+    files = evidence_files(output / 'jobs')
+    files.extend(evidence_files(output / 'calibration-evidence'))
+    builds = output / 'image-builds'
+    files.extend(path for path in evidence_files(builds)
+                 if path.parent == builds and path.name.endswith('.log'))
+    names = {'manifest.json', 'report.json', 'summary.json', 'setup-recovery.json',
+             'approved-manifest.json', 'approved-restrictions.json', 'runtime-build.log',
+             'profile-build.log', 'sidecar-build.log', 'calibration.json', 'approval.json'}
+    for path in output.iterdir():
+        if path.name in names or path.name == 'receipts.json' or path.match('before-setup-recovery-*.json'):
+            if not stat.S_ISREG(path.lstat().st_mode):
+                raise ValueError(f'Unsafe evidence path: {path}')
+            if path.name != 'receipts.json':
+                files.append(path)
+    return sorted(files)
+
+
 def seal(output):
+    files = run_evidence(output)
     audit_recovery_origin(output)
-    files = [output / "manifest.json", output / "report.json", output / "summary.json"]
-    files += [output / 'setup-recovery.json']
-    files += sorted(output.glob('before-setup-recovery-*.json'))
-    files += sorted((output / "jobs").rglob("*")) if (output / "jobs").exists() else []
-    files += sorted((output / "image-builds").glob("*.log"))
-    files += sorted((output / 'calibration-evidence').rglob('*'))
-    files += [output / 'approved-manifest.json', output / 'approved-restrictions.json']
-    files += [output / name for name in ("runtime-build.log", "profile-build.log", "sidecar-build.log",
-                                        "calibration.json", "approval.json")]
-    save(output / "receipts.json", {str(file.relative_to(output)): digest(file)
-         for file in files if file.is_file()})
+    save(output / 'receipts.json', {str(path.relative_to(output)): digest(path) for path in files})
 
 
 def audit(output):
     output = output.resolve()
+    # A failed seal leaves the prior receipts. Diagnose unsafe paths before reading them.
+    run_evidence(output)
     audit_recovery_origin(output)
     receipts = json.loads((output / "receipts.json").read_text())
     for name, expected in receipts.items():
@@ -619,7 +682,7 @@ def main():
     parser.add_argument("--trials", type=int)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--live", action="store_true")
-    parser.add_argument("--conditions", nargs="+", choices=("current", "without", "empty"))
+    parser.add_argument("--conditions", nargs="+", choices=("current", "without", "empty", "stock"))
     parser.add_argument("--thinking", choices=("medium", "xhigh"))
     parser.add_argument("--max-turns", type=int)
     args = parser.parse_args()
@@ -661,6 +724,8 @@ def main():
         parser.error('Approval is only accepted with --execute')
     if not args.model or not args.output:
         parser.error('Supply --model and --output')
+    if not args.study and 'stock' in (args.conditions or ()):
+        parser.error('Stock requires --study')
     if not args.study and (args.live or not args.source_ref or args.thinking is None):
         parser.error('Stage with --source-ref and --thinking; live suites require frozen --execute')
     if args.study and (args.source_ref or args.pilot or args.profile):
@@ -708,8 +773,28 @@ def run_harbor(command, env, log, *, timeout=1800):
             raise subprocess.CalledProcessError(status, command)
 
 
+def project_records(job):
+    # Only the trial root is trusted. Broken worker logs must not block teardown.
+    if not evidence_root_exists(job):
+        return
+    for trial in job.iterdir():
+        if trial.is_symlink():
+            raise ValueError(f'Unsafe evidence path: {trial}')
+        if not trial.is_dir():
+            continue
+        for role in IMAGE_POLICIES:
+            record = trial / f'{role}-compose-project.json'
+            try:
+                mode = record.lstat().st_mode
+            except FileNotFoundError:
+                continue
+            if not stat.S_ISREG(mode):
+                raise ValueError(f'Unsafe evidence path: {record}')
+            yield record
+
+
 def stop_trial_containers(job, env):
-    for record in sorted(job.glob('*/*-compose-project.json')):
+    for record in sorted(project_records(job)):
         project = json.loads(record.read_text())
         if not isinstance(project, str) or not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', project):
             raise ValueError('Invalid recorded Compose project')
@@ -767,6 +852,8 @@ def execute(output, manifest, *, build=True):
             config = output / 'trial-config.json'
             save(config, trial_config(output, manifest, row))
             env['EVAL_SUITE_CONFIG'] = str(config)
+        elif row['condition'] == 'stock':
+            env['EVAL_STOCK'] = manifest['thinking']
         else:
             env["EVAL_GUIDANCE_FILE"] = str(output / (row["condition"] + ".md"))
             env["EVAL_GUIDANCE_TARGET"] = manifest["guidance_target"]
