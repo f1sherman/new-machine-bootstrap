@@ -134,13 +134,9 @@ PR against its expected base and current head. Use fresh provider evidence:
 checks pass, required approvals are present, no review feedback remains
 unresolved and there are no conflicts. Read all pages of results.
 
-- GitHub: use `gh pr view`, `gh pr checks` and GraphQL
-  `reviewThreads(first: 100, after: $cursor) { pageInfo { hasNextPage endCursor }
-  nodes { isResolved } }`. Pass `endCursor` as the next cursor until
-  `hasNextPage` is false. The CLI summaries omit thread resolution.
-- Other providers (e.g. Forgejo): use the repository's provider helpers or
-  authenticated API for PR state, head commit statuses, reviews and comment
-  threads. Check the provider's resolution evidence, not just comment counts.
+Use the repository's provider helpers or authenticated API for PR state,
+head commit statuses, reviews and comment threads. Verify each thread's
+resolution directly. A PR summary or comment count is not enough.
 
 If the head changes, repeat verification. Report missing or inconclusive
 evidence as a blocker, never as ready.
