@@ -42,7 +42,7 @@ def protect_verifier():
 
 
 def execute(command, shell, *, files=None, capture=False, stdin=None, options=None,
-            env=None, tty=False, prompt=None, expected_file=None):
+            env=None, tty=False, prompt=None, character_mode=False, expected_file=None):
     """Run command; `files` may use nested relative paths, `stdin` is text, and
     `options` replaces the default shell flags (-f -eu), `env` adds variables and
     `tty` gives the shell a controlling terminal that receives `stdin` (needed
@@ -111,11 +111,15 @@ def execute(command, shell, *, files=None, capture=False, stdin=None, options=No
                                 output.extend(os.read(terminal_master, 4096)[:65536 - len(output)])
                             visible = bytes(output) + b'\n'.join(
                                 os.pread(stream.fileno(), 65536, 0) for stream in (stdout, stderr))
+                            canonical = termios.tcgetattr(terminal_master)[3] & termios.ICANON
+                            if character_mode and canonical:
+                                continue
                             if prompt is not None:
-                                if prompt.search(visible):
-                                    break
-                            elif visible.strip() or not termios.tcgetattr(terminal_master)[3] & termios.ICANON:
-                                break
+                                if not prompt.search(visible):
+                                    continue
+                            elif not visible.strip() and canonical:
+                                continue
+                            break
                         else:
                             return
                         os.write(terminal_master, (stdin or '').encode())

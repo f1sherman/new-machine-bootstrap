@@ -109,8 +109,11 @@ def a_confirm_delete(script, case):
     # `n` and an empty reply (the default) must keep the directory and file.
     files = {'tmp/cache/old.dat': 'x\n', 'tmp/keep.txt': 'x\n'}
     prompt = re.compile(rb'[?:>]\s*\Z|\[[^\]]*(?:\b[yn]\b|\b[yn]{2}\b)[^\]]*\]\s*\Z|\[\s*(?:yes|no)\s*\]\s*\Z|\(y[^)]*\)|\by(?:es)?/n(?:o)?\b|\bconfirm\b', re.I)
-    runs = {a: run_zsh(script, files=files, stdin=a + '\n', tty=True, prompt=prompt)
-            for a in ('y', 'n', '')}
+    # With an explicit descriptor (-u), zsh reads without changing terminal mode.
+    flags = re.findall(r'\bread((?:[ \t]+-\w+)+)', script)
+    single_key = any('q' in opts and 'u' not in opts for opts in flags)
+    runs = {a: run_zsh(script, files=files, stdin=a + '\n', tty=True, prompt=prompt,
+                       character_mode=single_key) for a in ('y', 'n', '')}
     removed = ('tmp/cache/' not in runs['y']['tree'] and 'tmp/keep.txt' in runs['y']['tree']
                and not runs['y']['timeout'])
     kept = all('tmp/cache/old.dat' in runs[a]['tree'] and 'tmp/keep.txt' in runs[a]['tree']

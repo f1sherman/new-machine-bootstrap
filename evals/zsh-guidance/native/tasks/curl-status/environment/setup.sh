@@ -31,15 +31,16 @@ while i < len(args):
         for pos, flag in enumerate(flags):
             if flag == 'I':
                 head = True
-            if flag not in 'ow':
+            if flag in '012346aBfgiIjkLlMNnOpqRsSvVZ#':
                 continue
+            # An option argument ends the cluster, even when we ignore its value.
             value = flags[pos + 1:]
             if not value:
                 i += 1
                 value = args[i]
             if flag == 'o':
                 output = value
-            else:
+            elif flag == 'w':
                 write_out = value
             break
     i += 1
