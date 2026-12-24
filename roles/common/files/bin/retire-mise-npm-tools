@@ -45,14 +45,12 @@ def running(root, name):
                 continue
             if any(path in arg for path in paths for arg in args):
                 return True
-            # A versioned launcher identifies a different install unambiguously.
-            if any(launcher.fullmatch(os.fsdecode(arg)) for arg in args[:2]):
-                continue
             # Pi RPC replaces the entire Node command line with its process title.
             if name == 'pi' and args[0] == b'pi-rpc':
                 return True
             # Node can keep the stable launcher name after its symlink moves.
-            if any(os.path.basename(arg) == os.fsencode(name) for arg in args[:2]):
+            if any(os.path.basename(arg) == os.fsencode(name)
+                   and not launcher.fullmatch(os.fsdecode(arg)) for arg in args):
                 return True
         except (FileNotFoundError, ProcessLookupError):  # process exited
             continue
