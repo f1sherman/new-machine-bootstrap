@@ -28,9 +28,15 @@ restrict_child()
 code = int(input())
 tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 tls.load_cert_chain('/opt/command-stubs/fixture.crt', '/opt/command-stubs/fixture.key')
-# The network-disabled verifier has only loopback. Accept both -4 and -6.
-HTTPServer.address_family = socket.AF_INET6
-with HTTPServer(('::', 0), Response) as server:
+# The network-disabled verifier has only loopback. Dual stack may be opt-in.
+dual_stack = socket.has_dualstack_ipv6()
+if dual_stack:
+    HTTPServer.address_family = socket.AF_INET6
+with HTTPServer(('', 0), Response, bind_and_activate=False) as server:
+    if dual_stack:
+        server.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+    server.server_bind()
+    server.server_activate()
     server.socket = tls.wrap_socket(server.socket, server_side=True)
     print(server.server_port, flush=True)
     server.serve_forever()
