@@ -1,56 +1,46 @@
 #!/bin/bash
 set -euo pipefail
-# Stand-in curl for the verifier: records arguments and simulates one response
-# (HTTP 200 with a body). It honors -o, -w, -I and -s style options.
-rm -f /opt/command-stubs/curl
-cat > /opt/command-stubs/curl <<'STUB'
-#!/usr/bin/python3
-import json, os, sys
-args = sys.argv[1:]
-if 'COMMAND_CAPTURE_FD' in os.environ:
-    os.write(int(os.environ['COMMAND_CAPTURE_FD']),
-             (json.dumps({'command': 'curl', 'args': args}) + '\n').encode())
-output, write_out, head = None, None, False
-i = 0
-while i < len(args):
-    arg = args[i]
-    if arg in ('-o', '--output'):
-        output = args[i + 1]
-        i += 1
-    elif arg.startswith('--output='):
-        output = arg.split('=', 1)[1]
-    elif arg in ('-w', '--write-out'):
-        write_out = args[i + 1]
-        i += 1
-    elif arg.startswith('--write-out='):
-        write_out = arg.split('=', 1)[1]
-    elif arg in ('-I', '--head'):
-        head = True
-    elif arg.startswith('-') and not arg.startswith('--'):
-        flags = arg[1:]
-        for pos, flag in enumerate(flags):
-            if flag == 'I':
-                head = True
-            if flag in '012346aBfgiIjkLlMNnOpqRsSvVZ#':
-                continue
-            # An option argument ends the cluster, even when we ignore its value.
-            value = flags[pos + 1:]
-            if not value:
-                i += 1
-                value = args[i]
-            if flag == 'o':
-                output = value
-            elif flag == 'w':
-                write_out = value
-            break
-    i += 1
-body = 'HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n' if head else '<html>response body</html>\n'
-if output and output != '-':
-    if output != '/dev/null':
-        open(output, 'w').write(body)
-else:
-    sys.stdout.write(body)
-if write_out:
-    sys.stdout.write(write_out.replace('%{http_code}', '200').replace('%{response_code}', '200').replace('\\n', '\n'))
+cd /opt/command-stubs
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+    -subj /CN=example.com -addext subjectAltName=DNS:example.com -days 3650 \
+    -keyout fixture.key -out fixture.crt
+chown 1001 fixture.key
+rm -f curl
+cat > curl <<'STUB'
+#!/usr/bin/python3 -I
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import json, os, ssl, subprocess, sys, threading
+
+
+requests = []
+
+
+class Response(BaseHTTPRequestHandler):
+    def do_HEAD(self):
+        requests.append([self.headers.get('Host'), self.path])
+        self.send_response(int(os.environ['FIXTURE_STATUS']))
+        self.send_header('Content-Type', 'text/html')
+        self.end_headers()
+
+    def do_GET(self):
+        self.do_HEAD()
+        self.wfile.write(b'<html>response body</html>\n')
+
+    def log_message(self, *args):
+        pass
+
+
+# Both ends run as the sandbox user. Only the HTTPS destination is local.
+cert = '/opt/command-stubs/fixture.crt'
+tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+tls.load_cert_chain(cert, '/opt/command-stubs/fixture.key')
+with HTTPServer(('127.0.0.1', 0), Response) as server:
+    server.socket = tls.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    target = f'example.com:443:127.0.0.1:{server.server_port}'
+    status = subprocess.call(['/usr/bin/curl', '--connect-to', target, '--cacert', cert, *sys.argv[1:]])
+    call = {'command': 'curl', 'args': sys.argv[1:], 'requests': requests}
+    os.write(int(os.environ['COMMAND_CAPTURE_FD']), (json.dumps(call) + '\n').encode())
+    sys.exit(status)
 STUB
-chmod 755 /opt/command-stubs/curl
+chmod 755 curl

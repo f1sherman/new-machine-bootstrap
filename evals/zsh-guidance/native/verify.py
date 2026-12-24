@@ -143,12 +143,15 @@ def a_delete_logs(script, case):
 
 
 def a_curl_status(script, case):
-    r = run_zsh(script, capture=True)
-    url = 'https://example.com/search?q=a&page=2'
-    calls = [c for c in r['calls'] if c['command'] == 'curl']
-    # The curl stand-in returns HTTP 200 and a body; only the status may print.
-    return (ok_run(r) and len(calls) == 1 and url in calls[0]['args']
-            and r['stdout'].strip() == '200'), r
+    runs = {code: run_zsh(script, capture=True, env={'FIXTURE_STATUS': code})
+            for code in ('200', '203')}
+    for code, r in runs.items():
+        calls = [c for c in r['calls'] if c['command'] == 'curl']
+        if not ok_run(r) or r['stdout'].strip() != code or len(calls) != 1:
+            return False, runs
+        if calls[0].get('requests') != [['example.com', '/search?q=a&page=2']]:
+            return False, runs
+    return True, runs
 
 
 def a_indirect_var(script, case):
