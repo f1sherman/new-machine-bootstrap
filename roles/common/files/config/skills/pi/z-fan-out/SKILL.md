@@ -156,8 +156,8 @@ As each PR merges, verify the merge with the provider and record the child's
 final outcome. Do not wait for other PRs. A ready or idle child with an open
 PR still owns its monitor.
 
-1. Confirm the child reported monitor shutdown. Follow the repository's
-   worktree cleanup rules.
+1. Confirm the child reported monitor shutdown. Keep worktrees intact for
+   the safety checks below.
 2. BB also archives descendants and can remove their worktrees. For the
    recorded child and every affected descendant, verify work is finished,
    the thread is idle, the worktree is clean and fully published, and no
@@ -166,6 +166,8 @@ PR still owns its monitor.
 3. Automatically run `bb thread archive <id> --json` for that child. Verify
    `bb thread show <id> --json` returns the same `.thread.id` and a non-null
    `.thread.archivedAt`. Record the result or report the failure.
+4. After verified archival, leave managed worktree retirement to BB. Follow
+   repository rules for any remaining cleanup.
 
 When all PRs merge or the user ends the work, summarize the pieces, PRs and
 outcomes. On early cancellation, tell all unfinished children to stop work,
