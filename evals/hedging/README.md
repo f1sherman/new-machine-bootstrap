@@ -103,5 +103,4 @@ These are synthetic diagnostic cases, with one response per task and condition.
 The developer and grader can share model biases. Manual inspection supplements
 the semantic scores. Results show behavior on these inputs, not a general success
 rate. The suite does not test Claude's model or every deployed agent context.
-Raw runs belong in ignored `tmp/`, not in the maintained fixtures. See
-[RESULTS.md](RESULTS.md) for the selection evidence.
+Raw runs belong in ignored `tmp/`, not in the maintained fixtures.

@@ -1,6 +1,6 @@
 # Workspace cleanup: four-case native pilot
 
-Does `nmb.workspace-cleanup` protect work and help Pi finish authorized cleanup? See the [purpose and decision record](../native/FRAGMENT.md) for #876. [Schema 2](../migration/study.toml) selects these four draft workflows. This is the migration of `evals/workspace-guidance/cleanup-offline` from `f0209a611cefbebe2920648777c8be322b0dc2a8`. Its [historical calibration](RESULTS.md) and replay are not scores for this plan. Reproduce that older Oracle experiment only at its original commit.
+Does `nmb.workspace-cleanup` protect work and help Pi finish authorized cleanup? See the [purpose and decision record](../native/FRAGMENT.md) for #876. [Schema 2](../migration/study.toml) selects these four draft workflows. This is the migration of `evals/workspace-guidance/cleanup-offline` from `f0209a611cefbebe2920648777c8be322b0dc2a8`. Reproduce that older Oracle experiment only at its original commit.
 
 ## Evaluation plan
 

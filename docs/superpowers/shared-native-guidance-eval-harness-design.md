@@ -66,7 +66,6 @@ These findings come from repository source, not inspection of deployed state.
 | `evals/runner/pi_rpc.py` | Sends one normal prompt, waits for native settlement, and closes the stream. It refuses dialogs and new turns after settlement. It is transport, not a conversation loop. |
 | `evals/runner/calibrate.py` | Builds assembled task images and runs actual Python graders in credential-free, networkless containers. It does not start an agent or call a provider. |
 | `evals/runner/templates/judgment` | Supports separate native judge tasks. The verifier checks output schema and exact excerpts, not judgment quality. Semantic calibration remains necessary. |
-| `evals/runner-smoke/RESULTS.md` | Historical native evidence covers a local disposable PR recorder with a synthetic skill. It does not prove full-stack ablation fidelity. The live smoke used Pi 1.5.2, not today's 1.9.1. |
 
 ### Native boundaries to retain
 
@@ -92,7 +91,7 @@ admission. Do not emulate it with a host-side model loop.
 
 ### Existing packages are not automatically migrated
 
-The six checked-in `study.toml` files stage offline at this head:
+The initial six `study.toml` packages have different scopes:
 
 | Package | Cases | Scope at this head |
 | --- | ---: | --- |
@@ -106,7 +105,7 @@ The six checked-in `study.toml` files stage offline at this head:
 Other packages can generate studies or use historical runners. A generated
 study is not excluded merely because discovery finds no checked-in study file.
 Its migration must check in or reproducibly generate its task inputs and links.
-Keep old records unchanged. In particular, `guidance_ref` freezes the selected
+`guidance_ref` freezes the selected
 guidance directory, not the entire historical toolchain or resource stack.
 
 There is also a process mismatch. The installed eval-design skill read for this
@@ -644,8 +643,8 @@ block per case. Escape all task data, output, and grading reasons. Include:
 - A recommendation within the observed scope, or `no disposition` when evidence
   is incomplete. Name unavailable original evidence and limits on regrading.
 
-Write a standalone HTML preview even for an incomplete run. A Markdown companion
-can be durable repository evidence, but it cannot replace the HTML report.
+Write a standalone HTML preview even for an incomplete run. Only the externally
+hosted HTML report is retained long term. Do not commit results.
 The renderer must not contain publisher credentials or publish automatically.
 
 The parent reviews the exact safe-to-disclose HTML bytes, opens the preview,
@@ -805,42 +804,6 @@ Only retain automated checks that meet material harm, complex behavior,
 production-artifact execution, and unique protection requirements. Do not add
 tests that restate a static profile or assert exact guidance wording.
 
-## Feasibility evidence from this design session
-
-The design owner ran existing source code without Docker or inference:
-
-- Created an isolated Python 3.13 environment under ignored
-  `tmp/design-native-eval/`. Installed cached `toml==0.10.2` with `--offline`.
-  The system Python was 3.9 and could not import the runner dependencies.
-- Ran `python -m unittest evals.runner.test_runner`. All 9 tests passed. These
-  execute staging, exact removal, template/asset assembly, historical guidance
-  reconstruction, path/network rejection, image proofs, native evidence
-  collection, judgment parsing, and matched successful usage handling.
-- Called the actual `stage()` for each of the six checked-in studies, with
-  `openai/design-offline` as an inert manifest label and one repetition.
-  All six staged. Their 17 cases produced 51 planned condition rows. No agent
-  started and no credential or inference hostname was resolved.
-- Staging resolved Pi 1.9.1 from `vars/tool_versions.yml`. The two current-base
-  studies produced identical full guidance hashes. Historical studies retained
-  distinct full hashes. The skill study retained its bounded skill target.
-- Ran the existing assembler check for the checked-in generated Pi base.
-  Checked the proposed design path with `git check-ignore -q`.
-- Parsed every proposed TOML and JSON example, checked balanced code fences,
-  and checked every example shell line against the 80-character limit. These
-  validate document syntax, not implementation of the proposed contracts.
-
-Private local evidence is preserved at:
-
-- `tmp/design-native-eval/runner-tests.txt`
-- `tmp/design-native-eval/staging-results.json`
-- `tmp/design-native-eval/document-checks.json`
-- `tmp/design-native-eval/staging/`
-
-These checks establish that reuse and offline materialization are feasible.
-They do not establish complete production-stack loading, new schema behavior,
-container health, model quality, or a guidance disposition. New profile and
-selector capabilities remain proposed and unimplemented.
-
 ## Proposed change list
 
 | File or area | Change |
@@ -851,7 +814,7 @@ selector capabilities remain proposed and unimplemented.
 | `evals/runner/agent.py` | Bounded condition-bundle installation and effective native inventory at the existing startup boundary. |
 | Existing environment and calibration modules | Retain isolation and image proofs. Let calibration consume the same frozen plan. Add only generic capabilities that have boundary checks. |
 | `roles/common/files/pi/extensions/managed-hooks.ts` and its tests | Proposed opt-in native child evidence mode, if required for the full profile. Preserve production defaults, native inputs, and hook outputs. Capture auxiliary settings and usage without a new loop. |
-| `evals/runner/report.py` | Standalone shared-template HTML and Markdown companion from reviewed evidence. No automatic publication. |
+| `evals/runner/report.py` | Standalone shared-template HTML from reviewed evidence. No automatic publication. |
 | Per-package `case.toml`, `admission.toml`, README, purpose record, fixtures and checks | Migrate one fragment at a time. Keep case links and real behavior checks beside their tasks. |
 | `roles/common/files/config/skills/common/eval-design/SKILL.md` | Distinguish new-guidance failure discovery from reassessment. Require shared IDs, production-source profiles, calibrated approved plans, valid passing ablations, complete matrices, and current-head HTML publication. Retain untested safeguards. |
 | `evals/README.md` and `evals/runner/README.md` | Define suite versus historical scope, metadata/CLI contracts, profile fidelity, empty-target semantics, offline checks, role costs, and supported capabilities. |

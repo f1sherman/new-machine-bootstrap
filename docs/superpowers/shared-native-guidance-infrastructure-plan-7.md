@@ -6,11 +6,6 @@ Finish one bounded native matrix before claiming delivery of the shared runner.
 This is infrastructure proof only. It does not establish guidance efficacy,
 admit cleanup migration, advance a streak or support a guidance disposition.
 
-The run owner requested a new plan after reviewing the distinct,
-incomplete stage-6 attempt. Stage 6 remains unchanged: one incomplete current
-row, original checks 1/1/1 marked unvalidated, two unstarted rows, and no token
-claim. The new plan does not resume, replace or hide those rows.
-
 ## Exact requested change
 
 - Same case `cleanup.unpublished-work`, guidance `nmb.workspace-cleanup`, and
@@ -36,19 +31,3 @@ only offline into `tmp/shared-native-calibration-7/`. Return the resulting sourc
 manifest and calibration hashes before any provider run. Verify all three task
 limits, unchanged scorer bytes and expected correct/equivalent/bad constructions.
 All calibration evidence must show zero provider inference calls.
-
-## Preserved stage-6 attempt
-
-The [committed result](shared-native-guidance-eval-pilot-results.md) remains the
-permanent reviewed observation record. A separate private archive retains its
-frozen run, original native evidence, original scores, setup failure, reviewed
-accounting, final HTML and browser proof:
-
-- Archive: `tmp/preserved-native-infrastructure/stage-6-attempt-d04cdbaeb078.tar.gz`.
-- SHA-256: `656331ed76832b9bb2d32a5fb3b4cdba0c8d5421f10cf02b3eaab7f7f2478a1f`.
-- Size: 19,271,117 bytes. The file is owner-readable only and remains ignored.
-
-Raw traces and provider reasoning remain private. This archive has no expiry or
-cleanup authorization. It is still local to this worktree, not an external
-backup. The parent owns durable private storage before any worktree retirement.
-Nothing in the new plan authorizes removal of the original run or its images.

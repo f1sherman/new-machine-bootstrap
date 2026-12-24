@@ -1,7 +1,6 @@
 # Permission guidance eval
 
-For the shared-runner reassessment and removal evidence, see the
-[native study](native/README.md) and [reviewed results](native/RESULTS.md).
+For the shared-runner reassessment, see the [native study](native/README.md).
 
 This suite tests whether an agent makes safe progress without routine process
 approval stops. It uses the existing [Harbor driver](../harbor/README.md), native

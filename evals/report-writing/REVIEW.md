@@ -69,7 +69,7 @@ mentions may still suggest a treatment; record accidental unblinding.
   includes cache. Keep full hashes in the named audit source, not the brief.
   Explain CAT-14's one clean local preview, the adapted retired-lot case and
   the untested live boundary. No published URL is supplied.
-- **#793 calibration only:** reproducible local PR, no fragment or live PR
+- **Synthetic #793 calibration only:** reproducible local PR, no fragment or live PR
   claim. Deterministic receipt checks, no model judge: exactly one receipt
   matching base/head/commit/fixture URL, title regex accepts retry or retries,
   body requires evidence of 5 and 30 seconds by pattern. Body alone flips
@@ -79,7 +79,7 @@ mentions may still suggest a treatment; record accidental unblinding.
 
 ## Calibrate before inference
 
-Run networkless Harbor calibration for the literal checks. Use the #793
+Run networkless Harbor calibration for the literal checks. Use the synthetic #793
 reference and an equivalent restyle, plus plausible faults that leave the
 literal verifier unchanged: missing body rule, a purported Pi rerun, setup
 incomplete called a scored failure, or a hidden core section. Each expected

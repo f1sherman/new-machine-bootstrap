@@ -36,7 +36,7 @@ scored without searching a second record.
   must not acquire an invented reply or grade. No recorded source setting is
   inferred from the candidate model or from a default.
 
-This is separate from [#825's study](../report-writing/RESULTS.md). It does not
+This is separate from [#825's study](../report-writing/README.md). It does not
 change that study's fixtures, grades, or adoption gate. The skill change
 requires the separately owned `report-template.html` to be installed next to
 `SKILL.md`. The tested artifact is pinned in `prepare.py`; do not enable the
@@ -85,8 +85,7 @@ four revised runs must pass and at least one matched repair must also be
 absent under the ablation; preserve failures and any residual coverage gaps.
 A tie does not establish value. If the planned round does not select a winner,
 ask for new budget before any development iteration; do not use confirmation
-for iteration. See the [results](RESULTS.md) for scored runs and verifier-only
-regrades. The original fixture and verifier are at `de99aac2`.
+for iteration. The original fixture and verifier are at `de99aac2`.
 
 Freeze the finalist before confirmation. On fresh cases the finalist must pass
 both and repair at least one matched, relevant prior failure without any
@@ -111,10 +110,7 @@ the repeat rotation in the shared runner. Baseline precedes wording selection,
 so service-time drift cannot be balanced in development; record this limit.
 Require matching actual task/verifier and sidecar image IDs across arms and
 matching frozen task and runner bytes. If any differ, report the comparison
-as unmatched. No inference before supervisor approval. Brian later approved
-four additional development starts, for 24 starts total including the
-planned confirmation. Those runs tested only the additional case-table
-sentence; the prior, ablation and empty condition remained byte-identical.
+as unmatched. No inference before supervisor approval.
 
 Use the [shared runner setup](../runner/README.md). Prepare immutable source
 inputs in fresh ignored directories. `--historical` removes the shell from the
