@@ -33,8 +33,9 @@ agents or Pi subagents.
      ordered way;
    - have a check that proves it is done.
 3. Mark dependencies. A piece that needs another piece's code is a stacked
-   piece. Base it on that branch only if the PR and monitor workflows support
-   stacks. Otherwise schedule it after the base merges, on the main branch.
+   piece. If both workflows support stacks, wait for the base branch and
+   start the child from it. Otherwise wait for the base PR to merge and
+   start the child from the main branch.
 4. Size each piece for human review: about 200 lines of non-test,
    non-documentation change. Split a larger piece further. Tests and docs
    for a piece go in that piece's PR and do not count toward the 200 lines.
@@ -136,8 +137,8 @@ unresolved and there are no conflicts. Read all pages of results.
 
 - GitHub: use `gh pr view`, `gh pr checks` and GraphQL
   `reviewThreads(first: 100, after: $cursor) { pageInfo { hasNextPage endCursor }
-  nodes { isResolved } }` until `hasNextPage` is false. The CLI summaries omit
-  thread resolution.
+  nodes { isResolved } }`. Pass `endCursor` as the next cursor until
+  `hasNextPage` is false. The CLI summaries omit thread resolution.
 - Other providers (e.g. Forgejo): use the repository's provider helpers or
   authenticated API for PR state, head commit statuses, reviews and comment
   threads. Check the provider's resolution evidence, not just comment counts.
