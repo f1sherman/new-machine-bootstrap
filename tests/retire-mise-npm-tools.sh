@@ -78,7 +78,14 @@ test -x "$pi_root/0.5.0/bin/pi"
 kill "$rpc_pid"
 (cd "$pi_root/0.6.0" && exec /bin/sleep 120) &
 cwd_pid=$!
+printf 'import time\ntime.sleep(120)\n' >"$root/0.6.0/bin/worker.py"
+ln -s "$root/0.6.0/bin/worker.py" /alias.py
+python3 /alias.py &
+alias_pid=$!
 upgrade 7
+kill -0 "$alias_pid"
+test -f /alias.py
+kill "$alias_pid"
 kill -0 "$cwd_pid"
 test -x "$pi_root/0.6.0/bin/pi"
 kill "$cwd_pid"

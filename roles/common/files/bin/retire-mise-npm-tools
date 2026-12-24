@@ -32,7 +32,7 @@ def mise(*args):
 def running(root, name):
     # npm launchers can run under Node or point into a shared package store.
     package = root / 'node_modules' / TOOLS[name][0][4:]
-    paths = [os.fsencode(path) + b'/' for path in (root, package.resolve())]
+    paths = tuple(os.fsencode(path) + b'/' for path in (root, package.resolve()))
     launcher = re.compile(re.escape(str(root.parent)) + rf'/{RELEASE.pattern}/(?:bin|node_modules/\.bin)/{name}')
     for proc in Path('/proc').iterdir():
         if not proc.name.isdecimal():
@@ -43,10 +43,15 @@ def running(root, name):
             args = (proc / 'cmdline').read_bytes().split(b'\0')
             if not args[0]:
                 continue
-            # Relative script arguments resolve from the process working directory.
+            # Check both the original path and the destination of launcher links.
             cwd = os.fsencode(os.readlink(proc / 'cwd')) + b'/'
-            scripts = [os.path.normpath(os.path.join(cwd, arg)) for arg in args if b'/' in arg]
-            if any(cwd.startswith(path) or any(path in script for script in scripts) for path in paths):
+            exe = os.fsencode(os.readlink(proc / 'exe'))
+            if cwd.startswith(paths) or exe.startswith(paths):
+                return True
+            scripts = [os.path.join(cwd, arg) for arg in args if b'/' in arg]
+            if any(path in os.path.normpath(arg) for arg in scripts for path in paths):
+                return True
+            if any(os.path.realpath(arg).startswith(paths) for arg in scripts):
                 return True
             # Pi RPC replaces the entire Node command line with its process title.
             if name == 'pi' and args[0] == b'pi-rpc':
