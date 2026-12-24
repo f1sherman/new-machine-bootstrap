@@ -1315,6 +1315,33 @@
   changed_when: common_purge_legacy_pi.stdout.strip() == 'changed'
   when: common_manage_pi_runtime
 
+# Opt in separately. Only claim versions absent before this install. Example:
+# common_mise_npm_rollbacks: {codex: ['0.177.0']}  # explicit recovery exception
+- name: Prepare Linux managed npm retention policy
+  set_fact:
+    common_npm_retention_command:
+      - /usr/bin/python3
+      - '{{ playbook_dir }}/roles/common/files/bin/retire-mise-npm-tools'
+      - '{{ mise_bin }}'
+      - "{{ managed_pins | to_json }}"
+      - "{{ common_mise_npm_rollbacks | default({}) | to_json }}"
+  vars:
+    managed_pins: "{{ {'codex': tool_versions.runtimes.codex} | combine({'pi': tool_versions.runtimes.pi_coding_agent} if common_manage_pi_runtime else {}) }}"
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - common_retire_mise_npm_tools | default(false) | bool
+    - not ansible_check_mode
+
+- name: Identify new managed npm versions before install
+  command:
+    argv: '{{ common_npm_retention_command }}'
+  register: common_new_npm_versions
+  changed_when: false
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - common_retire_mise_npm_tools | default(false) | bool
+    - not ansible_check_mode
+
 - name: Install managed mise npm tools through aube
   command: >-
     {{ mise_bin }} install --yes
@@ -1687,6 +1714,18 @@
     executable: /bin/bash
   changed_when: false
   when: ansible_facts["os_family"] in ["Debian", "Darwin"]
+
+- name: Retire superseded managed npm tools after launcher setup
+  command:
+    argv: '{{ common_npm_retention_command + [common_new_npm_versions.stdout] }}'
+  environment:
+    PATH: "{{ mise_node_global_tools_node_path.stdout }}/bin:{{ ansible_facts['user_dir'] }}/.local/bin:{{ ansible_facts['env']['PATH'] }}"
+  register: common_npm_retirement
+  changed_when: common_npm_retirement.stdout != '' or common_new_npm_versions.stdout != '[]'
+  when:
+    - common_new_npm_versions is defined and common_new_npm_versions is not skipped
+    - common_mise_managed_tool_install_result is succeeded
+    - not ansible_check_mode
 
 - name: Configure managed pi-coding-agent model overrides
   include_tasks:
