@@ -32,10 +32,9 @@ agents or Pi subagents.
    - touch files that no other piece touches, or touch them in a clearly
      ordered way;
    - have a check that proves it is done.
-3. Mark dependencies. A piece that needs another piece's code is a stacked
-   piece. If both workflows support stacks, wait for the base branch and
-   start the child from it. Otherwise wait for the base PR to merge and
-   start the child from the main branch.
+3. Mark dependencies. Stack a dependent piece only if PR creation and
+   monitoring both support stacks. For a stack, wait for the base piece's
+   branch. Otherwise wait for its PR to merge and use the main branch.
 4. Size each piece for human review: about 200 lines of non-test,
    non-documentation change. Split a larger piece further. Tests and docs
    for a piece go in that piece's PR and do not count toward the 200 lines.
@@ -50,7 +49,7 @@ For each piece, run `bb thread spawn` with these options:
 
 - `--parent-self`
 - `--new-environment worktree`
-- `--base-branch <main branch, or the base piece's branch for a stacked piece>`
+- `--base-branch <base piece's branch for a stack; main branch otherwise>`
 - `--title "<short piece name>"`
 - `--prompt-file -` with a quoted heredoc
 
