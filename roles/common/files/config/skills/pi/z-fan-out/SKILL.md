@@ -72,9 +72,9 @@ Each child prompt must be self-contained. Include:
   Keep its ID for cleanup. Report missing monitoring as a blocker. Fix failing
   checks, unresolved review feedback and conflicts within scope;
 - the rule: if the same check still fails after two fix attempts, stop and
-  tell the orchestrator. Also tell it when you are otherwise stuck, and when
-  the PR is green, has no unresolved threads, and has no conflicts. After
-  merge, stop any live monitor through the same workflow, verify shutdown
+  tell the orchestrator. Report other blockers and confirm readiness only
+  after verifying all provider checks in section 5 (include them in the
+  prompt). After merge, stop any live monitor, verify shutdown
   and report the outcome and any unpublished work. Send no other updates;
 - the rule: expect messages from the orchestrator thread, and follow them.
 
@@ -158,11 +158,10 @@ PR still owns its monitor.
 
 1. Confirm the child reported monitor shutdown. Keep worktrees intact for
    the safety checks below.
-2. BB also archives descendants and can remove their worktrees. For the
-   recorded child and every affected descendant, verify work is finished,
-   the thread is idle, the worktree is clean and fully published, and no
-   cleanup hold remains. If any check fails or is uncertain, leave the child
-   unarchived and report the blocker.
+2. BB also archives descendants and can remove worktrees. Verify the recorded
+   child is idle, has no unarchived descendants or cleanup holds, and has a
+   clean, fully published worktree. If any check fails or is uncertain, leave
+   the child unarchived and report the blocker.
 3. Automatically run `bb thread archive <id> --json` for that child. Verify
    `bb thread show <id> --json` returns the same `.thread.id` and a non-null
    `.thread.archivedAt`. Record the result or report the failure.
