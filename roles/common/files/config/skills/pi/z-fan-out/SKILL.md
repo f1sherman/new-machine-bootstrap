@@ -1,6 +1,6 @@
 ---
 name: z-fan-out
-description: Use in BB Pi when the user wants parallel child threads and a parent to verify each outcome and archive finished children, with or without PRs.
+description: Use in BB Pi when the user wants parallel child threads and a parent to verify each outcome and archive finished children.
 ---
 
 # Fan out
