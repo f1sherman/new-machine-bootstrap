@@ -446,15 +446,16 @@ def run_evidence(output):
 
 def seal(output):
     audit_recovery_origin(output)
-    files = [output / "manifest.json", output / "report.json", output / "summary.json"]
-    files += [output / 'setup-recovery.json']
-    files += sorted(path for path in output.iterdir() if path.match('before-setup-recovery-*.json'))
-    files += run_evidence(output)
-    files += [output / 'approved-manifest.json', output / 'approved-restrictions.json']
-    files += [output / name for name in ("runtime-build.log", "profile-build.log", "sidecar-build.log",
-                                        "calibration.json", "approval.json")]
-    save(output / "receipts.json", {str(file.relative_to(output)): digest(file)
-         for file in files if file.is_file()})
+    names = {'manifest.json', 'report.json', 'summary.json', 'setup-recovery.json',
+             'approved-manifest.json', 'approved-restrictions.json', 'runtime-build.log',
+             'profile-build.log', 'sidecar-build.log', 'calibration.json', 'approval.json'}
+    files = run_evidence(output)
+    for path in output.iterdir():
+        if path.name in names or path.match('before-setup-recovery-*.json'):
+            if not stat.S_ISREG(path.lstat().st_mode):
+                raise ValueError(f'Unsafe evidence path: {path}')
+            files.append(path)
+    save(output / 'receipts.json', {str(path.relative_to(output)): digest(path) for path in sorted(files)})
 
 
 def audit(output):

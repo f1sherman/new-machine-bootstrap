@@ -93,13 +93,14 @@ class RunnerTests(unittest.TestCase):
                 hidden = root / path
                 hidden.mkdir(parents=True)
                 (hidden / 'worker.log').write_text('evidence')
-                hidden.chmod(0)
-                try:
-                    with self.assertRaises(PermissionError):
-                        seal(root)
-                    self.assertFalse((root / 'receipts.json').exists())
-                finally:
-                    hidden.chmod(0o700)
+                for mode in (0, 0o400):  # Cannot list, or can list but cannot open files.
+                    hidden.chmod(mode)
+                    try:
+                        with self.assertRaises(PermissionError):
+                            seal(root)
+                        self.assertFalse((root / 'receipts.json').exists())
+                    finally:
+                        hidden.chmod(0o700)
 
     def test_new_packages_and_cases_need_no_runner_changes(self):
         with tempfile.TemporaryDirectory() as folder:
