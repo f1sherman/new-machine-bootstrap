@@ -65,7 +65,10 @@ Each child prompt must be self-contained. Include:
   so it survives archival. Report the result, evidence for each check,
   unpublished work, remaining duties and their owners, even without a PR;
 - repository rules and publication limits. Never merge or enable auto-merge.
-  Stop and report blockers, scope changes or two failed fixes for one check.
+  Stop and report blockers, scope changes or two failed fixes for one check;
+- preserve every worktree for the parent's safety checks, even after merge.
+  Defer cleanup (including `repo-end`) to the parent and BB. Report any
+  conflicting cleanup requirement before proceeding.
 
 For PR work only, include each branch, base, worktree, detected provider and
 repository workflow. Tell the child to:
@@ -94,15 +97,15 @@ is missing and the child is idle with no known wait, ask once for the missing
 result. Evaluate completion after each delivery or handoff (section 6).
 Do not start duplicate monitors or relay routine PR events.
 
-Do not ask a child for status while its PR waits on CI. A status reply wakes
-this thread and invites another request. Send the child one message per issue
+Do not request routine updates while checks run. A status reply wakes this
+thread and invites another request. Send the current owner one message per issue
 with `bb thread tell <id>`. Use `--message-file -` for long text. Do not send
 thanks or acknowledgements.
 
 Keep the big picture. After any event, ask: does this change another piece?
 Examples: an interface renamed, a design decision reversed, a base PR
-rewritten, a scope moved between pieces. If yes, send each affected child a
-message that states what changed and what to change in its approach or PR.
+rewritten, a scope moved between pieces. If yes, tell each affected piece's
+current owner what changed and what to change in the approach or PR.
 If the plan itself is wrong, tell the user and propose a new split before
 you redirect children.
 
