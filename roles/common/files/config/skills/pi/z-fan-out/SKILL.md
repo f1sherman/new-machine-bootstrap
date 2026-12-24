@@ -13,8 +13,13 @@ This thread becomes the orchestrator. It does not implement the pieces.
 Run these checks first. Stop and tell the user if any check fails.
 
 1. `BB_THREAD_ID` is set, and `bb status` shows a current thread.
-2. The harness is Pi. The tool list has `watch_pr` and `create_pull_request`.
-3. The repository is a git repository with a GitHub remote.
+2. The harness is Pi and BB can spawn isolated Pi child threads.
+3. In the Git worktree, read the repository instructions and detect the PR
+   provider from `origin` with the repository's PR workflow (`z-pull-request`
+   uses `~/.local/share/skills/_pr-workflow-common/detect-platform.sh`).
+4. Confirm the workflow can open PRs, monitor them, verify readiness (section 5)
+   and stop monitoring for that provider. Name any missing capability before
+   spawning children. Keep private hosts, URLs and credentials out of public output.
 
 Do not run this skill in any other harness. Do not fall back to shell-launched
 agents or Pi subagents.
@@ -28,7 +33,8 @@ agents or Pi subagents.
      ordered way;
    - have a check that proves it is done.
 3. Mark dependencies. A piece that needs another piece's code is a stacked
-   piece. Start it after its base piece has a branch. Base it on that branch.
+   piece. Base it on that branch only if the PR and monitor workflows support
+   stacks. Otherwise schedule it after the base merges, on the main branch.
 4. Size each piece for human review: about 200 lines of non-test,
    non-documentation change. Split a larger piece further. Tests and docs
    for a piece go in that piece's PR and do not count toward the 200 lines.
@@ -47,8 +53,8 @@ For each piece, run `bb thread spawn` with these options:
 - `--title "<short piece name>"`
 - `--prompt-file -` with a quoted heredoc
 
-Do not set `--provider` or `--model` unless the user asked. The child uses the
-project defaults.
+Do not set `--provider` or `--model` unless the user asked. Confirm the
+selected settings run Pi before spawning.
 
 Each child prompt must be self-contained. Include:
 
@@ -56,13 +62,16 @@ Each child prompt must be self-contained. Include:
 - this piece's scope, and what other pieces own (so the child stays out);
 - the branch name and base branch;
 - the done condition and how to verify it;
-- the rule: follow repository instructions; open a PR when verified; reply
-  with the PR URL;
+- the detected provider and repository workflow. Follow repository instructions
+  and publication gates. After verification, open the PR through that workflow
+  (e.g. `z-pull-request`). Never merge or enable auto-merge;
 - the rule: if blocked, or if the plan looks wrong, stop and say so in the
   final message. Do not guess across piece boundaries;
-- the rule: when the PR opens, send the orchestrator its URL at once. Then call
-  `watch_pr` on it. Fix failing checks, unresolved review threads, and merge
-  conflicts yourself;
+- the rule: send the orchestrator the PR URL as soon as it opens. Verify the
+  workflow's monitor is active for this PR and branch. If needed, start it
+  through the repository's monitoring workflow (e.g. `z-monitor-pr` in BB).
+  Keep its ID for cleanup. Report missing monitoring as a blocker. Fix failing
+  checks, unresolved review feedback and conflicts within scope;
 - the rule: if the same check still fails after two fix attempts, stop and
   tell the orchestrator. Also tell it when you are otherwise stuck, and when
   the PR is green, has no unresolved threads, and has no conflicts. Send no
@@ -78,9 +87,8 @@ Do not block on one child. Use `bb thread list`, `bb thread show <id>`, and
 `bb thread wait <id> --timeout <short>` to check state. Use the wake-ups bb
 sends when a child finishes a turn.
 
-Each child watches its own PR. The child's prompt (section 2) tells it to call
-`watch_pr` on its PR and to fix failing checks, unresolved review feedback, and
-merge conflicts itself. Do not call `watch_pr` here. Do not relay PR events.
+Each child owns its PR monitor and fixes. Do not start a second monitor or
+relay PR events.
 
 When a child reports its PR:
 
@@ -121,13 +129,21 @@ child with `@thread:<id>`. Do not interrupt the user for routine progress.
 
 ## 5. Report merge readiness
 
-A PR is ready when all are true: checks pass, no unresolved review threads,
-no conflicts, and the child confirms it is done. Verify with `gh pr view`,
-`gh pr checks`, and a GraphQL query for
-`reviewThreads(first: 100, after: $cursor) { pageInfo { hasNextPage endCursor }
-nodes { isResolved } }`. Repeat with `after` until `hasNextPage` is false, so
-no page is missed. `gh pr view` and `gh pr checks` do not show thread
-resolution. Do not trust a child's claim alone.
+Require the child's confirmation and independently verify the open, non-draft
+PR against its expected base and current head. Use fresh provider evidence:
+checks pass, required approvals are present, no review feedback remains
+unresolved and there are no conflicts. Read all pages of results.
+
+- GitHub: use `gh pr view`, `gh pr checks` and GraphQL
+  `reviewThreads(first: 100, after: $cursor) { pageInfo { hasNextPage endCursor }
+  nodes { isResolved } }` until `hasNextPage` is false. The CLI summaries omit
+  thread resolution.
+- Other providers (e.g. Forgejo): use the repository's provider helpers or
+  authenticated API for PR state, head commit statuses, reviews and comment
+  threads. Check the provider's resolution evidence, not just comment counts.
+
+If the head changes, repeat verification. Report missing or inconclusive
+evidence as a blocker, never as ready.
 
 Tell the user, in this thread:
 
@@ -135,13 +151,15 @@ Tell the user, in this thread:
 - the merge order, with the reason (base before stacked, shared-file order);
 - what must be retargeted or rebased after each merge.
 
-Do not merge. Only the user merges, unless the user says otherwise. After a
-merge, check the remaining PRs for new conflicts and tell their children.
+Leave merges to the user. After a merge, check the remaining PRs for new
+conflicts and tell their children.
 
 ## 6. Finish
 
 Stop when all PRs are merged or the user ends the work. Then:
 
 1. Give a short summary: pieces, PRs, outcome.
-2. Tell any child with a live monitor to stop it with `watch_pr_stop`.
-3. Archive or clean up children only if the user asks.
+2. Have each child stop its own live monitor through the same workflow and
+   verify it stopped. Report any monitor that could not be stopped.
+3. Archive or clean up children only if the user asks. Follow the repository's
+   provider and worktree cleanup rules.
