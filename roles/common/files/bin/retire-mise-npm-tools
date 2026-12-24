@@ -45,7 +45,8 @@ def running(root, name):
                 continue
             # Relative script arguments resolve from the process working directory.
             cwd = os.fsencode(os.readlink(proc / 'cwd')) + b'/'
-            if any(cwd.startswith(path) or any(path in arg for arg in args) for path in paths):
+            scripts = [os.path.normpath(os.path.join(cwd, arg)) for arg in args if b'/' in arg]
+            if any(cwd.startswith(path) or any(path in script for script in scripts) for path in paths):
                 return True
             # Pi RPC replaces the entire Node command line with its process title.
             if name == 'pi' and args[0] == b'pi-rpc':
