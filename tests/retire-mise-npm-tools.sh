@@ -51,11 +51,22 @@ touch "$root/0.2.0/.keep"
 cp /bin/sleep "$root/0.3.0/bin/worker"
 "$root/0.3.0/bin/worker" 120 &
 pid=$!
+# An interpreter retains the stable launcher path even after relinking.
+pi_root=$root/../npm-earendil-works-pi-coding-agent
+printf 'import time\nopen("/ready", "w").close()\ntime.sleep(120)\n' >~/.local/bin/pi
+(exec -a node /usr/bin/python3 ~/.local/bin/pi) &
+pi_pid=$!
+for i in {1..100}; do [[ ! -f /ready ]] || break; sleep 0.05; done
+test -f /ready
 upgrade 4
+kill -0 "$pi_pid"
+test -x "$pi_root/0.3.0/bin/pi"
+kill "$pi_pid"
 kill -0 "$pid"
 test -x "$root/0.3.0/bin/worker"
 kill "$pid"
 upgrade 5
+test ! -e "$pi_root/0.3.0"
 test ! -e "$root/0.3.0"
 test ! -e "$root/0.4.0"
 if upgrade 8; then exit 1; fi

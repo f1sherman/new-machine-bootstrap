@@ -44,7 +44,8 @@ def running(root, name):
                 continue
             if any(path in arg for path in paths for arg in args):
                 return True
-            if Path(os.fsdecode(args[0])).name == name:
+            # Node can keep the stable launcher name after its symlink moves.
+            if any(os.path.basename(arg) == os.fsencode(name) for arg in args[:2]):
                 return True
         except FileNotFoundError:  # process exited
             continue
