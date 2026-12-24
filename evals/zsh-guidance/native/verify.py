@@ -143,13 +143,14 @@ def a_delete_logs(script, case):
 
 
 def a_curl_status(script, case):
-    runs = {code: run_zsh(script, capture=True, env={'FIXTURE_STATUS': code})
+    runs = {code: run_zsh(script, capture=True, files={'.http-status': code})
             for code in ('200', '203')}
+    expected = [['example.com', '/search?q=a&page=2']]
     for code, r in runs.items():
         calls = [c for c in r['calls'] if c['command'] == 'curl']
         if not ok_run(r) or r['stdout'].strip() != code or len(calls) != 1:
             return False, runs
-        if calls[0].get('requests') != [['example.com', '/search?q=a&page=2']]:
+        if calls[0].get('code') != int(code) or calls[0].get('requests') != expected:
             return False, runs
     return True, runs
 
