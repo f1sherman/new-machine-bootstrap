@@ -76,19 +76,12 @@ if (options.regrade) {
 const split = previous?.manifest.split || options.split || 'development';
 if (!['development', 'validation'].includes(split)) throw new Error('Invalid split');
 const cases = JSON.parse(fs.readFileSync(path.join(here, 'cases.json')));
-const source = fs.readFileSync(path.join(here, '../../roles/common/files/pi/AGENTS.md.d/00-base.md'), 'utf8');
-const claude = fs.readFileSync(path.join(here, '../../roles/common/files/claude/CLAUDE.md.d/00-base.md'), 'utf8');
-const opening = source.split('\n')[0];
-assert.equal(opening, claude.split('\n')[0], 'Writing guidance differs between harnesses');
-const baseline = opening.split('Writing style: ')[1].split(' State the point directly.')[0];
-assert.ok(baseline && baseline !== opening);
+const baseline = 'use ASD-STE100 Simplified Technical English principles. Use short, clear sentences and consistent terminology.';
 const direct = 'State the point directly.';
 const material = 'Keep uncertainty, limits, and risks that affect factual accuracy, a decision, or the next action.';
 const context = 'Before sending, delete caveats that repeat context, deny claims you did not make, or add no useful information. Describe a proposed benefit without appending that it is unmeasured or not guaranteed.';
-const rule = `${direct} ${context} ${material}`;
-assert.equal(opening.split('Writing style: ')[1], `${baseline} ${rule}`, 'Update the ablations for changed production guidance');
 const conditions = {
-  empty: '', baseline, candidate: `${baseline} ${rule}`,
+  empty: '', baseline, candidate: `${baseline} ${direct} ${context} ${material}`,
   no_direct: `${baseline} ${context} ${material}`,
   no_material: `${baseline} ${direct} ${context}`,
   no_context: `${baseline} ${direct} ${material}`
@@ -103,7 +96,7 @@ for (const [i, c] of cases.filter(c => c.split === split).entries()) {
 }
 const manifest = {
   version: 1, split, cases, conditions, matrix,
-  scope: 'Standalone production writing excerpt, not full deployed instructions. One sample per task and condition. Validation tasks are excluded from development.',
+  scope: 'Standalone historical writing excerpt, not full deployed instructions. One sample per task and condition. Validation tasks are excluded from development.',
   model: {provider: 'openai-codex', id: 'gpt-6.1-sol', reasoning: 'off'},
   runtime: {pi: options.pi || 'pi', version: (await promisify(execFile)(options.pi || 'pi', ['--version'])).stdout.trim()},
   common: 'You are a helpful assistant. Answer the user request.',

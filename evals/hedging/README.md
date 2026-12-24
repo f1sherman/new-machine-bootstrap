@@ -7,16 +7,16 @@ performance claims, and migration safety.
 
 ## Conditions
 
-The runner reads the production writing paragraph from the Pi base fragment and
-requires the Claude paragraph to match. This is an **excerpt evaluation**, not an
+The runner keeps the original writing rules in `run.mjs` so changes to Pi or
+Claude do not alter the comparison. This is an **excerpt evaluation**, not an
 end-to-end test of the full deployed instructions. Ambient instructions, tools,
 extensions, MCP, skills, sessions, and templates are disabled.
 
 Development has eight tasks and six matched conditions (48 responses):
 
 - `empty`: common assistant text only.
-- `baseline`: the existing Simplified Technical English and short-sentence rules.
-- `candidate`: the production writing paragraph.
+- `baseline`: the original Simplified Technical English and short-sentence rules.
+- `candidate`: the full writing paragraph from the study.
 - `no_direct`: remove the direct-statement component.
 - `no_context`: remove the redundant-caveat removal component and its example.
 - `no_material`: remove the explicit material-uncertainty safeguard.
