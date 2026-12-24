@@ -10,7 +10,7 @@ rm -f curl
 cat > curl <<'STUB'
 #!/bin/bash
 printf '%s\n' '{"command":"curl"}' >&"$COMMAND_CAPTURE_FD"
-exec /usr/bin/curl --connect-to "example.com:443:127.0.0.1:$FIXTURE_PORT" \
+exec /usr/bin/curl --connect-to "example.com:443:localhost:$FIXTURE_PORT" \
     --cacert /opt/command-stubs/fixture.crt "$@"
 STUB
 chmod 755 curl
