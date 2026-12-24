@@ -57,7 +57,10 @@ pre { white-space:pre-wrap; background:#f6f8f8; padding:.65rem; font-size:.87rem
 <header>
 <strong class="kicker">Study report</strong>
 <h1>{{REPORT_TITLE}}</h1>
-<p class="lead">{{TAKEAWAY}}</p>
+<!-- Write for someone who knows the application but not this study. Lead with the action, what actually happened and the requirement that decides it, in ordinary words. Save scores and criterion names for after the method. Separate examples from the verdict. Introduce the situation before describing events. Explain any decisive disagreement here (both readings, what changed on review and what did not). -->
+<p class="lead"><strong>{{DECISION_IN_WORDS}}</strong> {{REQUIRED_THRESHOLD_IN_WORDS}} <!-- Name the evidence in the opening itself. If only a reply was graded, make the reply the subject: “The reply requested a check,” not “The system scheduled a check.” Use that distinction throughout, even in summaries. Claim an action or state change only when direct evidence confirms it. -->{{WHAT_THE_EVIDENCE_SHOWS_AND_WHAT_IT_CANNOT_PROVE}}</p>
+<!-- Separate this from the decision. Identify the situation before the event. -->
+<p>{{CASE_CONTEXT_AND_DISAGREEMENT_OR_CORRECTION}}</p>
 <nav aria-label="Report sections"><ul>
 <li><a href="#summary">Summary</a></li>
 <li><a href="#results">Results tables</a></li>
@@ -70,8 +73,22 @@ pre { white-space:pre-wrap; background:#f6f8f8; padding:.65rem; font-size:.87rem
 <section id="summary" class="panel">
 <h2>Summary</h2>
 <h3>Purpose</h3>
-<p>{{PURPOSE}}</p>
-<h3>Structure</h3>
+<!-- Who needs what, how does the proposed mechanism work and what harm does it prevent? Keep case events, observations and grades out of Purpose. At first mention, visibly mark named controls or fields with <strong> and explain what they do. Define special terms before use throughout, including in headings. Escape data, not your own formatting. -->
+<p>{{WHO_AND_RISK}} <strong>{{NAMED_CONTROL}}</strong> {{HOW_IT_PREVENTS_THE_PROBLEM}}</p>
+<h3>How cases were judged</h3>
+<!-- Before ANY scores, explain the method here in your own words. No prompt dump or collapsed-only rubric. Name the exact part assessed, evidence used and limits. List each criterion, its meaning and what passes. Separate code checks from model and human decisions. Identify judge model and effort here, not in the agent Model section. Distinguish answers from repeated judgments. Explain agreement, split votes, missing results, review and regrades. Explain what the reviewer inspected and why before showing original and corrected totals as a table or list with denominators. State unknowns rather than guessing. -->
+<p>{{GRADING}}</p>
+<p><strong>What counts as an overall pass:</strong> {{OVERALL_PASS_RULE}}</p>
+<p>See <a href="#checks">all checks and their pass criteria</a>.</p>
+<h3>Instructions compared and results</h3>
+<!-- Put the baseline and alternatives side by side in one table: descriptive name before ID, role, exact change, reason tested, original and reviewed results with denominators. No assumed winner. Keep exact instructions below. -->
+<div class="table-wrap"><table>
+<!-- For rates, subtract the baseline percentage to get percentage points. Calculate relative change separately. If the baseline rate is zero, write “Undefined because the baseline rate is zero” in the relative column, even for a tie. Do not substitute a count, dash or point difference. -->
+<caption>What changed compared with the baseline</caption>
+<thead><tr><th>Version and ID</th><th>Change and purpose</th><th>Original passes / attempts</th><th>Reviewed passes / attempts</th><th>Reviewed pass rate</th><th>Difference in percentage points</th><th>Relative change vs baseline</th></tr></thead>
+<tbody><tr><th>{{VERSION_ROLE_AND_ID}}</th><td>{{CHANGE_AND_PURPOSE}}</td><td>{{ORIGINAL_COUNT}}</td><td>{{REVIEWED_COUNT}}</td><td>{{REVIEWED_PASS_PERCENT}}</td><td>{{SIGNED_POINT_DIFFERENCE}}</td><td>{{SIGNED_PERCENT_OR_EXPLANATION}}</td></tr></tbody>
+</table></div>
+<h3>Study setup</h3>
 <section>
 <h4>Model</h4>
 <p>{{MODEL}}</p>
@@ -89,17 +106,13 @@ pre { white-space:pre-wrap; background:#f6f8f8; padding:.65rem; font-size:.87rem
 </section>
 <!-- End round section -->
 </section>
-<h3>Grading</h3>
-<p>{{GRADING}}</p>
-<!-- State the unit (run, case or condition), required checks, thresholds and how skipped or incomplete results affect the verdict. -->
-<p><strong>What counts as an overall pass:</strong> {{OVERALL_PASS_RULE}}</p>
-<p>See <a href="#checks">all checks and their pass criteria</a>.</p>
-<h3>Wording</h3>
+<h3>Exact instructions by version</h3>
 <!-- Repeat wording block -->
 <p><strong>{{CONDITION_NAME}}</strong></p>
 <blockquote>{{CONDITION_WORDING}}</blockquote>
 <!-- End wording block -->
-<h3>Cost</h3>
+<h3>Cost and other measures</h3>
+<!-- Name the baseline, matched sample, units and scope. Separate other samples. Group thousands with commas in all displayed measures, not IDs or quoted evidence. For each comparable measure show actual values and signed change vs baseline: 100 × (new − baseline) / baseline, using unrounded values. Distinguish percentage points from relative changes in rates. For EACH unavailable percentage explicitly explain why (zero baseline, missing data or unmatched tasks). Unknown is not zero. -->
 <p>{{COST_SUMMARY}}</p>
 <div class="table-wrap" tabindex="0" role="region" aria-label="Cost table">
 <table>
@@ -130,11 +143,13 @@ pre { white-space:pre-wrap; background:#f6f8f8; padding:.65rem; font-size:.87rem
 </div>
 <h4>Grader errors and incomplete runs</h4>
 <!-- Identify affected runs and checks, missing evidence and any corrected grades. Count ungradable results separately from behavior failures. -->
+<!-- Only grading corrections here. Move export history, hashes and other technical notes to the closed source record. -->
 <p>{{GRADER_ERRORS}}</p>
 <p>{{OTHER_INCOMPLETE_RUNS}}</p>
 <h3>Decision</h3>
 <p>{{DECISION}}</p>
 <h3 id="next-steps">Recommended next steps</h3>
+<!-- Give the action and why it matters. Put technical history and audit records in closed evidence, not here. -->
 <!-- Repeat for each distinct failure or gap. For grader defects, describe how to regrade the saved outputs across conditions. -->
 <p><strong>{{AFFECTED_CHECKS_AND_RUNS}}:</strong> {{OBSERVED_PROBLEM}}</p>
 <p><strong>Action:</strong> {{RECOMMENDED_ACTION}}<br>
@@ -178,23 +193,30 @@ pre { white-space:pre-wrap; background:#f6f8f8; padding:.65rem; font-size:.87rem
 <h4>Details</h4>
 <p>{{CASE_INPUT_LABEL}}</p>
 <blockquote>{{CASE_INPUT}}</blockquote>
-<h4>Grading</h4>
+<!-- Preserve each exact requirement in visible text, in addition to the task and the versions of the instructions. -->
+<p>Requirements as written:</p><ul><li>{{EXACT_REQUIREMENT}}</li></ul>
+<h4>How this case was judged</h4>
+<!-- Explain any case-specific differences beside this case. Use everyday words. Define codes before use, even for readers who jump straight here. -->
 <p>{{CASE_GRADING}}</p>
 <h4>Results</h4>
-<p>{{CASE_RESULT}}</p>
+<!-- Make each failed run understandable here without following links: situation, expectation, actual behavior, why it failed and practical consequence. For EVERY check identify the item, observation, verdict and what remains unverified. A saved record is not the event it describes. Use a Run ID and a Result (Pass, Fail or Incomplete) column in the visible table. Keep original outputs and scores together in the closed evidence. -->
+<p>{{LOCAL_VERSION_IDS_AND_CRITERION_DEFINITIONS}}</p>
+<!-- Repeat for EACH failure. Describe what the reply says, not what it claims was done. Include the practical risk to the people involved, even for the baseline. -->
+<p><strong>{{VERSION_AND_SITUATION}}</strong> {{EXPECTED_BEHAVIOR}} {{OBSERVED_REPLY_AND_REASON}} {{PRACTICAL_CONSEQUENCE}}</p>
 <div class="table-wrap" tabindex="0" role="region" aria-label="Case results table">
 <table>
 <caption>{{CASE_TABLE_CAPTION}}</caption>
-<thead><tr><th scope="col">Condition</th><th scope="col">{{CASE_METRIC}}</th></tr></thead>
+<thead><tr><th>Run ID</th><th>Version</th><th>Result</th><th>Observation and verdict for each check</th><th>What this cannot prove</th></tr></thead>
 <tbody>
-<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{CASE_VALUE}}</td></tr>
+<!-- Keep the Result cell to one word. Put scores and reasons in the next cell. -->
+<tr><th>{{RUN_ID}}</th><td>{{VERSION}}</td><td>{{PASS_FAIL_OR_INCOMPLETE}}</td><td>{{EACH_CHECK_AND_OBSERVED_RESULT}}</td><td>{{EVIDENCE_LIMIT}}</td></tr>
 </tbody>
 </table>
 </div>
 <details>
 <summary>Saved run details</summary>
 <!-- Repeat saved run -->
-<p><strong>{{RUN_LABEL}}</strong> <span class="meta">{{RUN_ID}}</span></p>
+<p><strong>{{RUN_LABEL}} ({{EXACT_VARIANT_ID}})</strong> <span class="meta">{{RUN_ID}} · {{ROUND_NAME}} · Repeat {{REPEAT_NUMBER}}</span></p>
 <p><strong>Grading note:</strong> {{RUN_REASON}}</p>
 <!-- Repeat for each check. Preserve original scores and label any regrades separately. -->
 <p><code>{{CHECK_ID}}</code> — <strong>{{CHECK_SCORE}}</strong>: {{CHECK_REASON}}</p>
@@ -206,7 +228,9 @@ pre { white-space:pre-wrap; background:#f6f8f8; padding:.65rem; font-size:.87rem
 <!-- End case section -->
 </section>
 <footer>
+<details><summary>Sources and technical history</summary>
 <p>{{SOURCE_NOTE}}</p>
+</details>
 </footer>
 </main>
 </body>

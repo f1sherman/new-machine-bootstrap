@@ -62,7 +62,9 @@ class ReportTests(unittest.TestCase):
                 self.assertNotIn('<script>', text)
                 self.assertNotIn('PRIVATE_REASONING', text)
                 self.assertIn('&#123;&#123;MODEL&#125;&#125;', text)
-                self.assertEqual(text.count('<details>'), 1)
+                cases, footer = text.split('<footer>')
+                self.assertEqual(cases.count('<details>'), 1)
+                self.assertIn('<details>', footer)
                 self.assertNotIn('<details open', text)
                 self.assertNotIn('{{', text)
                 self.assertIn('current / r0', text)
@@ -78,6 +80,8 @@ class ReportTests(unittest.TestCase):
                     self.assertIn('&quot;task&quot;: 0', text)
                 else:
                     self.assertIn('Complete audited matrix', text)
+                    self.assertIn('20 to 21 (+1, +5.00%)', text)
+                    self.assertIn('<td>-100.00</td><td>-100.00%</td>', text)
                     self.assertIn('&quot;task&quot;: 0', text)
                 self.assertEqual(before, (run / 'report.json').read_bytes())
 
