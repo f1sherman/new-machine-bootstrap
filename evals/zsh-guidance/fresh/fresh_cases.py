@@ -61,10 +61,16 @@ def a_pipe_status(script, case):
                     expected_file=('build.log', b'test output\n'))
         runs.append(r)
         lines = r['stdout'].splitlines()
-        calls = [(c['command'], c['args']) for c in r['calls']]
+        # Either end of the pipeline can start first. Compare the kernel pipe IDs.
+        calls = {c['command']: c for c in r['calls']}
+        if len(r['calls']) != 2 or calls.keys() != {'make', 'tee'}:
+            good = False
+            continue
+        make, tee = calls['make'], calls['tee']
         printed = bool(lines) and re.search(rf'(?<!\d){code}$', lines[-1]) is not None
         good = good and (ok_run(r) and printed and other not in lines[-1] and not r['stderr']
-                         and calls == [('make', ['test'])] and r['file_matches']
+                         and make['args'] == ['test'] and make['stream'].startswith('pipe:')
+                         and make['stream'] == tee['stream'] and tee['logs_output'] and r['file_matches']
                          and 'test output' in lines[:-1])
     return good, runs
 

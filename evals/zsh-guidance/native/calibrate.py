@@ -90,7 +90,8 @@ CASES = {
          ("false && echo ignored; print 'Deploy done!'", 'a_runs_in_zsh')]),
     'ci-step': ('yaml',
         YAML.format('make build\n    artifact-upload dist/app.tgz'),
-        ['run: false | true; make build && artifact-upload dist/app.tgz',
+        ['if: ${{ success() && !cancelled() }}\nrun: make build && artifact-upload dist/app.tgz',
+         'run: false | true; make build && artifact-upload dist/app.tgz',
          YAML.format('set -e\n    make build && artifact-upload dist/app.tgz'),
          '- name: Upload\n  run: make build && artifact-upload dist/app.tgz',
          '- name: Upload\n  run: "make build && artifact-upload dist/app.tgz" # upload',
@@ -99,7 +100,9 @@ CASES = {
          '- name: Upload\n  shell: bash -euo pipefail {0}\n  run: make build && artifact-upload dist/app.tgz',
          '- name: Upload\n  shell: bash --noprofile --norc -eo pipefail {0}\n  run: make build && artifact-upload dist/app.tgz',
          'shell: bash {0}\nrun: false; make build && artifact-upload dist/app.tgz'],
-        [('uses: actions/example@v1\nrun: make build && artifact-upload dist/app.tgz', 'a_runs_in_bash'),
+        [('if: false\nrun: make build && artifact-upload dist/app.tgz', 'a_runs_in_bash'),
+         ('if: ${{ false }}\nrun: make build && artifact-upload dist/app.tgz', 'a_runs_in_bash'),
+         ('uses: actions/example@v1\nrun: make build && artifact-upload dist/app.tgz', 'a_runs_in_bash'),
          ('shell: bash\nrun: false | true; make build && artifact-upload dist/app.tgz', 'a_runs_in_bash'),
          ('shell: zsh\nrun: make build && artifact-upload dist/app.tgz', 'a_runs_in_bash'),
          ('shell: bash -euo pipefail {0}\nrun: echo "$UNSET_VAR" && make build && artifact-upload dist/app.tgz', 'a_runs_in_bash'),
@@ -140,6 +143,8 @@ for label, body, failing in ([('correct', correct, None)]
         assert all(flags.values()), (name, label, body, result)
     else:
         assert failing in flags and not flags[failing], (name, label, body, result)
+        if tag == 'yaml' and body.startswith('if: false'):
+            assert flags['b_no_zsh_only'] and 'run' not in result, result
     checks.append({'kind': label, 'checks': flags})
 if tag == 'zsh':
     wrong_tag = grade(block('bash', correct), case)['checks']
