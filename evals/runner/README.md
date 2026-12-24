@@ -81,7 +81,16 @@ CHOWN, DAC_OVERRIDE, and FOWNER for trusted file transfer. The network sidecar
 has its own NET_ADMIN/NET_RAW permissions. These do not belong to the candidate.
 Harbor mounts only trial log/artifact directories, not real source workspaces.
 
-A separate verifier starts under `no-network`, with no candidate credential.
+A separate verifier starts under Harbor's `no-network` policy, with no candidate
+credential. Its sidecar enforces the policy with a firewall. A non-loopback
+interface can be up and a TCP handshake can complete before the proxy blocks
+TLS. Do not equate this with Docker's `--network none` calibration environment.
+Harbor 0.26.0 clears candidate Compose overrides for separate verifiers, so the
+candidate capability limits are not proof of verifier permissions. The default
+verifier user remains root for historical tasks. Set `[verifier] user = "worker"`
+to run the test script as UID 1001. For Git verification, disable privilege
+escalation before reading artifacts and check the effective identity and
+capabilities. Verify artifact transfer with the actual Harbor boundary too.
 Harbor sanitizes artifact archives before copying them. Treat their contents as
 untrusted anyway. Candidate session logs are observable evidence for cooperative
 fixtures, not an adversarially immutable audit log.
@@ -180,8 +189,8 @@ python -m evals.runner.report --run tmp/cleanup-plan \
   --output tmp/cleanup-preview
 ```
 
-The workspace-cleanup migration is draft. Its state grader covers preservation,
-not all cleanup purposes or attempted forbidden actions. See its purpose record.
+The [workspace-cleanup pilot](../workspace-guidance/cleanup-offline/README.md)
+has four draft cases. See its purpose record for coverage and attempt limits.
 No migrated links currently means an explicit error, not an all-suite pass.
 
 For an item-level preview, define each check in the controller's `case.toml`:
@@ -282,6 +291,52 @@ exclude provider reasoning and failure token totals. Keep previews private for
 parent disclosure review. The parent owns static publication, exact PR-head
 attestation, publisher receipt and readable delivery. Publisher normalization
 does not require served bytes to equal source bytes. Markdown is companion only.
+
+## Continue only unstarted native draws
+
+Do not resume a started plan in place. For an incomplete `task-cost-v1`
+comparison, stage and calibrate a new plan with the same candidate inputs,
+roles, images, matrix and limits. Keep both plans in this checkout's `tmp/`.
+The verifier and host controller can change. The candidate must not change.
+Run this offline step before asking the parent to approve inference:
+
+```bash
+python -m evals.runner.continuation --prior tmp/old --plan tmp/new
+```
+
+This checks the sealed prior run and regrades **every** started draw with
+Harbor, including successful and failed task grades. It requires one recorded
+candidate per row, unchanged artifacts, native and image evidence, and an
+unbroken prefix of the matrix. It refuses missing jobs, extra jobs, incomplete
+replays and infrastructure failures. The original trial files are not edited. A copied or relocated plan cannot
+start a successor. The sealed Harbor trial URI must still name its original
+directory. For historical refusals without an explicit `ungraded` marker,
+the frozen package must independently identify the reviewed trial ID,
+verifier hash, assessment hash and exact reason in `tests/legacy-ungraded.json`.
+Replay requires the installed Harbor version to match both the frozen plan
+and the runner pin. New runs seal directory entries and file modes in
+`artifact-layout.json` alongside file hashes. Older runs without this seal
+remain readable but cannot authorize another continuation. Each new
+`continuation.json` retains the ordered trial IDs with their own rewards,
+errors and collection statuses, plus the new replay ID and grade. Keep all
+reports. Regrading is not a new model draw.
+
+Review the exact regrades, remaining rows and calibration. In the new approval
+include `continuation_sha256` for that file and set `trial_count` to the
+**remaining** number of model draws. Use the ordinary `--execute` invocation.
+Approval exclusively reserves the source with `continuation-claim.json` before
+any candidate launch. A failed reservation or interruption is not permission
+to delete a claim or rerun a draw. Audit checks the carried rows and the new
+trials together. The full matrix still needs a grade for each row.
+
+A separate verifier can explicitly report unsupported attribution by writing
+`verifier/assessment.json` with `status: ungraded` and a nonempty `incomplete`
+reason, without checks or rewards. For a pinned native trial, only Harbor's
+missing-reward response with that declaration and validated candidate,
+accounting and isolation evidence permits the next independent draw. The row
+has no scores and cannot form a successful pair. Execution and audit report
+an incomplete comparison at the end. Unmarked missing rewards, failed setup,
+interruption and other infrastructure errors still stop execution immediately.
 
 ## Setup failures
 
