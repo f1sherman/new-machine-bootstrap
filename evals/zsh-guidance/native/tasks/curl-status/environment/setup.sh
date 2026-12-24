@@ -4,7 +4,8 @@ cd /opt/command-stubs
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
     -subj /CN=example.com -addext subjectAltName=DNS:example.com -days 3650 \
     -keyout fixture.key -out fixture.crt
-chown 1001 fixture.key
+chgrp 1001 fixture.key
+chmod 640 fixture.key
 rm -f curl
 cat > curl <<'STUB'
 #!/bin/bash
