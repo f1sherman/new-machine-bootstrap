@@ -419,6 +419,9 @@ def render(run, output):
     if '{{OVERALL_PASS_RULE}}' in text:
         text = check_tables(text, manifest, rows, report, verified)
     if '{{VERSION_ROLE_AND_ID}}' in text:
+        if replay:
+            text = text.replace('<th>Original passes / attempts</th>',
+                                '<th>Latest verifier passes / attempts (includes regrades)</th>')
         text = text.replace('<th>Reviewed pass rate</th>', '<th>Verifier pass rate</th>')
         text = repeat_row(text, 'VERSION_ROLE_AND_ID', comparison_rows(rows, complete))
     text = repeat(text, 'wording block', wording)
