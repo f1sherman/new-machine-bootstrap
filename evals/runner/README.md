@@ -6,6 +6,15 @@ paid run. Follow `eval-design` for model roles. Pass the exact candidate model
 and effort explicitly. Schema 1 does not check effort by role. The maintained
 suite freezes candidate and auxiliary roles and checks their native records.
 
+## Stock Pi
+
+For a [standalone stock task](../stock-smoke/README.md), select `--conditions stock`
+with `--study`. Omit the fragment and all guidance fields. Unlike `empty`, stock
+installs no guidance file. It uses the shared turn limiter and checks native
+context, skills and effort. Use reviewed task images without custom extensions
+or project instructions. This is not a control for a fragment study. Stock
+cannot be combined with other conditions or a maintained suite.
+
 ## Architecture
 
 The Python entry point stages a study and asks the [pinned Harbor release](requirements.txt) to execute each
