@@ -6,8 +6,7 @@ description: Use in BB Pi when the user wants parallel child threads and a paren
 # Fan out
 
 Split the work by outcome. Run each piece in a BB child thread.
-This thread orchestrates the work and decides when each child is done. It
-does not implement the pieces.
+This thread orchestrates the work and decides when each child is done.
 
 ## Preconditions
 
