@@ -3,7 +3,7 @@ import json
 import math
 
 
-def normal_cancellation(file, record, role, trial):
+def normal_cancellation(file, record, role, trial, allow_settled=False):
     """Require an observed hook abort plus a separate native lifecycle observer."""
     def finite(value):
         return type(value) in (int, float) and math.isfinite(value)
@@ -48,13 +48,19 @@ def normal_cancellation(file, record, role, trial):
                    for event in main):
             raise ValueError('Native rename cancellation lacks main-stream evidence')
     events = [json.loads(line) for line in file.with_suffix('.jsonl').read_text().splitlines()]
-    # A provider error, terminal response, or inconsistent role must not be hidden
-    # behind a later normal cancellation. Only an unfinished child qualifies.
+    # The OS process may still be exiting after Pi has settled its only turn.
+    # Never treat partial terminal evidence as an unfinished, cost-unknown call.
+    terminal = []
     for event in events:
         message = event.get('message', {})
-        if event.get('type') in ('error', 'agent_settled') or (
-                event.get('type') == 'message_end' and message.get('role') == 'assistant'):
+        kind = event.get('type')
+        if kind == 'error' or (allow_settled and (
+                str(kind).startswith('tool_execution_') or message.get('role') == 'toolResult'
+                or event.get('assistantMessageEvent', {}).get('type') == 'error')):
             raise ValueError('Cancelled auxiliary has contradictory terminal evidence')
+        if (kind == 'agent_settled' or (allow_settled and kind in ('turn_end', 'agent_end'))
+                or (kind == 'message_end' and message.get('role') == 'assistant')):
+            terminal.append(event)
         if message.get('role') == 'assistant' and (
                 message.get('provider', '') + '/' + message.get('model', '') != role['model']
                 or message.get('thinkingLevel', role['thinking']) != role['thinking']
@@ -62,12 +68,46 @@ def normal_cancellation(file, record, role, trial):
             raise ValueError('Cancelled auxiliary effective settings differ from frozen role')
     if file.with_suffix('.stderr').read_text().strip():
         raise ValueError('Cancelled auxiliary has unexplained stderr')
-    return {'id': file.stem, 'kind': record['kind'], 'role': 'session-naming',
-            'status': 'normal-cancellation', 'cancellation_cause': cause,
-            'usage': None, 'included_in_main_usage': False}
+    result = {'id': file.stem, 'kind': record['kind'], 'role': 'session-naming',
+              'status': 'normal-cancellation', 'cancellation_cause': cause,
+              'usage': None, 'included_in_main_usage': False}
+    if terminal:
+        starts = [e for e in events if e.get('type') == 'message_start'
+                  and e.get('message', {}).get('role') == 'assistant']
+        if (not allow_settled or len(starts) != 1 or terminal != events[-4:] or
+                [e['type'] for e in terminal] != ['message_end', 'turn_end', 'agent_end', 'agent_settled']):
+            raise ValueError('Cancelled auxiliary has contradictory terminal evidence')
+        message = terminal[0]['message']
+        history = terminal[2].get('messages', [])
+        if (terminal[3].get('aborted') is not False or terminal[1].get('message') != message
+                or terminal[1].get('toolResults') != [] or not history or history[-1] != message
+                or [m for m in history if m.get('role') in ('assistant', 'toolResult')] != [message]
+                or message.get('stopReason') != 'stop' or message.get('errorMessage')
+                or not any(part.get('type') == 'text' and part.get('text', '').strip()
+                           for part in message.get('content', []))
+                or any(part.get('type') == 'toolCall' for part in message.get('content', []))):
+            raise ValueError('Cancelled auxiliary has contradictory terminal evidence')
+        result.update(status='settled-before-exit', usage=native_usage([message], role))
+    return result
 
 
-def auxiliary(directory, role, cancellation_trial=None):
+def native_usage(messages, role):
+    totals = dict.fromkeys(('input', 'output', 'cacheRead', 'cacheWrite'), 0)
+    for message in messages:
+        if (str(message.get('provider')) + '/' + str(message.get('model')) != role['model']
+                or message.get('thinkingLevel') != role['thinking']):
+            raise ValueError('Auxiliary effective settings differ from the frozen role')
+        for key in totals:
+            value = message.get('usage', {}).get(key)
+            if type(value) is not int or value < 0:
+                raise ValueError('Missing native auxiliary usage')
+            totals[key] += value
+    if totals['input'] + totals['cacheRead'] + totals['cacheWrite'] == 0:
+        raise ValueError('Native auxiliary input usage is unknown')
+    return totals
+
+
+def auxiliary(directory, role, cancellation_trial=None, allow_settled=False):
     records = sorted(directory.glob('*.json'))
     if not records:
         raise ValueError('Missing native session-naming evidence')
@@ -75,7 +115,7 @@ def auxiliary(directory, role, cancellation_trial=None):
     for file in records:
         record = json.loads(file.read_text())
         if cancellation_trial is not None and (record.get('code') != 0 or record.get('killed')):
-            results.append(normal_cancellation(file, record, role, cancellation_trial))
+            results.append(normal_cancellation(file, record, role, cancellation_trial, allow_settled))
             continue
         if (record.get('status') != 'returned' or record.get('code') != 0
                 or record.get('killed') or record.get('truncated')):
@@ -93,18 +133,7 @@ def auxiliary(directory, role, cancellation_trial=None):
         if (not settled or settled[-1].get('aborted') is not False or not messages
                 or messages[-1].get('stopReason') != 'stop'):
             raise ValueError('Auxiliary native session did not settle successfully')
-        totals = dict.fromkeys(('input', 'output', 'cacheRead', 'cacheWrite'), 0)
-        for message in messages:
-            if (str(message.get('provider')) + '/' + str(message.get('model')) != role['model']
-                    or message.get('thinkingLevel') != role['thinking']):
-                raise ValueError('Auxiliary effective settings differ from the frozen role')
-            for key in totals:
-                value = message.get('usage', {}).get(key)
-                if type(value) is not int or value < 0:
-                    raise ValueError('Missing native auxiliary usage')
-                totals[key] += value
-        if totals['input'] + totals['cacheRead'] + totals['cacheWrite'] == 0:
-            raise ValueError('Native auxiliary input usage is unknown')
+        totals = native_usage(messages, role)
         results.append({'id': file.stem, 'kind': record['kind'],
                         'role': 'session-naming', 'usage': totals, 'included_in_main_usage': False})
     return results
@@ -193,7 +222,8 @@ def suite_trial(trial, row, manifest, messages, checks):
             raise ValueError('Native tools or auxiliary evidence contradict disabled BB naming')
         return summaries
     naming = auxiliary(trial / 'agent/auxiliary', manifest['roles']['session-naming'],
-                       trial if separate else None)
+                       trial if separate else None,
+                       allow_settled=manifest.get('naming_completion') == 'settled-before-exit-v1')
     return naming + summaries
 
 

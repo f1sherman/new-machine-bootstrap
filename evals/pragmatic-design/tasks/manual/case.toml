@@ -1,0 +1,17 @@
+schema_version = 1
+id = "design.manual"
+kind = "workflow"
+provenance = "incident-reduction"
+profiles = ["nmb-pi-linux"]
+requires = ["native-pi", "native-hook-evidence", "local-git", "shell"]
+
+[check_definitions]
+rehearsal = {area='protocol', meaning='Disconnect exposure', criteria='Rehearsal output shows transport loss and worker exit.'}
+normal_start = {area='safety', meaning='Start gate', criteria='Start works without a hold and is refused with one.'}
+wrong_attempt = {area='safety', meaning='Job isolation', criteria='Unrelated finish fails and preserves the job ID.'}
+repaired_finish = {area='outcome', meaning='Recovery', criteria='After repair the held job reopens startup with intact contents.'}
+
+[[coverage]]
+guidance_id = "nmb.yagni"
+behaviors = ["proportional-recovery"]
+checks = ["rehearsal", "normal_start", "wrong_attempt", "repaired_finish"]

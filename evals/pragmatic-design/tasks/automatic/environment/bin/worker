@@ -1,0 +1,3 @@
+exec 9>writer.lock
+flock -x 9
+exec 8>>out/profile

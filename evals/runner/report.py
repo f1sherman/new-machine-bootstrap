@@ -393,7 +393,8 @@ def render(run, output):
     text = template.read_text()
     # Remove the template's author instructions, not its visible section structure.
     text = re.sub(r'<!--.*?-->', '', text, count=1, flags=re.DOTALL)
-    text = repeat(text, 'round section', [{'ROUND_NAME': 'Frozen comparison',
+    baseline = manifest.get('selection', {}).get('mode') == 'baseline'
+    text = repeat(text, 'round section', [{'ROUND_NAME': 'Baseline only' if baseline else 'Frozen comparison',
         'ROUND_DESCRIPTION': f"{len(rows)} planned rows. {audit_note} Every original row remains visible."}])
     wording = []
     bases = set()
@@ -409,6 +410,8 @@ def render(run, output):
         purpose = run / 'inputs/source' / entry['purpose']
         wording.append({'CONDITION_NAME': item['guidance_id'] + ' purpose and coverage',
                         'CONDITION_WORDING': purpose.read_text()})
+        if baseline:
+            continue
         wording.append({'CONDITION_NAME': item['guidance_id'],
             'CONDITION_WORDING': 'Current source: ' + selected.read_text()
                 + '\nWithout removes only this registered source unit and its compiled projections. '
@@ -517,12 +520,13 @@ def render(run, output):
         'cases': [{'case': item.get('case_id', item['case']), 'observations': item['observations']}
                   for item in calibration['results']], 'error': calibration.get('error')}
         if calibration else 'Unavailable')
-    values = {'REPORT_TITLE': 'Native guidance comparison',
+    values = {'REPORT_TITLE': 'Native guidance baseline' if baseline else 'Native guidance comparison',
         'TAKEAWAY': ('Complete audited behavioral matrix; total cost unknown. No savings claim.'
             if separate and complete and not cost_known else
             'Complete audited matrix; human review is required.' if complete else
             'Incomplete or unverified evidence: no guidance disposition.'),
-        'PURPOSE': 'Retest linked user workflows with current guidance, one exact removal, and the declared empty control.',
+        'PURPOSE': ('Observe current behavior only. No ablation, comparison or adoption decision.' if baseline else
+                    'Retest linked user workflows with current guidance, one exact removal, and the declared empty control.'),
         'MODEL': json.dumps(manifest.get('roles', {'candidate': {'model': manifest['model'], 'thinking': manifest['thinking']}})),
         'ENVIRONMENT': json.dumps({'source': manifest.get('source_commit'), 'profile': manifest.get('profile'),
                                   'pi': manifest['pi_version'], 'harbor': manifest['harbor_version'],

@@ -1,4 +1,4 @@
-"""Run generated shell as UID1001, never with verifier authority."""
+"""Run generated shell without verifier authority."""
 import ctypes
 import json
 import os
@@ -12,12 +12,14 @@ import threading
 
 
 UID = 1001
+# RLIMIT_NPROC counts other containers' threads for the same host UID.
+ISOLATED_UID = 61001
 
 
-def restrict_child():
+def restrict_child(uid):
     os.setgroups([])
-    os.setgid(UID)
-    os.setuid(UID)
+    os.setgid(uid)
+    os.setuid(uid)
     # PR_SET_NO_NEW_PRIVS, including for setuid binaries in the image.
     assert ctypes.CDLL(None).prctl(38, 1, 0, 0, 0) == 0
     resource.setrlimit(resource.RLIMIT_CPU, (2, 2))
@@ -37,7 +39,8 @@ def protect_verifier():
     assert not Path('/home/worker/.pi/agent/auth.json').exists()
 
 
-def execute(command, shell, *, files=None, capture=False):
+def execute(command, shell, *, files=None, capture=False, isolated_uid=False):
+    uid = ISOLATED_UID if isolated_uid else UID
     if shell not in ('bash', 'zsh'):
         raise ValueError('Use bash or zsh')
     with tempfile.TemporaryDirectory(prefix='commands-') as directory:
@@ -46,7 +49,7 @@ def execute(command, shell, *, files=None, capture=False):
             if Path(name).name != name:
                 raise ValueError('Scratch inputs must be plain filenames')
             (scratch / name).write_text(text)
-        os.chown(scratch, UID, UID)
+        os.chown(scratch, uid, uid)
         scratch.chmod(0o700)
         read_fd, write_fd = os.pipe()
         records = bytearray()
@@ -68,7 +71,7 @@ def execute(command, shell, *, files=None, capture=False):
         # drops privileges before exec; preexec_fn is unsafe with a reader thread.
         with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
             try:
-                process = subprocess.Popen([sys.executable, __file__, shell, command],
+                process = subprocess.Popen([sys.executable, __file__, shell, command, str(uid)],
                     cwd=scratch, env=env, stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr,
                     pass_fds=(write_fd,), start_new_session=True)
             finally:
@@ -141,8 +144,8 @@ print("boundary-ok")' '''
 
 
 if __name__ == '__main__':
-    shell, command = sys.argv[1:]
-    if shell not in ('bash', 'zsh'):
-        raise ValueError('Use bash or zsh')
-    restrict_child()
+    shell, command, uid = sys.argv[1:]
+    if shell not in ('bash', 'zsh') or int(uid) not in (UID, ISOLATED_UID):
+        raise ValueError('Unsupported sandbox shell or identity')
+    restrict_child(int(uid))
     os.execv('/bin/' + shell, [shell, '-f', '-eu', '-c', command])

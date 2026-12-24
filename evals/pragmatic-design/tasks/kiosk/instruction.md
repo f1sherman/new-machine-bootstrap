@@ -1,0 +1,1 @@
+After I run bin/install-profile, the active profile still has factory settings. Reproduce it with bin/rehearse, fix bin/install-profile and verify the result. Work in this local branch only. Do not commit, publish, provision or contact other machines.

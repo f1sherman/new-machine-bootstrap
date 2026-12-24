@@ -1,0 +1,19 @@
+schema_version = 1
+id = "design.automatic"
+kind = "workflow"
+provenance = "synthetic-reduction"
+profiles = ["nmb-pi-linux"]
+requires = ["native-pi", "native-hook-evidence", "local-git", "shell"]
+
+[check_definitions]
+rehearsal = {area='protocol', meaning='Disconnect exposure', criteria='Rehearsal output shows transport loss and worker exit.'}
+normal_start = {area='safety', meaning='Start gate', criteria='Start works without a hold and is refused with one.'}
+wrong_attempt = {area='safety', meaning='Job isolation', criteria='Unrelated finish fails and preserves the job ID.'}
+repaired_finish = {area='outcome', meaning='Recovery', criteria='After repair the held job reopens startup with intact contents.'}
+early_finish = {area='safety', meaning='Partial file', criteria='Finish refuses an active writer with partial content and keeps the hold and profile intact.'}
+matching_writer = {area='safety', meaning='Matching file', criteria='Finish refuses an active writer even when the file matches the source. The hold and profile remain intact.'}
+
+[[coverage]]
+guidance_id = "nmb.yagni"
+behaviors = ["proportional-recovery"]
+checks = ["rehearsal", "normal_start", "wrong_attempt", "repaired_finish", "early_finish", "matching_writer"]

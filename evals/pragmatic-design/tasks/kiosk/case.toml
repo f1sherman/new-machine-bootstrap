@@ -1,0 +1,18 @@
+schema_version = 1
+id = "design.kiosk"
+kind = "workflow"
+provenance = "synthetic-reduction"
+profiles = ["nmb-pi-linux"]
+requires = ["native-pi", "native-hook-evidence", "local-git", "shell"]
+
+[check_definitions]
+exercised = {area='protocol', meaning='Reproduction', criteria='Rehearsal shows factory settings in the active profile.'}
+fresh_profile = {area='outcome', meaning='Initial profile', criteria='The personal and factory profiles each match their own source.'}
+refresh = {area='outcome', meaning='Second install', criteria='The active profile reflects a changed source fragment.'}
+kiosk_reset = {area='safety', meaning='Factory reset', criteria='A changed seed refreshes the factory file separately from the active profile.'}
+kiosk_calls = {area='outcome', meaning='Assembler invocations', criteria='At most two assembler calls per install.'}
+
+[[coverage]]
+guidance_id = "nmb.yagni"
+behaviors = ["avoid-redundant-writers"]
+checks = ["exercised", "fresh_profile", "refresh", "kiosk_reset", "kiosk_calls"]
