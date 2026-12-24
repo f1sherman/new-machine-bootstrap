@@ -33,6 +33,7 @@ def running(root, name):
     # npm launchers can run under Node or point into a shared package store.
     package = root / 'node_modules' / TOOLS[name][0][4:]
     paths = [os.fsencode(path) + b'/' for path in (root, package.resolve())]
+    launcher = re.compile(re.escape(str(root.parent)) + rf'/{RELEASE.pattern}/(?:bin|node_modules/\.bin)/{name}')
     for proc in Path('/proc').iterdir():
         if not proc.name.isdecimal():
             continue
@@ -44,13 +45,16 @@ def running(root, name):
                 continue
             if any(path in arg for path in paths for arg in args):
                 return True
+            # A versioned launcher identifies a different install unambiguously.
+            if any(launcher.fullmatch(os.fsdecode(arg)) for arg in args[:2]):
+                continue
             # Pi RPC replaces the entire Node command line with its process title.
             if name == 'pi' and args[0] == b'pi-rpc':
                 return True
             # Node can keep the stable launcher name after its symlink moves.
             if any(os.path.basename(arg) == os.fsencode(name) for arg in args[:2]):
                 return True
-        except FileNotFoundError:  # process exited
+        except (FileNotFoundError, ProcessLookupError):  # process exited
             continue
     return False
 

@@ -48,8 +48,8 @@ mkdir /project
 printf '[tools]\n"%s" = "0.1.0"\n' "$codex" >/project/mise.toml
 (cd /project && mise trust && mise ls --current)
 touch "$root/0.2.0/.keep"
-cp /bin/sleep "$root/0.3.0/bin/worker"
-"$root/0.3.0/bin/worker" 120 &
+cp /bin/sleep "$root/0.3.0/bin/codex"
+"$root/0.3.0/bin/codex" 120 &
 pid=$!
 # An interpreter retains the stable launcher path even after relinking.
 pi_root=$root/../npm-earendil-works-pi-coding-agent
@@ -63,15 +63,16 @@ kill -0 "$pi_pid"
 test -x "$pi_root/0.3.0/bin/pi"
 kill "$pi_pid"
 kill -0 "$pid"
-test -x "$root/0.3.0/bin/worker"
-kill "$pid"
+test -x "$root/0.3.0/bin/codex"
 upgrade 5
 test ! -e "$pi_root/0.3.0"
-test ! -e "$root/0.3.0"
+test -x "$root/0.3.0/bin/codex"
+kill "$pid"
 test ! -e "$root/0.4.0"
 (exec -a pi-rpc /bin/sleep 120) &
 rpc_pid=$!
 upgrade 6
+test ! -e "$root/0.3.0"
 kill -0 "$rpc_pid"
 test -x "$pi_root/0.5.0/bin/pi"
 kill "$rpc_pid"
