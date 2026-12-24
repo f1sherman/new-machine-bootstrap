@@ -1,1 +1,1 @@
-* Workspace: `~/projects/`
+* Repositories are under `~/projects`.
