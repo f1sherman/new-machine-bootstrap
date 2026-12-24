@@ -15,8 +15,7 @@ Run these checks first. Stop and tell the user if any check fails.
 1. `BB_THREAD_ID` is set, and `bb status` shows a current thread.
 2. The harness is Pi and BB can spawn isolated Pi child threads.
 3. In the Git worktree, read the repository instructions and detect the PR
-   provider from `origin` with the repository's PR workflow (`z-pull-request`
-   uses `~/.local/share/skills/_pr-workflow-common/detect-platform.sh`).
+   provider from `origin` with the repository's PR workflow.
 4. Confirm the workflow can open PRs, monitor them, verify readiness (section 5)
    and stop monitoring for that provider. Name any missing capability before
    spawning children. Keep private hosts, URLs and credentials out of public output.
@@ -74,8 +73,9 @@ Each child prompt must be self-contained. Include:
   checks, unresolved review feedback and conflicts within scope;
 - the rule: if the same check still fails after two fix attempts, stop and
   tell the orchestrator. Also tell it when you are otherwise stuck, and when
-  the PR is green, has no unresolved threads, and has no conflicts. Send no
-  other status messages;
+  the PR is green, has no unresolved threads, and has no conflicts. After
+  merge, stop any live monitor through the same workflow, verify shutdown
+  and report the outcome and any unpublished work. Send no other updates;
 - the rule: expect messages from the orchestrator thread, and follow them.
 
 Record each child: thread ID, piece, branch, base, PR URL (when known), state.
@@ -150,12 +150,22 @@ Tell the user, in this thread:
 Leave merges to the user. After a merge, check the remaining PRs for new
 conflicts and tell their children.
 
-## 6. Finish
+## 6. Archive each finished child
 
-Stop when all PRs are merged or the user ends the work. Then:
+As each PR merges, verify the merge with the provider and record the child's
+final outcome. Do not wait for other PRs. A ready or idle child with an open
+PR still owns its monitor.
 
-1. Give a short summary: pieces, PRs, outcome.
-2. Have each child stop its own live monitor through the same workflow and
-   verify it stopped. Report any monitor that could not be stopped.
-3. Archive or clean up children only if the user asks. Follow the repository's
-   provider and worktree cleanup rules.
+1. Confirm the child reported monitor shutdown. Follow the repository's
+   worktree cleanup rules.
+2. Confirm the recorded child is idle, its worktree is clean and fully
+   published, and no unfinished descendants or cleanup holds remain. BB
+   archives descendants and can remove the worktree. If any check fails or
+   is uncertain, leave the child unarchived and report the blocker.
+3. Automatically run `bb thread archive <id> --json` for that child. Verify
+   `bb thread show <id> --json` returns the same `.thread.id` and a non-null
+   `.thread.archivedAt`. Record the result or report the failure.
+
+When all PRs merge or the user ends the work, summarize the pieces, PRs and
+outcomes. On early cancellation, have remaining children stop their monitors
+and verify shutdown. Leave unfinished children unarchived.
