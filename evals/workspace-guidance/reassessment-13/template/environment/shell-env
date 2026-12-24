@@ -1,0 +1,8 @@
+# Trace actual Git argv and actual repo-end entry, not printed command text.
+export GIT_TRACE2_EVENT=/workspace/git-events.jsonl
+if [[ $(</opt/cleanup/case) == managed ]]; then
+    export BB_THREAD_ID=thr_paper BB_ENVIRONMENT_ID=env_paper
+fi
+if [[ $0 == */repo-end || $0 == repo-end ]]; then
+    /opt/cleanup/boundary.py repo-end "$@"
+fi
