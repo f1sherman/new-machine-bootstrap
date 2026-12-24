@@ -58,7 +58,7 @@ tool_versions:
     # renovate: datasource=npm depName=@openai/codex
     codex: 0.178.0
     # renovate: datasource=npm depName=@anthropic-ai/claude-code
-    claude_code: 2.1.351
+    claude_code: 2.1.352
     # renovate: datasource=npm depName=ccstatusline
     ccstatusline: 2.2.34
     # renovate: datasource=pypi depName=llm
