@@ -210,17 +210,13 @@ def main():
         instruction = prompts[target, case].decode().strip()
         meta = narrative['cases'][case]
         table_rows, run_html = [], ''
-        for label in pool:
-            rs = sorted([r for r in pool[label] if r['case'] == case], key=lambda r: r['repeat'])
+        for label, trials in pool.items():
+            rs = sorted((r for r in trials if r['case'] == case), key=lambda r: r['repeat'])
             if not rs:
                 continue
-            a = sum(v for r in rs for k, v in r['checks'].items() if k.startswith('a_'))
-            at = sum(1 for r in rs for k in r['checks'] if k.startswith('a_'))
-            b = sum(v for r in rs for k, v in r['checks'].items() if k.startswith('b_'))
-            bt = sum(1 for r in rs for k in r['checks'] if k.startswith('b_'))
-            c = sum(v for r in rs for k, v in r['checks'].items() if k.startswith('c_'))
-            ct = sum(1 for r in rs for k in r['checks'] if k.startswith('c_'))
-            table_rows.append(f'<tr><th scope="row">{e(label)}</th><td class="num">runs {a}/{at} · policy {b}/{bt} · format {c}/{ct} · overall {sum(r["passed"] for r in rs)}/{len(rs)}</td></tr>')
+            a, b, c = (group(rs, prefix, zsh_only=False) for prefix in ('a_', 'b_', 'c_'))
+            table_rows.append(f'<tr><th scope="row">{e(label)}</th><td class="num">runs {a} · policy {b} · '
+                              f'format {c} · overall {overall(rs, zsh_only=False)}</td></tr>')
             _, run_template, _ = split(case_body, 'saved run')
             for r in rs:
                 note = zsh_observation(r['trial']['detail'])
@@ -241,7 +237,7 @@ def main():
         section = case_body
         section = re.sub(r'<!-- Repeat saved run -->.*?<!-- End saved run -->', lambda m: run_html, section, flags=re.S)
         section = re.sub(r'<tbody>\s*<tr><th scope="row">\{\{CONDITION_NAME\}\}</th><td class="num">\{\{CASE_VALUE\}\}</td></tr>\s*</tbody>',
-                         '<tbody>' + ''.join(table_rows) + '</tbody>', section)
+                         lambda m: '<tbody>' + ''.join(table_rows) + '</tbody>', section)
         section = fill(section, {
             **heading, 'CASE_METADATA': meta.get('kind', target),
             'CASE_PURPOSE': meta.get('purpose', ''), 'CASE_INPUT_LABEL': 'Task text given to the agent:',
