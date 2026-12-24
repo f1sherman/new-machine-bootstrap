@@ -141,6 +141,7 @@ PY""", env={"INFERENCE_HOST": "chatgpt.com" if self.model_name.startswith("opena
             clean = await self.exec_as_agent(environment, command='''
 set -eu
 test "$HOME" = /home/worker
+test "$(pwd -P)" = /workspace
 test -z "${PI_CODING_AGENT_DIR+x}${PI_PACKAGE_DIR+x}"
 for dir in / /workspace /home /home/worker; do
   for file in AGENTS.md CLAUDE.md .agents .pi; do
