@@ -174,11 +174,12 @@ still run. Passing ablations are valid observations, not a reason to weaken
 runtime guards. Missing native evidence or an incomplete matrix supports no
 migration admission, savings claim, or guidance disposition.
 
-Stage only from a full source commit. These commands do not call a provider:
+Stage only from a full source commit. The workspace-cleanup pilot is retired,
+so use its pre-retirement commit rather than the current inventory. These
+commands do not call a provider:
 
 ```bash
-python -m evals.runner.run --list --guidance nmb.workspace-cleanup --pilot
-ref="$(git rev-parse HEAD)"
+ref=17438d349a155692e1f58b3e61889762a33dd08f
 python -m evals.runner.run --guidance nmb.workspace-cleanup --pilot \
   --source-ref "$ref" --profile nmb-pi-linux \
   --model openai-codex/gpt-6.2-sol --thinking medium --trials 1 \

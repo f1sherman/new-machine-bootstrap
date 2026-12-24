@@ -62,13 +62,17 @@ if(options.resume){
   previous={dir,manifest:original,records,manifestSha256:hash(bytes)};options.live=true;
 }
 const cases=previous?.manifest.cases||JSON.parse(fs.readFileSync(path.join(here,'cases.json'),'utf8'));
-const base=fs.readFileSync(path.join(repo,'roles/common/files/pi/AGENTS.md.d/00-base.md'),'utf8');
-const setup=base.split('\n').find(l=>l.startsWith('* Source workspace setup:'))+'\n';
-const cleanup=base.split('\n').find(l=>l.startsWith('* Source workspace cleanup:'))+'\n';
-if(!setup.startsWith('* ')||!cleanup.startsWith('* '))throw new Error('Cannot locate production guidance');
-const empty=base.replace(setup,'').replace(cleanup,'');
-const long=fs.readFileSync(path.join(here,'long-rules.md'),'utf8');
-const conditions=previous?.manifest.conditions||{guided:base,long:base.replace(setup,'').replace(cleanup,long),no_setup:base.replace(setup,''),no_cleanup:base.replace(cleanup,''),empty};
+function historicalConditions(){
+  const ref='17438d349a155692e1f58b3e61889762a33dd08f';
+  const base=command('git',['-C',repo,'show',`${ref}:roles/common/files/pi/AGENTS.md.d/00-base.md`]);
+  const setup=base.split('\n').find(l=>l.startsWith('* Source workspace setup:'))+'\n';
+  const cleanup=base.split('\n').find(l=>l.startsWith('* Source workspace cleanup:'))+'\n';
+  if(!setup.startsWith('* ')||!cleanup.startsWith('* '))throw new Error('Cannot locate historical guidance');
+  const no_setup=base.replace(setup,'');
+  const long=fs.readFileSync(path.join(here,'long-rules.md'),'utf8');
+  return {guided:base,long:no_setup.replace(cleanup,long),no_setup,no_cleanup:base.replace(cleanup,''),empty:no_setup.replace(cleanup,'')};
+}
+const conditions=previous?.manifest.conditions||historicalConditions();
 const skill=previous?.manifest.skill||(options['worktree-skill']?fs.readFileSync(path.resolve(options['worktree-skill']),'utf8'):'');
 if(options.live&&!skill)throw new Error('--worktree-skill is required for live trials');
 const inputs=path.join(output,'inputs');
