@@ -52,8 +52,7 @@ For each piece, run `bb thread spawn` with these options:
 - `--title "<short piece name>"`
 - `--prompt-file -` with a quoted heredoc
 
-Do not set `--provider` or `--model` unless the user asked. Confirm the
-selected settings run Pi before spawning.
+Do not set `--provider` or `--model` unless the user asked.
 
 Each child prompt must be self-contained. Include:
 
