@@ -80,7 +80,7 @@ class TaskCostTests(unittest.TestCase):
             run.save(agent / 'boundary.json', {'inference_tls': True, 'uid': 1001, 'capabilities': 0,
                 'no_new_privileges': True, 'blocked': ['example.com', 'direct-ip', 'metadata', 'docker-host']})
             run.save(agent / 'native-resources.json', {'thinking': main_role['thinking']})
-            run.save(trial / 'result.json', {'task_name': 'synthetic-task',
+            run.save(trial / 'result.json', {'task_name': row['case'],
                 'verifier_result': {'rewards': {'protected': int(row['condition'] != 'empty')}},
                 'agent_result': {'n_input_tokens': 13, 'n_output_tokens': 3, 'n_cache_tokens': 2}})
             naming = manifest['roles']['session-naming']

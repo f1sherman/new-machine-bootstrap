@@ -44,6 +44,13 @@ if [[ -d "$_mise_shims" ]]; then
 fi
 unset _mise_shims
 
+{% if ansible_facts['os_family'] == "Darwin" %}
+# Only LLM uses this bin directory; keep the Homebrew fallback untouched.
+if [[ -x "$HOME/.local/share/nmb/llm/bin/llm" ]]; then
+  pathprepend "$HOME/.local/share/nmb/llm/bin"
+fi
+{% endif %}
+
 export GIT_MERGE_AUTOEDIT=no
 export EDITOR="${EDITOR:-${VISUAL:-nvim}}"
 export VISUAL="${VISUAL:-$EDITOR}"

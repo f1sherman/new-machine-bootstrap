@@ -13,7 +13,6 @@ global_assembler = "roles/common/files/bin/pi-agent-assemble-agents"
 gaps = [
   "Linux Docker, not macOS, TUI, or BB ownership and lifecycle services",
   "No downstream global layers, host-only packages, MCP, or live services",
-  "Node 22 Debian image differs from the managed Node version",
   "System Neovim and offline trace tools are fixture dependencies; TUI editor behavior is not covered",
   "Helpers requiring external services use case-owned local recorders or are unsupported",
   "Native naming telemetry uses JSON output with unchanged model inputs",

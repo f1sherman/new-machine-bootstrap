@@ -4,6 +4,7 @@
 require "json"
 require "securerandom"
 require "tempfile"
+require "strscan"
 
 Workspace = Struct.new(:name, :id, :monitor, :layout_type, keyword_init: true)
 RuleTarget = Struct.new(
@@ -102,226 +103,133 @@ class WorkspaceRules
   private_class_method :required_string, :optional_string
 end
 
+# Accept only the literal tables written by OmniWM. Never execute user Luau.
 class SettingsDocument
-  Block = Struct.new(:type, :lines, keyword_init: true)
-  REPEATED_HEADER = /^\s*\[\[([A-Za-z0-9_.-]+)\]\]\s*(?:#.*)?$/
-  TABLE_HEADER = /^\s*\[([A-Za-z0-9_.-]+)\]\s*(?:#.*)?$/
-  RULE_SELECTOR_KEYS = %w[
-    appNameSubstring axRole axSubrole bundleId id titleRegex titleSubstring
-  ].freeze
-
-  attr_reader :blocks
+  HEADER = "--!strict\nlocal settings: OmniWMSettings = "
+  FOOTER = "\nreturn settings\n"
+  SELECTORS = %w[appNameSubstring axRole axSubrole bundleId id titleRegex titleSubstring].freeze
+  RESERVED = %w[and break do else elseif end false for function if in local nil not or repeat return then true until while].freeze
+  Number = Struct.new(:source)
+  ESCAPES = {"n" => "\n", "r" => "\r", "t" => "\t", '"' => '"', "\\" => "\\"}.freeze
 
   def self.parse(text)
-    blocks = [Block.new(type: nil, lines: [])]
-    text.lines.each do |line|
-      stripped = line.lstrip
-      if (match = line.match(REPEATED_HEADER))
-        blocks << Block.new(type: match[1], lines: [line])
-      elsif stripped.start_with?("[")
-        raise "invalid table header: #{line.strip}" unless line.match?(TABLE_HEADER)
+    new(text)
+  end
 
-        blocks.last.lines << line
-      else
-        validate_scalar_line!(line)
-        blocks.last.lines << line
-      end
+  def initialize(text)
+    @input = StringScanner.new(text)
+    expect(/--!strict\s+local\s+settings:\s*OmniWMSettings\s*=\s*/)
+    @data = value
+    expect(/\s*return\s+settings\s*\z/)
+    %w[general workspaceBar].each do |key|
+      raise "invalid #{key}" unless @data.fetch(key).is_a?(Hash)
     end
-
-    document = new(blocks)
-    document.validate!
-    document
-  end
-
-  def self.validate_scalar_line!(line)
-    content = without_comment(line).strip
-    return if content.empty?
-
-    match = content.match(/\A[A-Za-z0-9_.-]+\s*=\s*(.+)\z/)
-    raise "invalid scalar assignment: #{content}" unless match
-    raise "invalid scalar value: #{content}" unless valid_value?(match[1].strip)
-  end
-
-  def self.without_comment(line)
-    quoted = false
-    escaped = false
-    result = +""
-
-    line.each_char do |character|
-      break if character == "#" && !quoted
-
-      result << character
-      if escaped
-        escaped = false
-      elsif character == "\\" && quoted
-        escaped = true
-      elsif character == '"'
-        quoted = !quoted
-      end
+    %w[hotkeys appRules workspaces].each do |key|
+      rows = @data.fetch(key)
+      @data[key] = rows = [] if rows == {}
+      raise "invalid #{key}" unless rows.is_a?(Array) && rows.all?(Hash)
     end
-
-    raise "unterminated quoted value" if quoted
-
-    result
-  end
-
-  def self.valid_value?(value)
-    return valid_basic_string?(value) if value.start_with?('"')
-    return true if %w[true false].include?(value)
-    return true if value.match?(/\A[+-]?(?:0|[1-9](?:_?\d)*)(?:\.\d(?:_?\d)*)?(?:[eE][+-]?\d(?:_?\d)*)?\z/)
-    return valid_array?(value) if value.start_with?("[")
-
-    false
-  end
-
-  def self.valid_basic_string?(value)
-    return false unless value.end_with?('"')
-
-    characters = value[1...-1].chars
-    index = 0
-    while index < characters.length
-      character = characters[index]
-      return false if character.ord < 0x20
-
-      unless character == "\\"
-        return false if character == '"'
-
-        index += 1
-        next
-      end
-
-      escape = characters[index + 1]
-      return false unless escape
-
-      if %w[" \\ b t n f r].include?(escape)
-        index += 2
-        next
-      end
-
-      digits = escape == "u" ? 4 : escape == "U" ? 8 : nil
-      return false unless digits
-
-      codepoint = characters[(index + 2), digits]
-      return false unless codepoint&.length == digits && codepoint.join.match?(/\A[0-9A-Fa-f]+\z/)
-
-      index += digits + 2
-    end
-
-    true
-  end
-
-  def self.valid_array?(value)
-    return false unless value.end_with?("]")
-
-    body = value[1...-1].strip
-    return true if body.empty?
-
-    body.split(",", -1).all? do |element|
-      scalar = element.strip
-      !scalar.empty? && valid_value?(scalar)
-    end
-  end
-
-  def initialize(blocks)
-    @blocks = blocks
-  end
-
-  def validate!
-    preamble = blocks.first.lines.join
-    raise "missing [general] table" unless preamble.match?(/^\s*\[general\]\s*$/)
-    raise "missing hotkey block" unless blocks.any? { |block| block.type == "hotkeys" }
-    raise "missing workspace block" unless blocks.any? { |block| block.type == "workspaces" }
   end
 
   def reconcile!(rule_targets:, activate_assignments: false)
-    reconcile_workspace_bar
+    @data["general"].delete("language")
+    @data["general"]["ipcEnabled"] = true
+    @data["general"]["updateChecksEnabled"] = false
+    @data["workspaceBar"].merge!(
+      "enabled" => true, "position" => "belowMenuBar", "reserveLayoutSpace" => false,
+      "autoHide" => true, "edgeReveal" => false, "windowLevel" => "floating",
+      "revealModifier" => "option", "revealHoldMilliseconds" => Number.new("200.0")
+    )
     reconcile_hotkeys
     reconcile_rules(rule_targets, activate_assignments)
-    reconcile_workspaces
+    workspaces = @data["workspaces"]
+    workspaces.each { |row| row.delete("displayName") }
+    MANAGED_WORKSPACES.each do |workspace|
+      row = workspaces.find { |entry| entry["name"] == workspace.name }
+      unless row
+        row = {"name" => workspace.name, "id" => workspace.id}
+        workspaces << row
+      end
+      row["layoutType"] = workspace.layout_type
+      (row["monitorAssignment"] ||= {})["type"] = workspace.monitor
+    end
     self
   end
 
   def to_s
-    blocks.flat_map(&:lines).join
+    HEADER + literal(@data) + FOOTER
   end
 
   private
 
-  def scalar_value(block, key)
-    scalar_lines(block).each do |line|
-      match = line.match(/^\s*#{Regexp.escape(key)}\s*=\s*"((?:\\.|[^"])*)"\s*(?:#.*)?$/)
-      return match[1] if match
-    end
-    nil
+  def expect(pattern)
+    @input.scan(pattern) || raise("unsupported Luau at byte #{@input.pos}")
   end
 
-  def scalar_lines(block)
-    block.lines.drop(1).take_while { |line| !line.match?(TABLE_HEADER) }
+  def string
+    raw = expect(/"(?:[^"\\\x00-\x1f]|\\(?:["\\nrt]|x\h\h))*"/)
+    raw[1...-1].gsub(/\\(x\h\h|.)/) do
+      code = Regexp.last_match(1)
+      ESCAPES.fetch(code) do
+        byte = code[1..].hex
+        raise "unsupported byte escape" if byte > 127
+        byte.chr
+      end
+    end
   end
 
-  def set_scalar(block, key, value)
-    scalar_end = block.lines.index.with_index do |line, index|
-      index.positive? && line.match?(TABLE_HEADER)
-    end || block.lines.length
-    existing = (1...scalar_end).find do |index|
-      block.lines[index].match?(/^\s*#{Regexp.escape(key)}\s*=/)
-    end
+  def value
+    return table if @input.scan(/\{\s*/)
+    return string if @input.check(/"/)
+    return true if @input.scan(/true/)
+    return false if @input.scan(/false/)
 
-    if existing
-      block.lines[existing] = %(#{key} = "#{value}"\n)
-      return
-    end
-
-    insertion = scalar_end
-    insertion -= 1 while insertion > 1 && block.lines[insertion - 1].strip.empty?
-    block.lines.insert(insertion, %(#{key} = "#{value}"\n))
+    Number.new(expect(/-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/))
   end
 
-  def remove_scalar(block, key)
-    scalar_end = block.lines.index.with_index do |line, index|
-      index.positive? && line.match?(TABLE_HEADER)
-    end || block.lines.length
-    block.lines = block.lines.each_with_index.reject do |line, index|
-      index.between?(1, scalar_end - 1) && line.match?(/^\s*#{Regexp.escape(key)}\s*=/)
-    end.map(&:first)
+  def table
+    fields = {}
+    items = []
+    until @input.scan(/\}/)
+      key = if @input.scan(/\[/)
+        name = string
+        expect(/\]\s*=\s*/)
+        name
+      else
+        @input.scan(/[A-Za-z_]\w*(?=\s*=)/).tap { |name| expect(/\s*=\s*/) if name }
+      end
+      if key
+        raise "duplicate Luau key" if fields.key?(key)
+        fields[key] = value
+      else
+        items << value
+      end
+      expect(/\s*(?:,\s*|(?=\}))/)
+    end
+    raise "mixed Luau table" unless fields.empty? || items.empty?
+    items.empty? ? fields : items
   end
 
-  def set_table_scalar(block, table, key, value, quoted: true)
-    rendered_value = quoted ? %("#{value}") : value.to_s
-    header = block.lines.index do |line|
-      match = line.match(TABLE_HEADER)
-      match && match[1] == table
+  def literal(item, indent = "")
+    case item
+    when Number then return item.source
+    when true, false then return item.to_s
+    when String
+      return '"' + item.gsub(/["\\\x00-\x1f]/) { |c| "\\" + (ESCAPES.key(c) || format("x%02X", c.ord)) } + '"'
     end
-    unless header
-      block.lines << "\n" unless block.lines.last&.strip&.empty?
-      block.lines << "[#{table}]\n"
-      block.lines << %(#{key} = #{rendered_value}\n)
-      return
-    end
+    return "{}" if item.empty?
 
-    table_end = ((header + 1)...block.lines.length).find do |index|
-      block.lines[index].match?(TABLE_HEADER)
-    end || block.lines.length
-    existing = ((header + 1)...table_end).find do |index|
-      block.lines[index].match?(/^\s*#{Regexp.escape(key)}\s*=/)
+    inner = indent + "    "
+    lines = if item.is_a?(Hash)
+      item.map do |key, val|
+        bare = key.match?(/\A[a-zA-Z_]\w*\z/) && !RESERVED.include?(key)
+        name = bare ? key : "[#{literal(key)}]"
+        "#{inner}#{name} = #{literal(val, inner)},"
+      end
+    else
+      item.map { |val| "#{inner}#{literal(val, inner)}," }
     end
-    if existing
-      block.lines[existing] = %(#{key} = #{rendered_value}\n)
-      return
-    end
-
-    insertion = table_end
-    insertion -= 1 while insertion > header + 1 && block.lines[insertion - 1].strip.empty?
-    block.lines.insert(insertion, %(#{key} = #{rendered_value}\n))
-  end
-
-  def reconcile_workspace_bar
-    preamble = blocks.first
-    set_table_scalar(preamble, "workspaceBar", "enabled", true, quoted: false)
-    set_table_scalar(preamble, "workspaceBar", "position", "belowMenuBar")
-    set_table_scalar(preamble, "workspaceBar", "reserveLayoutSpace", false, quoted: false)
-    set_table_scalar(preamble, "workspaceBar", "revealModifier", "controlOption")
-    set_table_scalar(preamble, "workspaceBar", "revealHoldMilliseconds", 200.0, quoted: false)
+    "{\n#{lines.join("\n")}\n#{indent}}"
   end
 
   def reconcile_hotkeys
@@ -341,153 +249,55 @@ class SettingsDocument
     reserved_bindings = managed_bindings.values + [
       "Control+Option+H", "Option+Minus", "Option+Equal", "Option+T"
     ]
-
-    blocks.select { |block| block.type == "hotkeys" }.each do |block|
-      identifier = scalar_value(block, "id")
-      binding = scalar_value(block, "binding")
-      desired_binding = managed_bindings[identifier]
-      if desired_binding
-        set_scalar(block, "binding", desired_binding)
-        next
+    @data["hotkeys"].each do |row|
+      id = row["id"]
+      binding = row["binding"]
+      if managed_bindings.key?(id)
+        row["binding"] = managed_bindings[id]
+      elsif reserved_bindings.include?(binding) || id == "toggleScratchpad.1" ||
+          binding&.match?(/\AOption\+(?:Shift\+)?(?:Left|Right|Up|Down) Arrow\z/)
+        row["binding"] = "Unassigned"
       end
-
-      option_arrow = binding&.match?(/^Option\+(?:Shift\+)?(?:Left|Right|Up|Down) Arrow$/)
-      reserved_binding = reserved_bindings.include?(binding)
-      next unless option_arrow || reserved_binding || identifier == "toggleScratchpad.1"
-
-      set_scalar(block, "binding", "Unassigned")
     end
   end
 
-  def reconcile_rules(rule_targets, activate_assignments)
-    (rule_targets + FIXED_RULE_TARGETS).each do |target|
-      matches = matching_rule_blocks(target)
-      if matches.empty? && (activate_assignments || target.layout)
-        matches = [insert_rule(target)]
-      end
-      next if matches.empty?
+  def matches?(rule, target)
+    return false unless rule["bundleId"] == target.bundle_id
+    return false if rule["axRole"] || rule["axSubrole"] || rule["appNameSubstring"]
+    if target.legacy_title_substring && rule["titleSubstring"] == target.legacy_title_substring
+      return rule["titleRegex"].nil? || rule["titleRegex"] == target.title_regex
+    end
+    rule["titleRegex"] == target.title_regex && rule["titleSubstring"] == target.title_substring
+  end
 
-      primary = matches.first
+  def reconcile_rules(targets, active)
+    rules = @data["appRules"]
+    (targets + FIXED_RULE_TARGETS).each do |target|
+      primary, *duplicates = rules.select { |rule| matches?(rule, target) }
+      if !primary && (active || target.layout)
+        primary = {"bundleId" => target.bundle_id, "id" => SecureRandom.uuid.upcase}
+        rules << primary
+      end
+      next unless primary
       if target.title_regex
-        remove_scalar(primary, "titleSubstring")
-        set_scalar(primary, "titleRegex", target.title_regex)
+        primary.delete("titleSubstring")
+        primary["titleRegex"] = target.title_regex
       end
-      set_scalar(primary, "layout", target.layout) if target.layout
-      if activate_assignments && target.workspace
-        set_scalar(primary, "assignToWorkspace", target.workspace)
-      elsif target.workspace
-        remove_scalar(primary, "assignToWorkspace")
+      primary["layout"] = target.layout if target.layout
+      if target.workspace
+        active ? primary["assignToWorkspace"] = target.workspace : primary.delete("assignToWorkspace")
       end
-
-      matches.drop(1).each do |block|
-        remove_scalar(block, "layout") if target.layout
-        remove_scalar(block, "assignToWorkspace") if target.workspace
-        blocks.delete(block) if effectless_rule?(block)
+      duplicates.each do |rule|
+        rule.delete("layout") if target.layout
+        rule.delete("assignToWorkspace") if target.workspace
+        rules.delete_if { |entry| entry.equal?(rule) } if (rule.keys - SELECTORS).empty?
       end
     end
-
-    LEGACY_ASSIGNMENT_TARGETS.each do |target|
-      matching_rule_blocks(target).each do |block|
-        remove_scalar(block, "assignToWorkspace")
-        blocks.delete(block) if effectless_rule?(block)
-      end
+    rules.delete_if do |rule|
+      next false unless (LEGACY_ASSIGNMENT_TARGETS + DYNAMIC_RULE_TARGETS).any? { |target| matches?(rule, target) }
+      rule.delete("assignToWorkspace")
+      (rule.keys - SELECTORS).empty?
     end
-
-    DYNAMIC_RULE_TARGETS.each do |target|
-      matching_rule_blocks(target).each do |block|
-        remove_scalar(block, "assignToWorkspace")
-        blocks.delete(block) if effectless_rule?(block)
-      end
-    end
-  end
-
-  def effectless_rule?(block)
-    return false if block.lines.drop(1).any? { |line| line.match?(TABLE_HEADER) }
-
-    keys = block.lines.drop(1).filter_map do |line|
-      line[/^\s*([A-Za-z][A-Za-z0-9]*)\s*=/, 1]
-    end
-    (keys - RULE_SELECTOR_KEYS).empty?
-  end
-
-  def matching_rule_blocks(target)
-    blocks.select do |block|
-      next false unless block.type == "appRules"
-      next false unless scalar_value(block, "bundleId") == target.bundle_id
-      if target.title_regex
-        exact_regex = scalar_value(block, "titleRegex") == target.title_regex
-        legacy_substring = target.legacy_title_substring &&
-          scalar_value(block, "titleSubstring") == target.legacy_title_substring
-        next false unless exact_regex || legacy_substring
-      else
-        next false unless scalar_value(block, "titleSubstring") == target.title_substring
-      end
-
-      selectors = scalar_lines(block).filter_map do |line|
-        key = line[/^\s*([A-Za-z][A-Za-z0-9]*)\s*=/, 1]
-        key if RULE_SELECTOR_KEYS.include?(key)
-      end
-      allowed_selectors = %w[bundleId id]
-      allowed_selectors << "titleSubstring" if target.title_substring
-      allowed_selectors << "titleSubstring" if target.legacy_title_substring
-      allowed_selectors << "titleRegex" if target.title_regex
-      (selectors - allowed_selectors).empty?
-    end
-  end
-
-  def insert_rule(target)
-    lines = ["[[appRules]]\n", %(bundleId = "#{target.bundle_id}"\n)]
-    lines << %(titleSubstring = "#{target.title_substring}"\n) if target.title_substring
-    lines << %(titleRegex = "#{target.title_regex}"\n) if target.title_regex
-    lines << %(id = "#{SecureRandom.uuid.upcase}"\n)
-    lines << %(layout = "#{target.layout}"\n) if target.layout
-    lines << %(assignToWorkspace = "#{target.workspace}"\n) if target.workspace
-    lines << "\n"
-    block = Block.new(type: "appRules", lines: lines)
-
-    last_rule = blocks.rindex { |candidate| candidate.type == "appRules" }
-    insertion = last_rule ? last_rule + 1 : blocks.index { |candidate| candidate.type == "hotkeys" }
-    insertion ||= blocks.length
-    ensure_block_separator(insertion)
-    blocks.insert(insertion, block)
-    block
-  end
-
-  def reconcile_workspaces
-    workspace_blocks = blocks.select { |block| block.type == "workspaces" }
-    workspace_blocks.each { |block| remove_scalar(block, "displayName") }
-
-    MANAGED_WORKSPACES.each do |workspace|
-      existing = workspace_blocks.find { |block| scalar_value(block, "name") == workspace.name }
-      if existing
-        set_scalar(existing, "layoutType", workspace.layout_type)
-        set_table_scalar(existing, "workspaces.monitorAssignment", "type", workspace.monitor)
-        next
-      end
-
-      ensure_block_separator(blocks.length)
-      block = Block.new(type: "workspaces", lines: [
-        "[[workspaces]]\n",
-        %(id = "#{workspace.id}"\n),
-        %(name = "#{workspace.name}"\n),
-        %(layoutType = "#{workspace.layout_type}"\n),
-        "\n",
-        "[workspaces.monitorAssignment]\n",
-        %(type = "#{workspace.monitor}"\n),
-        "\n"
-      ])
-      blocks << block
-      workspace_blocks << block
-    end
-  end
-
-  def ensure_block_separator(insertion)
-    return if insertion.zero?
-
-    previous = blocks[insertion - 1]
-    last_line = previous.lines.last
-    previous.lines[-1] = "#{last_line}\n" if last_line && !last_line.end_with?("\n")
-    previous.lines << "\n" unless previous.lines.last&.strip&.empty?
   end
 end
 
@@ -549,16 +359,20 @@ def main
   raise "settings file is not valid UTF-8" unless original.valid_encoding?
 
   document = SettingsDocument.parse(original)
+  before = document.to_s
   result = document.reconcile!(
     rule_targets: rule_targets,
     activate_assignments: options.include?("--activate-assignments")
   ).to_s
   SettingsDocument.parse(result)
 
-  if result == original
+  if result == before
     puts "unchanged"
   else
-    SettingsWriter.replace(path, result) unless options.include?("--check")
+    unless options.include?("--check")
+      raise "settings changed during reconciliation" unless File.binread(path) == original.b
+      SettingsWriter.replace(path, result)
+    end
     puts "changed"
   end
 rescue => error
