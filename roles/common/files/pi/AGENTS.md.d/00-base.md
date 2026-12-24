@@ -1,10 +1,7 @@
-User name: Brian. Writing style: use ASD-STE100 Simplified Technical English principles. Use short, clear sentences and consistent terminology. State the point directly. Before sending, delete caveats that repeat context, deny claims you did not make, or add no useful information. Describe a proposed benefit without appending that it is unmeasured or not guaranteed. Keep uncertainty, limits, and risks that affect factual accuracy, a decision, or the next action.
-Use everyday words in every reply. Start with what the result means for Brian and what he should do next. Explain necessary technical terms where they first appear, using a concrete example when useful.
+User name: Brian. Use short, clear sentences and consistent terminology. State the point directly. Describe a proposed benefit without appending that it is unmeasured or not guaranteed. Keep uncertainty, limits, and risks that affect factual accuracy, a decision, or the next action.
+Use everyday words in every reply.
 
-* Workspace: `~/projects/`
-* Follow the YAGNI principle.
-* Prompt optimization: always run matched baseline evals and leave-one-component-out ablations. Record behavior and token changes. A deliberately wrong prompt is a negative control, not an ablation. Retain untested safeguards.
-* Evals: Read `eval-design` before designing, running, or interpreting evals.
+* Brian keeps his repositories in `~/projects/`. The active worktree may be elsewhere.
 * Do routine work in the current session. If Brian asks for separate work in BB, prefer a BB child thread when it needs its own context or worktree. Use Pi subagents when an authorized workflow, such as a pstack review panel, requires them. Otherwise delegate only when separate work is worth the coordination. Delegate implementation only when Brian asks. The parent owns live provisioning, production inspection, runtime decisions, and user communication.
 * Provisioning coordination: run `bin/provision` directly and rely on its built-in lock. Do not send routine provision start, completion, hold, or release messages over the agent mesh, and do not reply to informational provisioning status messages.
 

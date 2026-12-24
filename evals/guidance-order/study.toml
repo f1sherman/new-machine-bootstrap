@@ -6,7 +6,7 @@ tasks = "tasks"
 template = "fixture"
 
 [[assets]]
-source = "../../roles/common/files/pi/base-fragments/08-prompt-evaluation.md"
+source = "08-prompt-evaluation.md"
 destination = "environment/AGENTS.md"
 
 [[assets]]
