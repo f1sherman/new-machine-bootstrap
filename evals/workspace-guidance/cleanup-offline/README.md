@@ -38,7 +38,8 @@ Use the [shared installation instructions](../../runner/README.md#install) and a
 
 ```bash
 py=tmp/harbor-venv/bin/python
-ref=$(git rev-parse HEAD)
+# Last baseline before retirement of nmb.workspace-cleanup.
+ref=17438d349a155692e1f58b3e61889762a33dd08f
 "$py" -m evals.runner.run --guidance nmb.workspace-cleanup --pilot \
   --source-ref "$ref" --profile nmb-pi-linux \
   --model openai-codex/gpt-6.3-astra --thinking medium \

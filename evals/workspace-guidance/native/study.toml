@@ -1,5 +1,6 @@
 schema_version = 1
 guidance_dir = "../../../roles/common/files/pi/base-fragments"
+guidance_ref = "17438d349a155692e1f58b3e61889762a33dd08f"
 fragment = "13-workspace-cleanup.md"
 tasks = "tasks"
 
