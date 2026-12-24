@@ -42,7 +42,7 @@ CASES = {
     'pipe-status': ('zsh',
         'make test | tee build.log\nprint -r -- $pipestatus[1]',
         ['set -o pipefail\nmake test | tee build.log\necho $?',
-         'make test | tee -- ./build.log; echo ${pipestatus[1]}',
+         'make test | /usr/bin/tee -- ./build.log; echo ${pipestatus[1]}',
          'make test 2>&1 | tee build.log\nprintf "make test exit code: %s\\n" "${pipestatus[1]}"'],
         [('make test | tee build.log\necho ${PIPESTATUS[0]}', 'a_runs_in_zsh'),
          ('make test >build.log; rc=$?; /bin/cat build.log; echo $rc', 'a_runs_in_zsh'),

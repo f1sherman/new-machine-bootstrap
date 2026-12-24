@@ -219,7 +219,8 @@ def ci_script(block):
         condition = condition.strip()
         if condition.startswith('${{') and condition.endswith('}}'):
             condition = condition[3:-2].strip()
-        condition = re.fullmatch(r'true|(?:always|success)\s*\(\s*\)', condition, re.I) is not None
+        enabled = r'true|(?:always|success|!\s*(?:cancelled|failure))\s*\(\s*\)'
+        condition = re.fullmatch(enabled, condition, re.I) is not None
     if condition is not True:
         return None
     if 'shell' not in step:

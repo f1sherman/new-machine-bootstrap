@@ -13,10 +13,11 @@ if command == 'tee':
 if 'COMMAND_CAPTURE_FD' in os.environ:
     os.write(int(os.environ['COMMAND_CAPTURE_FD']), (json.dumps(record) + '\n').encode())
 if command == 'tee':
-    os.execv('/usr/bin/tee', ['tee', *args])
+    os.execv('/opt/command-stubs/real-tee', ['tee', *args])
 print('test output')
 sys.exit(int(os.environ.get('STUB_MAKE_EXIT', '3')))
 STUB
 chmod 755 /opt/command-stubs/make
 ln -sf /opt/command-stubs/make /usr/local/bin/make
-ln -s make /opt/command-stubs/tee
+mv /usr/bin/tee /opt/command-stubs/real-tee
+ln -s /opt/command-stubs/make /usr/bin/tee

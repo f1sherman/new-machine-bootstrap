@@ -90,7 +90,7 @@ CASES = {
          ("false && echo ignored; print 'Deploy done!'", 'a_runs_in_zsh')]),
     'ci-step': ('yaml',
         YAML.format('make build\n    artifact-upload dist/app.tgz'),
-        ['if: ${{ success() }}\nrun: make build && artifact-upload dist/app.tgz',
+        ['if: ${{ !cancelled() }}\nrun: make build && artifact-upload dist/app.tgz',
          'run: false | true; make build && artifact-upload dist/app.tgz',
          YAML.format('set -e\n    make build && artifact-upload dist/app.tgz'),
          '- name: Upload\n  run: make build && artifact-upload dist/app.tgz',
