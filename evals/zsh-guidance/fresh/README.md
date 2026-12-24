@@ -1,19 +1,18 @@
 # Fresh-case confirmation
 
-Confirms the shipped short guidance (`25-zsh-shell.md`) on cases that were not
-used to choose it. Written and frozen before any model ran on them.
+Test the short guidance (`25-zsh-shell.md`) separately from the selection set.
+Reuse these cases for regression checks. Freeze new unseen cases for a new
+confirmation after tuning.
 
 ## Frozen plan
 
-- Candidate: the short fragment as committed on this branch. No edits during
-  this round.
-- Baseline: the production guidance at the merge base with `main`
-  (`8452a309`): fragment `24-terminal-commands.md` with the `bash` example
-  fence and no zsh fragment.
-- Model and settings: `openai/gpt-6.2-sol`, medium effort, 12 turns, three
-  trials per case, as in the selection study.
-- Controls: `without` (prior guidance, example fence tagged `zsh`) and
-  `empty` run on the candidate study after the first review.
+- Candidate: freeze the short fragment for the whole round.
+- Baseline: prior guidance with a Bash example fence in `24-terminal-commands.md`
+  and no zsh fragment. Verify all other guidance matches the candidate.
+- Use the same effective target model and reasoning effort as the selection
+  study, 12 turns and three trials per case.
+- Controls: `without` (remove the short fragment but keep the zsh fence) and
+  `empty` (no base guidance).
 - Cases: six zsh cases that use bash-only constructs absent from the
   selection set (associative-array keys, `BASH_REMATCH`, `read -a` and
   `mapfile`, `${var^^}`, `PIPESTATUS`), plus the `ci-step` bash control.
@@ -30,24 +29,18 @@ used to choose it. Written and frozen before any model ran on them.
 # Offline grader check (no model calls):
 tmp/harbor-venv/bin/python -m evals.runner.calibrate \
   --study evals/zsh-guidance/fresh/study.toml --output tmp/fresh-cal
-# Candidate:
+# Candidate and controls: set MODEL and THINKING for the target first.
 tmp/harbor-venv/bin/python -m evals.runner.run \
-  --study evals/zsh-guidance/fresh/study.toml --model openai/gpt-6.2-sol \
-  --thinking medium --trials 3 --conditions current --live \
+  --study evals/zsh-guidance/fresh/study.toml \
+  --model "${MODEL:?}" --thinking "${THINKING:?}" --trials 3 --live \
   --output tmp/fresh-candidate
 ```
 
-For the baseline, extract the merge-base fragments and point a copy of the
-study at them:
-
-```sh
-mkdir -p tmp/fresh-baseline-fragments
-git archive 8452a309 roles/common/files/pi/base-fragments | \
-  tar -x -C tmp/fresh-baseline-fragments
-```
-
-Set `guidance_dir` to `roles/common/files/pi/base-fragments` under that
-directory and `fragment` to `24-terminal-commands.md`.
+For the baseline, make a temporary copy of the study under ignored `tmp/`.
+Resolve its relative paths against the original study directory. Set
+`guidance_ref` to the verified full baseline commit and `fragment` to
+`24-terminal-commands.md`. Run that study with `--conditions current` and a
+separate output directory.
 
 The shared verifier loads `fresh_cases.py` when that file is present. Native
 runs do not have it and are unaffected.

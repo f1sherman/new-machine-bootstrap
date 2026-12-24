@@ -184,8 +184,9 @@ Read every candidate's tools, results, and final reply before publishing a
 conclusion. Keep raw transcripts, usage, frozen inputs, native results, and
 receipts under the ignored output directory. Use `--audit` to check the saved
 run without Docker or inference. It verifies evidence; it is not regrading.
-Review raw material for secrets and private content before publication. Check
-in a concise, reviewed results record with input hashes and remaining limits.
+Review raw material for secrets and private content before publication. Commit
+runnable cases, plans, criteria and tooling, never historical results. Keep
+run-specific narrative, arguments and generated reports under ignored `tmp/`.
 Raw evidence is temporary, not a permanent archive. Keep it in the ignored
 `tmp/` directory through review and any needed regrading. It need not be copied
 or retained when the worktree is retired. A later rerun is a new sample, not a
@@ -194,8 +195,8 @@ replay of the original trial. Record any exception that requires retention.
 Use the `eval-design` skill's [HTML report template](../roles/common/files/config/skills/common/eval-design/report-template.html)
 for every study report. Publish the reviewed HTML through the approved static
 report publisher and verify that the page renders before linking it for the
-current PR head. Keep a durable Markdown companion if the PR workflow requires
-one. Do not substitute Markdown for the HTML report.
+current PR head. Retain only the hosted standalone HTML as the historical
+record, including input hashes, failed attempts and remaining limits.
 
 Report behavior by case and condition. Compare tokens only for matched trials
 that both succeeded. Keep failure usage in raw audit artifacts, not savings

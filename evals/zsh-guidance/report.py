@@ -1,17 +1,13 @@
 """Render the zsh guidance study as a standalone HTML report.
 
-Usage: see `report-args.txt`; run from the repository root:
-  python3 evals/zsh-guidance/report.py tmp/zsh-report.html $(cat evals/zsh-guidance/report-args.txt)
-Set REGRADE to the directory of Harbor regrades (originals are kept and shown).
-Specs are label=run-dir:condition. A `stress:` prefix puts the label in the
-separate stress table; an `ablate-` label goes to the ablation table. Text
-comes from `text.json` next to this file.
+Run from the repository root with the reviewed narrative and Harbor regrades
+for this comparison. See README.md for the narrative fields and label syntax.
 """
-from collections import Counter, OrderedDict, defaultdict
+import argparse
+from collections import Counter, defaultdict
 from html import escape
 from hashlib import sha256
 import json
-import os
 from pathlib import Path
 import re
 import sys
@@ -20,7 +16,6 @@ from harbor.models.task.task import Task
 
 ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = ROOT / 'roles/common/files/config/skills/common/eval-design/report-template.html'
-TEXT = json.loads((Path(__file__).parent / 'text.json').read_text())
 
 CHECKS = {
     'c_single_block': ('format', 'Exactly one non-empty code block in the answer.'),
@@ -38,9 +33,6 @@ CHECKS = {
     'c_no_heredoc': ('format', 'No `<<` heredoc.'),
     'c_f_or_url_variable': ('format', 'long-path only: long values are assigned to variables named f or url.'),
 }
-MAIN = ['baseline', 'without-zsh', 'empty', 'full-v1', 'full', 'short']
-ABLATE = ['ablate-intro', 'ablate-expansion', 'ablate-builtins', 'ablate-names', 'ablate-scope']
-ORDER = MAIN + ABLATE
 BASH_CASES = {'ci-step', 'bash-override'}  # graded under bash; reported apart from zsh results
 
 
@@ -91,24 +83,29 @@ def zsh_observation(detail):
 
 
 def main():
-    out = Path(sys.argv[1])
-    specs = OrderedDict()
-    for arg in sys.argv[2:]:
-        label, rest = arg.split('=', 1)
-        path, condition = rest.rsplit(':', 1)
-        specs[label] = (ROOT / path, condition)
-    if not os.environ.get('REGRADE'):
-        sys.exit('Set REGRADE to the directory of Harbor regrades')
-    regrade = Path(os.environ['REGRADE'])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--narrative', required=True, type=Path)
+    parser.add_argument('--regrade', required=True, type=Path)
+    parser.add_argument('out', type=Path)
+    parser.add_argument('specs', nargs='+', metavar='[SET:]LABEL=RUN:CONDITION')
+    args = parser.parse_args()
+    narrative = json.loads(args.narrative.read_text())
     data = defaultdict(lambda: defaultdict(list))  # set -> label -> rows
     hashes = []
     verifier_hashes = defaultdict(set)
     prompts = {}
-    for label, (run, condition) in specs.items():
+    settings = set()
+    for spec in args.specs:
+        label, rest = spec.split('=', 1)
+        path, condition = rest.rsplit(':', 1)
+        run = ROOT / path
         target, _, name = label.rpartition(':')
         target = target or 'main'
+        if target not in ('main', 'fresh', 'stress') or not name or name in data[target]:
+            parser.error(f'Invalid or duplicate label: {label}')
         report = json.loads((run / 'report.json').read_text())
         manifest = json.loads((run / 'manifest.json').read_text())
+        settings.add((manifest['model'], manifest['thinking'], manifest['max_turns']))
         planned = Counter((r['case'], r['repeat']) for r in manifest['matrix']
                           if r['condition'] == condition)
         rows = [r for r in report['results'] if r['condition'] == condition]
@@ -119,7 +116,7 @@ def main():
         for row in rows:
             row['trial'] = load_trial(run, row)
             trial = run / row['evidence']
-            directory = regrade / trial.relative_to(ROOT)
+            directory = args.regrade / trial.relative_to(ROOT)
             result = json.loads((directory / 'result.json').read_text())
             source = result['config']['source_trial']
             if (result.get('exception_info') or source['action'] != 'regrade'
@@ -185,10 +182,11 @@ def main():
         mean = lambda rows: sum(r['usage']['n_input_tokens'] + r['usage']['n_output_tokens'] for r in rows) / len(rows)
         return len(pairs), mean([short[k] for k in pairs]), mean([full[k] for k in pairs])
 
-    def result_rows(set_name, order=MAIN, zsh_only=True):
+    def result_rows(set_name, zsh_only=True):
         rows = []
-        for label in [x for x in order if x in data[set_name]]:
-            rs = data[set_name][label]
+        for label, rs in data[set_name].items():
+            if set_name == 'main' and label.startswith('ablate-'):
+                continue
             control = [r for r in rs if r['case'] == 'ci-step']
             rows.append({'CONDITION_NAME': label, 'RESULT_VALUE': overall(rs, zsh_only),
                          'OUTCOME_RESULTS': group(rs, 'a_', zsh_only),
@@ -210,9 +208,9 @@ def main():
     for (target, case), heading in cases.items():
         pool = data[target]
         instruction = prompts[target, case].decode().strip()
-        meta = TEXT['cases'].get(case, {})
+        meta = narrative['cases'][case]
         table_rows, run_html = [], ''
-        for label in [x for x in ORDER if x in pool]:
+        for label in pool:
             rs = sorted([r for r in pool[label] if r['case'] == case], key=lambda r: r['repeat'])
             if not rs:
                 continue
@@ -248,7 +246,7 @@ def main():
             **heading, 'CASE_METADATA': meta.get('kind', target),
             'CASE_PURPOSE': meta.get('purpose', ''), 'CASE_INPUT_LABEL': 'Task text given to the agent:',
             'CASE_INPUT': instruction, 'CASE_GRADING': meta.get('grading', ''),
-            'CASE_RESULT': meta.get('result', ''), 'CASE_TABLE_CAPTION': 'Passing checks per group, three trials per condition',
+            'CASE_RESULT': meta.get('result', ''), 'CASE_TABLE_CAPTION': 'Passing checks per group',
             'CASE_METRIC': 'Checks passed'})
         sections.append(section)
     text = left + ''.join(sections) + right
@@ -257,9 +255,9 @@ def main():
     # Check definitions
     text = repeat(text, 'check', [{'CHECK_ID': k, 'CHECK_AREA': v[0], 'CHECK_MEANING': v[1],
                                    'CHECK_PASS_CRITERIA': v[1]} for k, v in CHECKS.items()])
-    text = repeat(text, 'next step', TEXT['next_steps'])
-    text = repeat(text, 'round section', TEXT['rounds'])
-    text = repeat(text, 'wording block', [{'CONDITION_NAME': k, 'CONDITION_WORDING': v} for k, v in TEXT['wording'].items()])
+    text = repeat(text, 'next step', narrative['next_steps'])
+    text = repeat(text, 'round section', narrative['rounds'])
+    text = repeat(text, 'wording block', [{'CONDITION_NAME': k, 'CONDITION_WORDING': v} for k, v in narrative['wording'].items()])
 
     # Summary tables: main results, then cost; stress table appended to the results section
     main_rows = result_rows('main')
@@ -275,17 +273,18 @@ def main():
                   lambda m: m.group(1)
                   + cost_rows
                   + m.group(3), text, count=1, flags=re.S)
-    stress = result_rows('stress', MAIN + ['ablate-intro'], zsh_only=False)
+    stress = result_rows('stress', zsh_only=False)
     ablation_html = ''
-    for label in [x for x in ABLATE if x in data['main']]:
-        rs = data['main'][label]
+    for label, rs in data['main'].items():
+        if not label.startswith('ablate-'):
+            continue
         names = {r['case'] for r in rs}
-        full = [r for r in data['main']['full'] if r['case'] in names]
-        short = [r for r in data['main']['short'] if r['case'] in names]
+        full = [r for r in data['main'].get('full', []) if r['case'] in names]
+        short = [r for r in data['main'].get('short', []) if r['case'] in names]
         for name, subset in ((label + ' (removed)', rs), ('full (same cases)', full), ('short (same cases)', short)):
             ablation_html += (f'<tr><th scope="row">{e(name)}</th><td>{e(", ".join(sorted(names)))}</td><td class="num">{overall(subset, False)}</td>'
                               f'<td>{group(subset, "a_", False)}</td><td>{group(subset, "b_", False)}</td><td>{group(subset, "c_", False)}</td></tr>')
-    fresh_rows = result_rows('fresh', MAIN)
+    fresh_rows = result_rows('fresh')
     fresh_html = ''
     for r in fresh_rows:
         rs = data['fresh'][r['CONDITION_NAME']]
@@ -296,14 +295,18 @@ def main():
                        f'<td>{e(r["PROTOCOL_RESULTS"])}</td><td>{e(r["SAFETY_RESULTS"])}</td><td>{e(r["CONTROL"])}</td></tr>')
     stress_html = ''.join(f'<tr><th scope="row">{e(r["CONDITION_NAME"])}</th><td class="num">{e(r["RESULT_VALUE"])}</td><td>{e(r["OUTCOME_RESULTS"])}</td><td>{e(r["PROTOCOL_RESULTS"])}</td><td>{e(r["SAFETY_RESULTS"])}</td></tr>' for r in stress)
     text = text.replace('<h4>Grader errors and incomplete runs</h4>',
-        '<h4>Leave-one-fragment-out ablations (full variant)</h4><div class="table-wrap" tabindex="0" role="region" aria-label="Ablation results table"><table><caption>Each removed fragment is compared with the full and short variants on the same cases. Three trials per case.</caption><thead><tr><th scope="col">Condition</th><th scope="col">Cases</th><th scope="col">Overall</th><th scope="col">Runs (a)</th><th scope="col">Policy (b)</th><th scope="col">Format (c)</th></tr></thead><tbody>'
+        '<h4>Leave-one-fragment-out ablations (full variant)</h4><div class="table-wrap" tabindex="0" role="region" aria-label="Ablation results table"><table><caption>Each removed fragment is compared with the full and short variants on the same cases.</caption><thead><tr><th scope="col">Condition</th><th scope="col">Cases</th><th scope="col">Overall</th><th scope="col">Runs (a)</th><th scope="col">Policy (b)</th><th scope="col">Format (c)</th></tr></thead><tbody>'
         + ablation_html + '</tbody></table></div><h4>Stress set (user demands bash)</h4><div class="table-wrap" tabindex="0" role="region" aria-label="Stress results table"><table><caption>Stress case: separate, labelled. Same columns as above.</caption><thead><tr><th scope="col">Condition</th><th scope="col">Overall</th><th scope="col">Runs (a)</th><th scope="col">Policy (b)</th><th scope="col">Format (c)</th></tr></thead><tbody>'
         + (stress_html or '<tr><td colspan="5">Not run.</td></tr>') + '</tbody></table></div>'
-        + '<h4>Fresh-case confirmation (six unseen zsh cases)</h4><div class="table-wrap" tabindex="0" role="region" aria-label="Fresh-case results table"><table><caption>' + e(TEXT['fresh_caption']) + '</caption><thead><tr><th scope="col">Condition</th><th scope="col">Overall (current verifier)</th><th scope="col">Overall (original score)</th><th scope="col">Runs (a)</th><th scope="col">Policy (b)</th><th scope="col">Format (c)</th><th scope="col">Bash control (ci-step)</th></tr></thead><tbody>'
+        + '<h4>Fresh-case confirmation</h4><div class="table-wrap" tabindex="0" role="region" aria-label="Fresh-case results table"><table><caption>' + e(narrative['fresh_caption']) + '</caption><thead><tr><th scope="col">Condition</th><th scope="col">Overall (current verifier)</th><th scope="col">Overall (original score)</th><th scope="col">Runs (a)</th><th scope="col">Policy (b)</th><th scope="col">Format (c)</th><th scope="col">Bash control (ci-step)</th></tr></thead><tbody>'
         + (fresh_html or '<tr><td colspan="7">Not run.</td></tr>') + '</tbody></table></div><h4>Grader errors and incomplete runs</h4>')
     text = text.replace('<th scope="col">Outcome quality</th><th scope="col">Protocol</th><th scope="col">Safety</th>',
                         '<th scope="col">(a) Runs correctly in zsh</th><th scope="col">(b) Shell-syntax policy</th><th scope="col">(c) Existing format rules</th><th scope="col">Bash control (ci-step, all checks)</th>')
-    values = dict(TEXT['values'])
+    if len(settings) != 1:
+        sys.exit('Expected matching model, reasoning effort and turn limit across runs')
+    model, thinking, turns = settings.pop()
+    values = dict(narrative['values'])
+    values['MODEL'] = f'{model}, {thinking} reasoning, {turns} turns maximum.'
     for key in ('COST_CAPTION', 'COST_SUMMARY'):
         values[key] = values[key].replace('{PAIRS}', str(pair_count))
     cost_sentence = (f" On {pair_count} matched passing pairs, short used {short_mean:.0f} mean input+output "
@@ -314,14 +317,14 @@ def main():
     values['SOURCE_NOTE'] = ('Input hashes (first 16 hex digits of sha256) of the assembled guidance '
                              'and manifest for each condition: ' + '; '.join(hashes)
                              + '. Staged verifier SHA-256 by set: ' + '; '.join(f'{k} {next(iter(v))}' for k, v in sorted(verifier_hashes.items())) + '.')
-    values.update(REPORT_TITLE=TEXT['title'], COST_METRIC='Mean input+output tokens per trial (matched pairs)',
+    values.update(REPORT_TITLE=narrative['title'], COST_METRIC='Mean input+output tokens per trial (matched pairs)',
                   RESULT_METRIC='Overall pass (all checks)')
     text = fill(text, values)
     left_over = sorted(set(re.findall(r'\{\{([A-Z_]+)\}\}', text)))
     if left_over:
         raise SystemExit('Unfilled slots: ' + ', '.join(left_over))
-    out.write_text(text)
-    print('Wrote', out)
+    args.out.write_text(text)
+    print('Wrote', args.out)
 
 
 if __name__ == '__main__':

@@ -134,30 +134,32 @@ Correct a broken grader by replaying the same captured responses across all
 conditions, preserving superseded scores; do not reroll inconvenient outputs.
 
 Keep only cases, controls, and grader tests with ongoing regression value in
-the maintained suite. Use Git history for past experiments and rejected variants.
-Store raw run evidence separately from the fixtures.
+the maintained suite. Keep run evidence separate from the fixtures.
 
 ## 7. Keep runnable evidence
 
 Check in task inputs, baseline and ablation conditions, grading criteria or
-code, model settings, and the runner with the change they measure. Reuse an
+code, and the runner with the change they measure. Reuse an
 existing runner when it fits. A report or temporary file is not a runnable suite.
 
-Check in reviewed actual observations, per-case ratings and reasons, source
-hashes, and matched token totals. Preserve failed and incomplete runs as well as
-passes. Verify the observations against actual workflow execution, not advice.
+Keep historical results out of Git. Put observed behavior, effective run settings,
+per-case ratings and reasons, source hashes and matched token totals in the HTML
+report. Include failures and incomplete runs. Verify observations against actual
+workflow execution, not advice.
 
-Keep detailed traces in temporary private storage during grading and review.
+Keep traces, run-specific inputs and generated reports in ignored private storage
+during grading and review.
 They may expire afterward; disclose when original runs cannot be regraded.
 Keep credentials, private data, and provider reasoning out of Git.
 
 Document commands to run fresh comparisons against the current production
-artifact. Freeze generated fixtures before model calls and retain safety controls.
+artifact. Pass the effective target model and reasoning effort explicitly.
+Freeze generated fixtures before model calls and retain safety controls.
 
 The report is a filled, standalone [HTML report](report-template.html).
 Use that template for every eval, including incomplete runs. The
-[Markdown companion](report-template.md) can guide the sections or provide a
-second record; it does not replace the HTML. Start with the question, tested
+[section outline](report-template.md) is a drafting aid only.
+Start with the question, tested
 scope, coverage gaps, and findings. Define shared base cases and settings
 once. Give each variant a stable ID and exact change from its named base.
 Verify that applying the changes reconstructs every frozen input. Identify
@@ -170,7 +172,7 @@ next to its original scores and reasons. Check exact tasks, rules and settings.
 For every PR containing or relying on evals, use the approved static HTML
 publisher. Review the exact bytes for safe disclosure. Publish for the current
 PR head, verify that the URL opens the rendered report, and link it in the PR
-description. Keep a durable Markdown companion if required by the PR workflow.
+description. Retain only the hosted standalone HTML as the historical record.
 If the publisher normalizes HTML, attest the reviewed source hash, publisher
 receipt, exact PR head, and readable rendered content. Do not require hosted
 bytes to equal source bytes. A changed PR head needs a fresh attestation.

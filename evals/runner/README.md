@@ -272,7 +272,8 @@ inference. Reports use the shared HTML template, escape untrusted content, and
 exclude provider reasoning and failure token totals. Keep previews private for
 parent disclosure review. The parent owns static publication, exact PR-head
 attestation, publisher receipt and readable delivery. Publisher normalization
-does not require served bytes to equal source bytes. Markdown is companion only.
+does not require served bytes to equal source bytes. Retain only the hosted
+HTML report as the historical record; keep results out of Git.
 
 ## Setup failures
 
