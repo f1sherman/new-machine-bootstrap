@@ -1,12 +1,13 @@
 ---
 name: z-fan-out
-description: Use only in a BB Pi session when the user wants to split a change into parallel pieces, run each piece in a child thread, and have this thread orchestrate the child threads and their PRs until they are ready to merge.
+description: Use in BB Pi when the user wants parallel child threads and a parent to verify each outcome and archive finished children, with or without PRs.
 ---
 
 # Fan out
 
-Split one change into independent pieces. Run each piece in a BB child thread.
-This thread becomes the orchestrator. It does not implement the pieces.
+Split the work by outcome, not by PR. Run each piece in a BB child thread.
+This thread orchestrates the work and decides when each child is done. It
+does not implement the pieces.
 
 ## Preconditions
 
@@ -14,11 +15,13 @@ Run these checks first. Stop and tell the user if any check fails.
 
 1. `BB_THREAD_ID` is set, and `bb status` shows a current thread.
 2. The harness is Pi and BB can spawn isolated Pi child threads.
-3. In the Git worktree, read the repository instructions and detect the PR
-   provider from `origin` with the repository's PR workflow.
-4. Confirm the workflow can open PRs, monitor them, verify readiness (section 5)
-   and stop monitoring for that provider. Name any missing capability before
-   spawning children. Keep private hosts, URLs and credentials out of public output.
+3. Read the repository instructions. Confirm you can verify outcomes and
+   safely archive children. Keep private hosts, URLs and credentials out of
+   public output.
+4. Only for work that needs PRs, detect the provider from `origin` through
+   the repository workflow. Confirm it supports creation, monitoring,
+   readiness checks and monitor shutdown before starting that work. Report
+   missing capabilities. Recheck if a non-PR task turns into PR work.
 
 Do not run this skill in any other harness. Do not fall back to shell-launched
 agents or Pi subagents.
@@ -26,19 +29,18 @@ agents or Pi subagents.
 ## 1. Plan the split
 
 1. Read the request and inspect the code. Get the big picture first.
-2. List the pieces. Each piece must:
-   - produce one PR;
-   - touch files that no other piece touches, or touch them in a clearly
-     ordered way;
-   - have a check that proves it is done.
-3. Mark dependencies. Stack a dependent piece only if PR creation and
-   monitoring both support stacks. For a stack, wait for the base piece's
-   branch. Otherwise wait for its PR to merge and use the main branch.
-4. Size each piece for human review: about 200 lines of non-test,
-   non-documentation change. Split a larger piece further. Tests and docs
-   for a piece go in that piece's PR and do not count toward the 200 lines.
-   If a change is already that small, say so and propose one thread instead.
-5. Show the user the plan: pieces, branch names, dependencies, merge order.
+2. For each piece, define the result, how to verify it, who needs it next
+   and any follow-up duties. Separate file ownership or order shared edits.
+3. A child may produce zero PRs (e.g. an investigation), one or several.
+   Follow repository publication and isolation rules. Where one PR per
+   worktree is required, use a separate authorized worktree for each PR.
+   If the child cannot do that, propose a different split before spawning.
+4. Order dependencies by the results they need. For code, aim for about 200
+   lines per PR excluding tests and docs. Stack only if creation and monitoring
+   both support stacks. Otherwise wait for the base PR to merge before building
+   on its changes. Propose one thread if parallel work adds no value.
+5. Show the user the outcomes, checks, dependencies and any PR branches and
+   merge order.
    Start the children only after the user agrees, unless the request already
    said to go ahead.
 
@@ -59,27 +61,27 @@ Each child prompt must be self-contained. Include:
 
 - the overall goal, in two sentences;
 - this piece's scope, and what other pieces own (so the child stays out);
-- the branch name and base branch;
-- the done condition and how to verify it;
-- the detected provider and repository workflow. Follow repository instructions
-  and publication gates. After verification, open the PR through that workflow
-  (e.g. `z-pull-request`). Never merge or enable auto-merge;
-- the rule: if blocked, or if the plan looks wrong, stop and say so in the
-  final message. Do not guess across piece boundaries;
-- the rule: send the orchestrator the PR URL as soon as it opens. Verify the
-  workflow's monitor is active for this PR and branch. If needed, start it
-  through the repository's monitoring workflow (e.g. `z-monitor-pr` in BB).
-  Keep its ID for cleanup. Report missing monitoring as a blocker. Fix failing
-  checks, unresolved review feedback and conflicts within scope;
-- the rule: if the same check still fails after two fix attempts, stop and
-  tell the orchestrator. Report other blockers immediately. Confirm readiness
-  only after verifying the provider checks in section 5 (include them in the
-  prompt). After merge, stop any live monitor through the same workflow, verify shutdown
-  and report the outcome and any unpublished work. Send no other updates;
-- the rule: expect messages from the orchestrator thread, and follow them.
+- the expected outcome, verification steps and where to deliver the result
+  so it survives archival. Report the result, evidence for each check,
+  unpublished work, remaining duties and their owners, even without a PR;
+- repository rules and publication limits. Never merge or enable auto-merge.
+  Stop and report blockers, scope changes or two failed fixes for one check.
 
-Record each child: thread ID, piece, branch, base, PR URL (when known), state.
-Keep this table in the thread. Update it after every event.
+For PR work only, include each branch, base, worktree, detected provider and
+repository workflow. Tell the child to:
+
+- Open each authorized PR after verification (e.g. `z-pull-request`). Send its
+  URL immediately. Verify its monitor is active for that PR and branch. Start
+  it if needed through the repository workflow (e.g. `z-monitor-pr` in BB).
+- Own each monitor and in-scope fixes for failed checks, review feedback and
+  conflicts until shutdown or verified handoff. Report missing monitoring.
+  Include the readiness checks from section 5 and handoff rules from section 6
+  in the prompt.
+
+Track each child by thread ID, scope, outcome, evidence, worktrees, dependencies,
+outstanding duties, owners and archive state. Separately link any PRs to the
+child. Track each URL, branch, base, worktree, monitor ID, owner and readiness.
+Update both records after each event.
 
 ## 3. Orchestrate
 
@@ -87,21 +89,10 @@ Do not block on one child. Use `bb thread list`, `bb thread show <id>`, and
 `bb thread wait <id> --timeout <short>` to check state. Use the wake-ups bb
 sends when a child finishes a turn.
 
-Each child owns its PR monitor and fixes. Do not start a second monitor or
-relay PR events.
-
-When a child reports its PR:
-
-1. Record the URL.
-2. Check the diff against the piece scope. If it strays, tell the child.
-
-Step in only when:
-
-- a child reports it is stuck, or the same check fails after two fix
-  attempts: surface it to the user (section 4);
-- a base piece changes in a way that affects a stacked piece: tell the stacked
-  child to rebase and what changed;
-- a child is idle with no PR: ask for status once.
+Check each result and any PR diffs against the assigned scope. If evidence
+is missing and the child is idle with no known wait, ask once for the missing
+result. Evaluate completion after each delivery or handoff (section 6).
+Do not start duplicate monitors or relay routine PR events.
 
 Do not ask a child for status while its PR waits on CI. A status reply wakes
 this thread and invites another request. Send the child one message per issue
@@ -129,8 +120,9 @@ child with `@thread:<id>`. Do not interrupt the user for routine progress.
 
 ## 5. Report merge readiness
 
-Require the child's confirmation and independently verify the open, non-draft
-PR against its expected base and current head. Use fresh provider evidence:
+For each PR, require the current owner's confirmation and independently
+verify the open, non-draft PR against its expected base and current head.
+Use fresh provider evidence:
 checks pass, required approvals are present, no review feedback remains
 unresolved and there are no conflicts. Read all pages of results.
 
@@ -148,28 +140,37 @@ Tell the user, in this thread:
 - what must be retargeted or rebased after each merge.
 
 Leave merges to the user. After a merge, check the remaining PRs for new
-conflicts and tell their children.
+conflicts and tell their current owners.
 
 ## 6. Archive each finished child
 
-As each PR merges, verify the merge with the provider and record the child's
-final outcome. Do not wait for other PRs. A ready or idle child with an open
-PR still owns its monitor.
+Decide for each child separately. Neither idleness, PR count, readiness nor
+merge decides completion. No particular merge is required.
 
-1. Confirm the child reported monitor shutdown. Keep worktrees intact for
-   the safety checks below.
-2. BB also archives descendants and can remove worktrees. Verify the recorded
-   child is idle, has no unarchived descendants or cleanup holds, and has a
-   clean, fully published worktree. Check that no other unarchived thread
-   uses that worktree. If any check fails or is uncertain, leave the child
-   unarchived and report the blocker.
-3. Automatically run `bb thread archive <id> --json` for that child. Verify
+1. Independently verify the agreed outcome against each planned check. Record
+   the evidence and confirm recipients have the results they need outside
+   the child's worktrees.
+2. Account for every duty, including dependent work and every PR. For finished
+   monitoring, verify shutdown through the repository workflow. For continuing
+   work, verify an authorized successor accepted the scope, has durable access
+   independent of the child and owns follow-up. For each live PR verify active
+   monitoring and repair ownership there before releasing the child. Never
+   stop a needed monitor just to archive. If handoff is unsupported, keep the
+   child responsible. Mark the child done only when no duties remain with it.
+3. BB also archives descendants and can remove worktrees. Verify the ID is
+   a direct child from this plan, idle with no cleanup holds or unarchived
+   descendants (including hidden forks). Check every affected worktree for
+   uncommitted files, unpublished commits, local deliverables and use by other
+   unarchived threads. If any are present or any check is uncertain, leave
+   the child unarchived and report the blocker.
+4. As soon as all checks above pass, automatically run
+   `bb thread archive <id> --json` for that child. Verify
    `bb thread show <id> --json` returns the same `.thread.id` and a non-null
    `.thread.archivedAt`. Record the result or report the failure.
-4. After verified archival, leave managed worktree retirement to BB. Follow
+5. After verified archival, leave managed worktree retirement to BB. Follow
    repository rules for any remaining cleanup.
 
-When all PRs merge or the user ends the work, summarize the pieces, PRs and
-outcomes. On early cancellation, tell all unfinished children to stop work,
-publication and monitoring. Confirm shutdown or report any blocker. Leave
-unfinished children unarchived.
+Summarize verified outcomes, archive results and any PRs and follow-up owners
+when all pieces are accounted for. Keep tracking any duties you accepted.
+On cancellation, stop unfinished work and publication, confirm shutdown or
+handoff of outstanding duties, and leave unfinished children unarchived.
