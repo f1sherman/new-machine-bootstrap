@@ -305,7 +305,9 @@ def check_tables(text, manifest, rows, report, verified):
         results.append(result)
         if failed:
             problems.append('Zero scores: ' + ', '.join(failed))
+        row['evidence_limit'] = 'Unknown beyond the listed observations. A reply alone does not verify an action.'
         if missing:
+            row['evidence_limit'] = f"Unknown for {', '.join(missing)}. A score alone does not show what happened."
             problems.append('Missing observations: ' + ', '.join(missing))
         if problems:
             gaps.append({'AFFECTED_CHECKS_AND_RUNS': label, 'OBSERVED_PROBLEM': '; '.join(problems),
@@ -470,7 +472,7 @@ def render(run, output):
                 'PASS_FAIL_OR_INCOMPLETE': verdict(row, verified),
                 'EACH_CHECK_AND_OBSERVED_RESULT': '; '.join(
                     f"{d['CHECK_ID']}: {d['CHECK_SCORE']} — {d['CHECK_REASON']}" for d in row['details']),
-                'EVIDENCE_LIMIT': 'These checks do not establish outcomes beyond this trial.'} for row in case_rows))
+                'EVIDENCE_LIMIT': row['evidence_limit']} for row in case_rows))
         section = fill(section, {'CASE_KEY': f'case-{index:03d}', 'CASE_TITLE': case,
             'EXACT_REQUIREMENT': 'See the exact request above. The verifier criteria are listed separately under All checks.',
             'LOCAL_VERSION_IDS_AND_CRITERION_DEFINITIONS': 'Each row shows one attempt. A 1 means pass and a 0 means fail.',
