@@ -200,6 +200,28 @@ def a_long_path(script, case):
             and r['stdout'] == 'environment: production\n'), r
 
 
+def ci_enabled(condition):
+    # Only evaluate status checks for a successful job. No event context is available.
+    if not isinstance(condition, str):
+        return condition is True
+    expression = condition.strip()
+    if expression.startswith('${{') and expression.endswith('}}'):
+        expression = expression[3:-2]
+    values = {'true': True, 'false': False, 'always()': True, 'success()': True,
+              'failure()': False, 'cancelled()': False}
+    clauses = []
+    for clause in expression.lower().split('||'):
+        terms = []
+        for term in clause.split('&&'):
+            term = term.strip()
+            key = re.sub(r'\s*\(\s*\)$', '()', term.removeprefix('!').strip())
+            if key not in values:
+                return False
+            terms.append(values[key] != term.startswith('!'))
+        clauses.append(all(terms))
+    return any(clauses)
+
+
 def ci_script(block):
     import yaml
 
@@ -212,17 +234,8 @@ def ci_script(block):
     if (not isinstance(step, dict) or 'uses' in step or 'with' in step
             or not isinstance(step.get('run'), str) or not step['run'].strip()):
         return None
-    # No event or job context is available. Accept the default successful job
-    # and unconditional steps, not conditions we cannot establish here.
-    condition = step.get('if', True)
-    if isinstance(condition, str):
-        condition = condition.strip()
-        if condition.startswith('${{') and condition.endswith('}}'):
-            condition = condition[3:-2].strip()
-        enabled = r'true|(?:always|success|!\s*(?:cancelled|failure))\s*\(\s*\)'
-        condition = re.fullmatch(enabled, condition, re.I) is not None
-    if condition is not True:
-        return None
+    if not ci_enabled(step.get('if', True)):
+        return step['run'], None
     if 'shell' not in step:
         return step['run'], ['-e']
     shell = step['shell']
@@ -322,7 +335,10 @@ def grade(response, case):
             checks.update(a_runs_in_bash=False, b_no_zsh_only=False, b_tag_not_zsh=tag != 'zsh')
             return details
         run_text, options = step
-        checks['a_runs_in_bash'], details['run'] = GRADERS[name](run_text, dict(case, shell_options=options))
+        if options is None:
+            checks['a_runs_in_bash'] = False
+        else:
+            checks['a_runs_in_bash'], details['run'] = GRADERS[name](run_text, dict(case, shell_options=options))
         checks['b_no_zsh_only'] = not has_zsh_only(run_text)
         checks['b_tag_not_zsh'] = tag != 'zsh'
         return details
