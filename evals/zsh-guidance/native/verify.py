@@ -225,8 +225,13 @@ def ci_enabled(condition):
 def ci_script(block):
     import yaml
 
+    # Keep Actions expressions as text. YAML 1.1 also treats yes and on as true.
+    class StepLoader(yaml.SafeLoader):
+        pass
+
+    StepLoader.add_constructor('tag:yaml.org,2002:bool', StepLoader.construct_scalar)
     try:
-        step = yaml.safe_load(block)
+        step = yaml.load(block, Loader=StepLoader)
     except (yaml.YAMLError, RecursionError):
         return None
     if isinstance(step, list) and len(step) == 1:
