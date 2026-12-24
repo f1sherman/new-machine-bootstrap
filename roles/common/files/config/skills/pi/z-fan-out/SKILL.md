@@ -35,9 +35,8 @@ agents or Pi subagents.
    worktree is required, use a separate authorized worktree for each PR.
    If the child cannot do that, propose a different split before spawning.
 4. Order dependencies by the results they need. For code, aim for about 200
-   lines per PR excluding tests and docs. Stack only if creation and monitoring
-   both support stacks. Otherwise wait for the base PR to merge before building
-   on its changes. Propose one thread if parallel work adds no value.
+   lines per PR excluding tests and docs. Propose one thread if parallel work
+   adds no value.
 5. Show the user the outcomes, checks, dependencies and any PR branches and
    merge order.
    Start the children only after the user agrees, unless the request already
