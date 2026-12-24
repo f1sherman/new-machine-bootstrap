@@ -1,7 +1,7 @@
 #!/bin/bash
 # Pass a Linux mise binary matching the container architecture. No registry access.
 set -euo pipefail
-docker run --rm -i --network none \
+docker run --rm -i --network none -e "FIXTURE_DATA_DIR=${2:-}" \
   -v "${1:?absolute path to Linux mise}:/usr/local/bin/mise:ro" \
   -v "$PWD/roles/common/files/bin/retire-mise-npm-tools:/policy:ro" \
   ruby:4.0.10-bookworm bash -seu <<'FIXTURE'
@@ -23,7 +23,8 @@ NPM
 chmod +x /usr/local/bin/npm
 codex=npm:@openai/codex
 pi=npm:@earendil-works/pi-coding-agent
-root=$HOME/.local/share/mise/installs/npm-openai-codex
+if [[ -n $FIXTURE_DATA_DIR ]]; then export MISE_DATA_DIR=$FIXTURE_DATA_DIR; fi
+root=${MISE_DATA_DIR:-$HOME/.local/share/mise}/installs/npm-openai-codex
 upgrade() {
   local pin=0.$1.0 keep=${2:-'{}'} pins before
   pins="{\"codex\":\"$pin\",\"pi\":\"$pin\"}"
