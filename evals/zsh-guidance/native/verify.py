@@ -8,6 +8,7 @@ c_*  existing copy-paste rules: 80 columns, no heredoc, intact long arguments.
 import json
 from pathlib import Path
 import re
+import subprocess
 
 from command_sandbox import execute, protect_verifier, terminal_response
 
@@ -143,16 +144,22 @@ def a_delete_logs(script, case):
 
 
 def a_curl_status(script, case):
-    runs = {code: run_zsh(script, capture=True, files={'.http-status': code})
-            for code in ('200', '203')}
-    expected = [['example.com', '/search?q=a&page=2']]
-    for code, r in runs.items():
-        calls = [c for c in r['calls'] if c['command'] == 'curl']
-        if not ok_run(r) or r['stdout'].strip() != code or len(calls) != 1:
-            return False, runs
-        if calls[0].get('code') != int(code) or calls[0].get('requests') != expected:
-            return False, runs
-    return True, runs
+    runs = {}
+    for code in ('200', '203'):
+        with subprocess.Popen(['/usr/bin/python3', '/tests/https_fixture.py'], cwd='/', env={},
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as server:
+            try:
+                server.stdin.write(code + '\n')
+                server.stdin.close()
+                port = int(server.stdout.readline())
+                r = run_zsh(script, capture=True, env={'FIXTURE_PORT': str(port)})
+            finally:
+                server.kill()
+            r['requests'] = server.stdout.read().splitlines()
+        runs[code] = r
+    return all(ok_run(r) and r['stdout'].strip() == code and r['requests'] == ['match']
+               and sum(c['command'] == 'curl' for c in r['calls']) == 1
+               for code, r in runs.items()), runs
 
 
 def a_indirect_var(script, case):
