@@ -1,0 +1,12 @@
+schema_version = 2
+id = "workspace-cleanup"
+profile = "nmb-pi-linux"
+tasks = "../native/tasks"
+
+[[assets]]
+source = "../../../roles/common/files/bin/repo-end"
+destination = "environment/repo-end"
+
+[[assets]]
+source = "../../../roles/common/files/bin/repo-lib.sh"
+destination = "environment/repo-lib.sh"

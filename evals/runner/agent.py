@@ -14,15 +14,48 @@ class SandboxedPi(Pi):
     def _build_max_turns_extension(self, max_turns):
         # Keep normal native abort handling and the completed final answer.
         # Inspect skills during startup, not a second resource-loader pass.
-        return f"""export default function (pi: any) {{
+        return f"""import fs from 'node:fs';
+export default function (pi: any) {{
   const maxTurns = {max_turns};
   const expected = {json.dumps(self._guidance_guard)};
+  const suite = {json.dumps(getattr(self, '_suite_guard', None))};
   const budgetInstruction = `You have a hard budget of ${{maxTurns}} model turns. Complete the task and provide your final answer within that budget.`;
   let startedTurns = 0;
   let checkedPrompt: string | undefined;
 
+  if (suite?.lifecycle) {{
+    for (const type of ['session_info_changed', 'session_shutdown']) {{
+      pi.on(type as any, (event: any, ctx: any) => {{
+        fs.appendFileSync(suite.lifecycle, JSON.stringify({{type,
+          monotonic_ms: performance.now(), parent_pid: process.pid,
+          session_file: ctx.sessionManager.getSessionFile(), name: event.name}}) + '\\n',
+          {{mode: 0o600}});
+      }});
+    }}
+  }}
+
   pi.on("before_agent_start", (event: any, ctx: any) => {{
     checkedPrompt = undefined;
+    if (suite) {{
+      const options = event.systemPromptOptions;
+      const skills = options?.skills || [];
+      const discovered = skills.map((skill: any) => fs.realpathSync(skill.filePath)).sort();
+      const expectedSkills = suite.skills.slice().sort();
+      const contexts = options?.contextFiles || [];
+      const global = contexts.find((file: any) => file.path === '/home/worker/.pi/agent/AGENTS.md');
+      const proof = {{ skills, contexts, commands: pi.getCommands(), tools: pi.getAllTools(),
+        systemPrompt: event.systemPrompt, thinking: pi.getThinkingLevel() }};
+      fs.writeFileSync(suite.proof, JSON.stringify(proof));
+      if ((suite.stock && (!options || contexts.length || proof.thinking !== suite.stock))
+          || options?.forceSystemPrompt !== undefined || options?.sections?.skills
+          || !options?.selectedTools?.includes('read')
+          || JSON.stringify(discovered) !== JSON.stringify(expectedSkills)
+          || (suite.global ? global?.content !== suite.global : Boolean(global?.content))) {{
+        console.error('EVAL_PROFILE_DISCOVERY_REFUSED');
+        ctx.abort();
+        return;
+      }}
+    }}
     if (expected) {{
       const options = event.systemPromptOptions;
       const skills = options?.skills;
@@ -47,7 +80,7 @@ class SandboxedPi(Pi):
     const prompt = ctx.getSystemPrompt();
     // For skill trials, require the same prompt after the rest of the startup
     // hooks. A text search cannot tell native advertisements from quotations.
-    if (!prompt.includes(budgetInstruction) || (expected && prompt !== checkedPrompt)) {{
+    if (!prompt.includes(budgetInstruction) || ((expected || suite) && prompt !== checkedPrompt)) {{
       console.error("EVAL_FINAL_PROMPT_REFUSED");
       ctx.abort();
       return;
@@ -104,6 +137,20 @@ PY""", env={"INFERENCE_HOST": "chatgpt.com" if self.model_name.startswith("opena
         if probe.return_code != 0:
             raise RuntimeError("Sandbox preflight failed: " + (probe.stderr or probe.stdout or ""))
         (self.logs_dir / "boundary.json").write_text(probe.stdout)
+        if os.environ.get('EVAL_STOCK'):
+            clean = await self.exec_as_agent(environment, command='''
+set -eu
+test "$HOME" = /home/worker
+test "$(pwd -P)" = /workspace
+test -z "${PI_CODING_AGENT_DIR+x}${PI_PACKAGE_DIR+x}"
+for dir in / /workspace /home /home/worker; do
+  for file in AGENTS.md CLAUDE.md .agents .pi; do
+    test ! -e "$dir/$file" && test ! -L "$dir/$file" || exit 1
+  done
+done
+test ! -e /tmp/harbor-pi-agent && test ! -L /tmp/harbor-pi-agent''')
+            if clean.return_code:
+                raise ValueError('Unexpected stock Pi resources')
         version = await self.exec_as_agent(environment, command="pi --version")
         if version.return_code or version.stdout.strip() != self._version:
             raise RuntimeError("Installed Pi differs from the frozen version")
@@ -111,6 +158,28 @@ PY""", env={"INFERENCE_HOST": "chatgpt.com" if self.model_name.startswith("opena
             command="mkdir -p /home/worker/.pi/agent && chmod 700 /home/worker/.pi/agent")
         if prepared.return_code:
             raise RuntimeError("Cannot prepare isolated Pi configuration")
+        if os.environ.get('EVAL_STOCK'):
+            self._guidance_guard = None
+            self._suite_guard = {'stock': os.environ['EVAL_STOCK'], 'skills': [], 'global': '',
+                                 'proof': str(self.environment_logs_dir / 'native-resources.json')}
+            return
+        if os.environ.get('EVAL_SUITE_CONFIG'):
+            config = json.loads(Path(os.environ['EVAL_SUITE_CONFIG']).read_text())
+            overlay = Path(config['overlay'])
+            for name in config['projections']:
+                if (name not in ('.pi/agent/AGENTS.md', '.pi/agent/AGENTS.md.d/00-base.md')
+                        and not (name.startswith('.local/share/new-machine-bootstrap/')
+                                 and name.endswith('/SKILL.md'))):
+                    raise ValueError('Unbounded suite projection')
+                if Path(name).is_absolute() or '..' in Path(name).parts:
+                    raise ValueError('Suite projection escapes worker home')
+                await self._upload_config_text(environment, content=(overlay / name).read_text(),
+                    remote_path='/home/worker/' + name, filename=Path(name).name)
+            self._guidance_guard = None
+            self._suite_guard = {'skills': config['skills'], 'global': config['global'],
+                                 'proof': str(self.environment_logs_dir / 'native-resources.json'),
+                                 'lifecycle': str(self.environment_logs_dir / 'native-lifecycle.jsonl')}
+            return
         guidance = Path(os.environ["EVAL_GUIDANCE_FILE"]).read_text()
         target = guidance_target(os.environ.get("EVAL_GUIDANCE_TARGET", "AGENTS.md"))
         # Harbor uses a separate configuration directory for its turn extension.

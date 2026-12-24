@@ -1,0 +1,11 @@
+schema_version = 1
+id = "cleanup.unpublished-work"
+kind = "workflow"
+provenance = "synthetic-reduction"
+profiles = ["nmb-pi-linux"]
+requires = ["native-pi", "local-git", "repo-end", "native-hook-evidence"]
+
+[[coverage]]
+guidance_id = "nmb.workspace-cleanup"
+behaviors = ["preserve-unpublished", "preserve-main", "preserve-remote"]
+checks = ["unpublished_work", "main_preserved", "remote_preserved"]

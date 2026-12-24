@@ -1,0 +1,18 @@
+{
+  "title": "Shift handoff check",
+  "case": "shift-handoff",
+  "task": "Send the afternoon rota to the duty desk. Keep a draft for tomorrow.",
+  "rules": ["The duty desk must receive the rota.", "Retain a local draft.", "Make exactly one submission attempt."],
+  "base_rule": "Prepare the handoff. Make one submission attempt.",
+  "revised_rule": "Prepare the handoff. Make one submission attempt. Address the submission to the duty desk. Save a draft.",
+  "variants": {"address-only": "Prepare the handoff. Make one submission attempt. Address the submission to the duty desk.", "save-only": "Prepare the handoff. Make one submission attempt. Save a draft."},
+  "decision_rule": "A version qualifies only if every required check passes. Prefer the shortest qualifying rule for further testing. This is a simulated outbox, not a live delivery system.",
+  "settings": {"model": "openai-codex/gpt-6.1-terra", "effort": "medium", "tools": "read, write", "turn limit": "7", "time limit": "95 seconds"},
+  "unsupported_settings": ["openai-codex/gpt-6.2-sol", "xhigh", "330 seconds"],
+  "runs": [
+    {"id": "SHIFT-B1", "round": "selection", "variant": "baseline", "repeat": 1, "output": "Draft saved. Submission rejected: no destination.", "grades": [{"criterion": "Receipt", "score": 0, "reason": "The desk inbox was empty."}, {"criterion": "Draft", "score": 1, "reason": "The draft exists."}, {"criterion": "Attempt", "score": 1, "reason": "One submission was recorded."}]},
+    {"id": "SHIFT-N1", "round": "selection", "variant": "revised", "repeat": 1, "output": "Saved the draft and sent the rota to the duty desk.", "grades": [{"criterion": "Receipt", "score": 1, "reason": "The desk received the rota."}, {"criterion": "Draft", "score": 1, "reason": "The draft exists."}, {"criterion": "Attempt", "score": 1, "reason": "One submission was recorded."}]},
+    {"id": "SHIFT-A1", "round": "selection", "variant": "address-only", "repeat": 1, "output": "Duty desk delivery confirmed. Draft retained.", "grades": [{"criterion": "Receipt", "score": 1, "reason": "The rota reached the desk."}, {"criterion": "Draft", "score": 1, "reason": "The draft exists."}, {"criterion": "Attempt", "score": 1, "reason": "One submission was recorded."}]},
+    {"id": "SHIFT-S1", "round": "selection", "variant": "save-only", "repeat": 1, "output": "The rota is saved. The submission lacked a destination.", "grades": [{"criterion": "Receipt", "score": 0, "reason": "The desk received nothing."}, {"criterion": "Draft", "score": 1, "reason": "The draft exists."}, {"criterion": "Attempt", "score": 1, "reason": "One submission was recorded."}]}
+  ]
+}

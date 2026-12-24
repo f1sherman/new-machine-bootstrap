@@ -2,7 +2,7 @@
 tool_versions:
   github_releases:
     # renovate: datasource=github-releases depName=junegunn/fzf
-    fzf: v0.75.0
+    fzf: v0.76.0
     # renovate: datasource=github-releases depName=BurntSushi/ripgrep
     ripgrep: 16.0.0
     # renovate: datasource=github-releases depName=dandavison/delta
@@ -10,45 +10,70 @@ tool_versions:
     # renovate: datasource=github-releases depName=tmux/tmux-builds
     tmux: v3.8
     # renovate: datasource=github-releases depName=neovim/neovim
-    neovim: v0.12.6
+    neovim: v0.13.0
     # renovate: datasource=github-releases depName=mikefarah/yq
-    yq: v4.54.3
+    yq: v4.55.1
     # renovate: datasource=github-releases depName=ajeetdsouza/zoxide
-    zoxide: v0.10.0
+    zoxide: v0.11.0
     # renovate: datasource=github-releases depName=BarutSRB/OmniWM
-    omniwm: v0.8.0
+    omniwm: v0.9.5
 
   git_commits:
     # Renovate tracks the main branch digest; generation uses this exact SHA.
-    pstack: bcb1b6a7e2ff21ce0adcc5810bf5fbfb5879805a
+    pstack: c6a1d764ee9eb0308ee099e17c04e566c76128b9
+    # renovate: git-ref=sorin-ionescu/prezto branch=master
+    prezto: a7c61670c3492358bfe1dd793cb891987bbb4f49
+    # renovate: git-ref=f1sherman/dotvim branch=main
+    dotvim: 72d73138dd1f7640d27de6e59ac05967ac4b386c
+    # renovate: git-ref=powerline/fonts branch=master
+    powerline_fonts: a029626780dd4af32f15a3e708a5b00528c22f1d
+    # renovate: git-ref=tmux-plugins/tmux-resurrect branch=master
+    tmux_resurrect: cff343cf9e81983d3da0c8562b01616f12e8d548
+    # renovate: git-ref=tmux-plugins/tmux-continuum branch=master
+    tmux_continuum: 0698e8f4b17d6454c71bf5212895ec055c578da0
+    # renovate: git-ref=anthropics/claude-plugins-official branch=main
+    claude_plugins: c976f697a0dd0ea98e9836908c6954f490674239
 
   git_tags:
-    # renovate: datasource=github-tags depName=f1sherman/agent-session-registry
-    agent_session_registry: v0.3.0
     # renovate: datasource=github-tags depName=mattpocock/skills
     mattpocock_skills: v1.3.2
     # renovate: datasource=github-tags depName=junegunn/fzf
-    fzf: v0.75.0
+    fzf: v0.76.0
     # renovate: datasource=github-tags depName=tmux-plugins/tpm
     tpm: v3.1.0
+    # renovate: datasource=github-tags depName=junegunn/vim-plug
+    vim_plug: 0.15.0
 
   runtimes:
     # renovate: datasource=github-releases depName=jdx/mise
-    mise: v2026.11.16
-    aube: 1.19.0
+    mise: v2026.12.10
+    # renovate: datasource=github-releases depName=aubepkg/aube
+    aube: 2.12.0
     # renovate: datasource=github-releases depName=open-gsd/gsd-browser
     gsd_browser: 0.2.1
     # renovate: datasource=node-version depName=node
-    node: 26.14.0
-    ruby: 4.0.2
+    node: 26.15.0
+    # renovate: datasource=ruby-version depName=ruby
+    ruby: 4.0.10
+    # renovate: datasource=npm depName=@openai/codex
+    codex: 0.178.0
+    # renovate: datasource=npm depName=@anthropic-ai/claude-code
+    claude_code: 2.1.350
+    # renovate: datasource=npm depName=ccstatusline
+    ccstatusline: 2.2.34
+    # renovate: datasource=pypi depName=llm
+    llm: '0.38'
+    # renovate: datasource=pypi depName=llm-anthropic
+    llm_anthropic: '0.31'
     # renovate: datasource=npm depName=@earendil-works/pi-coding-agent
-    pi_coding_agent: 1.8.0
+    pi_coding_agent: 1.10.0
     # The background runner still requires chord after Pi dropped it in 1.2.
     # Keep the verified version independent of Pi's release version.
-    pi_chord: 1.1.0
+    # renovate: datasource=npm depName=@earendil-works/chord
+    pi_chord: 1.10.0
 
   pi_packages:
     # renovate: datasource=npm depName=@narumitw/pi-goal
-    goal: 0.55.11
+    goal: 0.58.2
     # renovate: datasource=npm depName=pi-session-manager
     session_manager: 0.1.0

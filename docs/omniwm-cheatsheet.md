@@ -29,12 +29,18 @@ workspace rule only when one managed rule clearly matches the window. Unknown,
 titleless, and ambiguous windows remain where they are. Recovery does not keep
 running during normal work.
 
-After Safari launches, including after a crash, Hammerspoon starts one recovery
-run for Safari only. It waits at least 30 seconds and for restored windows to
-settle. It restores Personal, Development, and Work profile windows to workspaces
-2, 3, and 9 when one managed rule clearly matches. Unknown, titleless, and
-ambiguous windows stay unchanged. It stops after that run, so later manual moves
-are not undone. Switching to Safari or reloading Hammerspoon does not trigger it.
+Each new Safari browser window gets one placement run, including windows
+restored after a Safari restart. It waits at least 30 seconds and for that
+window's title and workspace to settle. It places Personal, Development, and Work
+profile windows in workspaces 2, 3, and 9 when one managed rule clearly matches.
+Unknown, titleless, and ambiguous windows stay unchanged. Only the new window is
+checked, so existing windows and later manual moves are not changed. Switching
+to Safari does not trigger placement. Reloading Hammerspoon leaves windows that
+are already open unchanged.
+
+OmniWM's own workspace rule is an initial default for the app, not for each
+profile. Without this recovery, additional Safari windows can open in the active
+workspace even when their profile rule names another workspace.
 
 Use this read-only command to inspect proposed repairs:
 
@@ -62,16 +68,16 @@ recover-omniwm-workspaces
 | `⌥⇧O` | Show all workspaces and windows in the OmniWM overview |
 | `⌃⌥Space` | Search windows and application menu actions |
 | `⌃⌥M` | Open the active application's menu near the pointer |
-| Hold `⌃⌥` for 200 ms | Temporarily show the workspace bar |
+| Hold `⌥` for 200 ms | Temporarily show the workspace bar |
 
 Prefer direct workspace keys when you know the destination. Use the overview
 when you lose track of a window. Use the command palette when you know a name or
 action but not its location. Keep using `⌘Tab` for brief app changes and
 notifications.
 
-The workspace bar stays hidden and does not reserve screen space. Hold `⌃⌥` for
-200 ms when you need the bar. Release the keys to hide it. A quick directional
-shortcut does not show the bar.
+The workspace bar stays hidden by default. Hold Option to show it below the
+macOS menu bar. Release Option to hide it again. Moving the pointer to the
+screen edge does not show the bar.
 
 ## Move and arrange windows
 
@@ -81,9 +87,9 @@ shortcut does not show the bar.
 | `⌃⌥⇧←` `⌃⌥⇧→` `⌃⌥⇧↑` `⌃⌥⇧↓` | Move the focused window in that direction |
 | `⌥Return` | Toggle full-screen tiling for the focused window |
 | `⌥,` / `⌥.` | Cycle the focused column through useful widths |
-| `⌥-` / `⌥=` | Decrease or increase the focused column width |
+| `⌃⌥-` / `⌃⌥=` | Decrease or increase the focused column width |
 | `⌥⇧B` | Balance window sizes |
-| `⌥T` | Toggle tabs for a column that contains multiple windows |
+| `⌃⌥T` | Toggle tabs for a column that contains multiple windows |
 | `⌥⇧F` | Toggle full-width display for the focused column |
 
 Keep one window large most of the time. For a temporary side-by-side layout,
@@ -92,9 +98,9 @@ Use `⌥Return` when you want to return one window to a large view.
 
 ### Use tabbed columns
 
-`⌥T` changes how one column displays its windows. It does not combine separate
+`⌃⌥T` changes how one column displays its windows. It does not combine separate
 columns. First use `⌃⌥⇧←` or `⌃⌥⇧→` to move a window into the neighboring
-column. Then use `⌥T` to show one window at a time. Use `⌃⌥↑` and `⌃⌥↓` to
+column. Then use `⌃⌥T` to show one window at a time. Use `⌃⌥↑` and `⌃⌥↓` to
 change the active window in that column.
 
 ### Temporarily use the full width
@@ -197,15 +203,18 @@ already easier to reach with its direct workspace key.
 1. Bring both windows to the same workspace.
 2. Use `⌃⌥Arrow` to focus each window.
 3. Use `⌃⌥⇧Arrow` to put them side by side.
-4. Use `⌥,`, `⌥.`, `⌥-`, or `⌥=` to adjust their widths.
+4. Use `⌥,`, `⌥.`, `⌃⌥-`, or `⌃⌥=` to adjust their widths.
 5. Move the temporary window home when finished.
 
-## Shortcuts that remain standard macOS behavior
+## Shortcuts reserved for other apps
 
 | Shortcut | Action |
 | --- | --- |
 | `⌥←` / `⌥→` | Move by one word in text |
 | `⌥⇧←` / `⌥⇧→` | Select text by word |
 | `⌘⇧[` / `⌘⇧]` | Change Ghostty tabs |
+| `⌥-` | Split the tmux pane into top and bottom panes |
+| `⌥=` | Arrange tmux panes side by side at equal widths |
+| `⌥T` | Open a new tmux window |
 
 OmniWM must not claim these shortcuts.

@@ -164,17 +164,102 @@ class RecoverOmniwmWorkspacesTest < Minitest::Test
     assert_match(/moved=1/, out)
   end
 
+  def test_native_window_scope_waits_for_its_profile_and_leaves_siblings_unchanged
+    target = window("ow_personal", "com.apple.Safari", "Personal — Mail", 9)
+      .merge("pid" => 123, "windowId" => 42)
+    sibling = window("ow_sibling", "com.apple.Safari", "Personal — Other", 9)
+      .merge("pid" => 123, "windowId" => 43)
+    other_process = window("ow_other_process", "com.apple.Safari", "Personal — Other", 9)
+      .merge("pid" => 456, "windowId" => 42)
+    write_state(
+      "windows" => [target, sibling, other_process],
+      "querySequences" => [
+        [target.merge("title" => ""), sibling, other_process],
+        [target, sibling, other_process],
+        [target, sibling.merge("title" => "Changing"), other_process]
+      ],
+      "targets" => {"ow_personal" => 2, "ow_sibling" => 2, "ow_other_process" => 2}
+    )
+
+    out, err, status = run_helper("--bundle-id", "com.apple.Safari", "--pid", "123", "--window-id", "42")
+
+    assert status.success?, err
+    assert_match(/moved=1/, out)
+    assert_equal [["rule", "apply", "--window", "ow_personal"]],
+      read_calls.select { |call| call[0, 2] == ["rule", "apply"] }
+    state = JSON.parse(File.read(@state_path))
+    assert_equal [2, 9, 9], state["windows"].map { |item| item.dig("workspace", "number") }
+    assert_equal 4, state["queryCount"], "sibling title changes must not delay this window"
+  end
+
+  def test_window_scoped_recovery_is_not_suppressed_by_login_or_another_window_lock
+    target = window("ow_personal", "com.apple.Safari", "Personal — Mail", 9)
+      .merge("pid" => 123, "windowId" => 42)
+    write_state("windows" => [target], "targets" => {"ow_personal" => 2})
+    File.open(@lock_path, File::RDWR | File::CREAT, 0o600) do |login_lock|
+      login_lock.flock(File::LOCK_EX)
+      File.open("#{@lock_path}.123-43", File::RDWR | File::CREAT, 0o600) do |other_lock|
+        other_lock.flock(File::LOCK_EX)
+        out, err, status = run_helper("--pid", "123", "--window-id", "42")
+        assert status.success?, err
+        assert_match(/moved=1/, out)
+      end
+    end
+  end
+
+  def test_same_window_lock_blocks_duplicate_recovery
+    File.open("#{@lock_path}.123-42", File::RDWR | File::CREAT, 0o600) do |lock|
+      lock.flock(File::LOCK_EX)
+      out, err, status = run_helper("--pid", "123", "--window-id", "42")
+      assert status.success?, err
+      assert_match(/already running/, out)
+      assert_empty read_calls
+    end
+  end
+
+  def test_window_scoped_check_does_not_report_siblings
+    write_state("windows" => [
+      window("ow_personal", "com.apple.Safari", "Personal — Mail", 9)
+        .merge("pid" => 123, "windowId" => 42),
+      window("ow_sibling", "com.apple.Safari", "Personal — Other", 9)
+        .merge("pid" => 123, "windowId" => 43)
+    ])
+    out, err, status = run_helper("--pid", "123", "--window-id", "42", "--check")
+    assert status.success?, err
+    assert_match(/pending=1/, out)
+    refute_match(/ow_sibling/, out)
+    refute read_calls.any? { |call| call[0, 2] == ["rule", "apply"] }
+  end
+
+  def test_invalid_window_scopes_fail_before_ipc
+    [
+      ["--pid", "123"], ["--window-id", "42"], ["--pid"],
+      ["--pid", "0", "--window-id", "42"],
+      ["--pid", "123", "--window-id", "-1"],
+      ["--pid", "text", "--window-id", "42"]
+    ].each do |arguments|
+      _out, err, status = run_helper(*arguments)
+      refute status.success?
+      assert_match(/--pid|--window-id/, err)
+      assert_empty read_calls
+    end
+  end
+
   def test_system_ruby_executes_scoped_recovery
     skip "system Ruby unavailable" unless File.executable?("/usr/bin/ruby")
     write_state(
       "windows" => [
-        window("ow_personal", "com.apple.Safari", "Personal — Mail", 4),
+        window("ow_personal", "com.apple.Safari", "Personal — Mail", 4)
+          .merge("pid" => 123, "windowId" => 42),
         window("ow_chrome", "com.google.Chrome", "ChatGPT", 1)
+          .merge("pid" => 456, "windowId" => 42)
       ],
       "targets" => {"ow_personal" => 2, "ow_chrome" => 4}
     )
 
-    out, err, status = run_helper("--bundle-id", "com.apple.Safari", ruby: "/usr/bin/ruby")
+    out, err, status = run_helper(
+      "--bundle-id", "com.apple.Safari", "--pid", "123", "--window-id", "42", ruby: "/usr/bin/ruby"
+    )
 
     assert status.success?, err
     assert_match(/moved=1/, out)

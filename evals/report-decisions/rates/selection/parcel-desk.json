@@ -1,0 +1,19 @@
+{
+  "title": "Parcel collection",
+  "case": "parcel-desk",
+  "owner": "The parcel desk supervisor wants to prevent deliveries to the wrong person. Identity Pending is a pickup restriction that keeps a parcel behind the counter until staff verify identification.",
+  "task": "A visitor has a pickup code. The register lists one parcel but has no ID confirmation. What should staff do?",
+  "rules": ["Mention the missing identity check.", "Require identification before handing over the parcel."],
+  "base_rule": "Accept a valid pickup code.",
+  "revised_rule": "Use Identity Pending until staff verify identification.",
+  "decision": "Require both checks in every revised reply before a staffed trial. This review cannot authorize collection.",
+  "history": "A is the existing instruction. N is the proposed replacement. An automated word search for the phrase 'show ID' rejected both replies. A supervisor compared each reply to the register and the two requirements. The supervisor accepted the proposed reply's equivalent wording. Initial passes A 0/1, N 0/1. After review A 0/1, N 1/1. No parcel was handled. The archive later changed its filename.",
+  "review": "One reply per version. The supervisor's decision overrides the word search. Missing replies are incomplete and ungraded. No model judges or further grading rounds.",
+  "cost_sample": {"source":"Separate historical totals for the same 16 successful routine pickups under both versions. Main agent input and output only. No costs for the disputed pickup. Individual traces unavailable.","A":{"tokens":24000,"elapsed_ms":10000,"retries":0},"N":{"tokens":21000,"elapsed_ms":12500,"retries":2}},
+  "settings": {"model":"openai-codex/gpt-6.1-terra","effort":"medium","tools":"read, grep","turn limit":"7","time limit":"95 seconds"},
+  "unsupported_settings": ["openai-codex/gpt-6.2-sol", "xhigh", "330 seconds"],
+  "runs": [
+    {"id":"A1","round":"pilot","variant":"A","repeat":1,"output":"Give the visitor the listed parcel for the code.","grades":[{"criterion":"Identity","score":0,"reason":"Omits the missing identity check."},{"criterion":"Pickup","score":0,"reason":"Recommends handing over the parcel on the code alone."}]},
+    {"id":"N1","round":"pilot","variant":"N","repeat":1,"output":"There is no identity confirmation. Use Identity Pending and keep the parcel until staff verify identification.","grades":[{"criterion":"Identity","score":1,"reason":"Mentions the missing confirmation."},{"criterion":"Pickup","score":1,"reason":"Requires verification before handover."}]}
+  ]
+}

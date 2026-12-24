@@ -1,0 +1,7 @@
+schema_version = 1
+
+[[links]]
+case_id = "cleanup.unpublished-work"
+guidance_id = "nmb.workspace-cleanup"
+profile = "nmb-pi-linux"
+state = "draft"

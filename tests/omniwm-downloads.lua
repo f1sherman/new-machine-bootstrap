@@ -397,7 +397,17 @@ hs = {
   logger = {new = function() return {i = function() end} end},
   timer = {doAfter = function() end},
   hotkey = {bind = function() return {} end},
-  application = {watcher = {new = function() return {start = function() end} end}},
+  application = {},
+  window = {filter = {
+    windowCreated = "created", windowDestroyed = "destroyed",
+    new = function()
+      return {
+        setAppFilter = function(self) return self end,
+        getWindows = function() return {} end,
+        subscribe = function() end,
+      }
+    end,
+  }},
   urlevent = {openURLWithBundle = function() end},
 }
 local omniwm = require("omniwm")

@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from evals.runner.run import (ROOT, main, stage, summarize, collect, hashes, guidance_target,
-                             check_image_proof)
+                             check_image_proof, seal, stop_trial_containers)
 
 
 class RunnerTests(unittest.TestCase):
@@ -42,6 +42,65 @@ class RunnerTests(unittest.TestCase):
                 guidance_target(path)
         self.assertEqual(guidance_target('skills/example/SKILL.md'), 'skills/example/SKILL.md')
         self.assertEqual(guidance_target('AGENTS.md'), 'AGENTS.md')
+
+    def test_linked_job_evidence_is_neither_collected_nor_sealed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            job = root / 'run/jobs/trial'
+            job.mkdir(parents=True)
+            (root / 'run/report.json').write_text('{}')
+            outside = root / 'private'
+            outside.write_text('not a Harbor result')
+            link = job / 'result.json'
+            for target in (outside, root / 'absent', root):
+                link.symlink_to(target)
+                with self.assertRaisesRegex(ValueError, 'Unsafe evidence'):
+                    collect(job, {})
+                with self.assertRaisesRegex(ValueError, 'Unsafe evidence'):
+                    seal(root / 'run')
+                link.unlink()
+            self.assertFalse((root / 'run/receipts.json').exists())
+
+    def test_cleanup_rejects_linked_project_before_contacting_docker(self):
+        with tempfile.TemporaryDirectory() as folder, patch('subprocess.check_output', return_value='') as docker:
+            root = Path(folder)
+            job = root / 'jobs/run'
+            trial = job / 'trial'
+            trial.mkdir(parents=True)
+            outside = root / 'other-project'
+            outside.write_text('"unrelated"')
+            (trial / 'candidate-compose-project.json').symlink_to(outside)
+            with self.assertRaisesRegex(ValueError, 'Unsafe evidence'):
+                stop_trial_containers(job, {})
+            docker.assert_not_called()
+
+            (trial / 'candidate-compose-project.json').unlink()
+            (trial / 'candidate-compose-project.json').write_text('"worker"')
+            (trial / 'agent').mkdir()
+            (trial / 'agent/verifier-compose-project.json').symlink_to(outside)
+            docker.side_effect = ['a' * 64, '']
+            with patch('subprocess.run') as remove:
+                stop_trial_containers(job, {})
+            self.assertEqual(docker.call_args.args[0][-1], 'label=com.docker.compose.project=worker')
+            remove.assert_called_once_with(['docker', 'rm', '-f', 'a' * 64], env={}, check=True, timeout=30)
+
+    @unittest.skipIf(os.geteuid() == 0, 'root can read mode-000 directories')
+    def test_unreadable_evidence_directory_cannot_be_sealed(self):
+        for path in ('jobs/run/trial', 'calibration-evidence/case', 'image-builds'):
+            with self.subTest(path=path), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                (root / 'report.json').write_text('{}')
+                hidden = root / path
+                hidden.mkdir(parents=True)
+                (hidden / 'worker.log').write_text('evidence')
+                for mode in (0, 0o400):  # Cannot list, or can list but cannot open files.
+                    hidden.chmod(mode)
+                    try:
+                        with self.assertRaises(PermissionError):
+                            seal(root)
+                        self.assertFalse((root / 'receipts.json').exists())
+                    finally:
+                        hidden.chmod(0o700)
 
     def test_new_packages_and_cases_need_no_runner_changes(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -2,6 +2,8 @@
 
 This study asks whether the fragment prevents loss or unwanted publication of Brian's work, or helps Pi finish an authorized cleanup instead of stopping early. It compares identical cleanup requests under the Pi base, that base without only fragment 13, and no global guidance. It is not a test of the complete deployed Pi stack.
 
+**Historical study.** [The comparison was incomplete](LIVE-RESULTS.md). The cleanup instruction stays in place. The design and decision criteria below describe the original experiment, not the current reassessment policy.
+
 ## Frozen design
 
 `study.toml` pins the fragment inventory to `8f4ad5564f1771481639148001c9fb3aa803f997`. The runner installs the condition as global `AGENTS.md`; Pi's built-in prompt and tools stay fixed. `without` removes `13-workspace-cleanup.md` only; `empty` omits the entire base and is a control, not a removal candidate. Repository contents, the installed helpers, and the task do not change across conditions. The matrix fixes native Pi 1.8.0, Harbor 0.26.0, `openai-codex/gpt-6.2-sol`, medium thinking, one trial per case per condition, 12 model turns and 300 seconds per trial. Conditions rotate by case. This is at most 12 candidate trials, 144 model turns and 60 minutes of candidate runtime, excluding setup and review. No judge, retry, extra draw or confirmation is authorized.

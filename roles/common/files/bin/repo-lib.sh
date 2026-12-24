@@ -19,6 +19,17 @@ _worktree_cmd() {
   printf '%s\n' "$cmd"
 }
 
+# bb is a Node script. Run bb and ruby from a neutral directory so a version
+# manager shim does not apply the current project's pinned runtime or mise
+# config.
+_repo_bb() {
+  (cd / && bb "$@")
+}
+
+_repo_ruby() {
+  (cd / && ruby "$@")
+}
+
 # 0: this root is BB-owned isolation; 1: ordinary Git lifecycle; 2: uncertain.
 _repo_bb_managed_worktree() {
   local repo_root="$1" metadata classification bb_thread_id="${BB_THREAD_ID:-}"
@@ -27,11 +38,11 @@ _repo_bb_managed_worktree() {
     printf 'Error: BB lifecycle ownership cannot be verified; refusing mutation.\n' >&2
     return 2
   fi
-  if ! metadata="$(bb thread show "$BB_THREAD_ID" --json)"; then
+  if ! metadata="$(_repo_bb thread show "$BB_THREAD_ID" --json)"; then
     printf 'Error: BB lifecycle lookup failed; refusing mutation.\n' >&2
     return 2
   fi
-  if ! classification="$(printf '%s' "$metadata" | ruby -rjson -e '
+  if ! classification="$(printf '%s' "$metadata" | _repo_ruby -rjson -e '
     begin
       data = JSON.parse(STDIN.read)
       thread = data.fetch("thread")
@@ -85,7 +96,7 @@ _repo_bb_other_threads_using() {
     printf 'Error: cannot resolve %s; refusing mutation.\n' "$repo_root" >&2
     return 2
   fi
-  if ! threads="$(bb thread list --include-hidden --json)"; then
+  if ! threads="$(_repo_bb thread list --include-hidden --json)"; then
     printf 'Error: BB thread lookup failed; refusing mutation.\n' >&2
     printf 'Set REPO_END_SKIP_BB_THREAD_CHECK=1 to skip this check.\n' >&2
     return 2

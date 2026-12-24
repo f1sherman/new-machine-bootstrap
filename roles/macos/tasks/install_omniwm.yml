@@ -207,7 +207,7 @@
 
 - name: Check whether OmniWM settings exist before launch
   stat:
-    path: "{{ ansible_facts['user_dir'] }}/.config/omniwm/settings.toml"
+    path: "{{ ansible_facts['user_dir'] }}/.config/omniwm/settings.luau"
   register: omniwm_settings_before_launch
   check_mode: false
 
@@ -229,7 +229,7 @@
   script:
     cmd: >-
       configure-omniwm-settings
-      {{ ansible_facts['user_dir'] }}/.config/omniwm/settings.toml
+      {{ ansible_facts['user_dir'] }}/.config/omniwm/settings.luau
       --rules
       {{ omniwm_workspace_rules_runtime_path }}
       {{
@@ -246,7 +246,7 @@
   script:
     cmd: >-
       configure-omniwm-settings
-      {{ ansible_facts['user_dir'] }}/.config/omniwm/settings.toml
+      {{ ansible_facts['user_dir'] }}/.config/omniwm/settings.luau
       --rules
       {{ omniwm_workspace_rules_runtime_path }}
       {{
@@ -261,6 +261,48 @@
       (omniwm_prelaunch_settings_check.stdout | default('unchanged') | trim) ==
       'changed'
 
+- name: Ensure the OmniShell user configuration directory exists
+  file:
+    path: "{{ ansible_facts['user_dir'] }}/.config/omniwm/shell"
+    state: directory
+    mode: '0700'
+
+- name: Render the OmniShell default profile with its bar below the macOS menu bar
+  command:
+    argv:
+      - "{{ brew_prefix }}/bin/uv"
+      - run
+      - --no-project
+      - --with
+      - tomlkit==0.13.3
+      - python
+      - '-'
+      - "{{ ansible_facts['user_dir'] }}/.config/omniwm/shell/shell.toml"
+    stdin: |
+      import sys
+      from pathlib import Path
+      import tomlkit
+
+      path = Path(sys.argv[1])
+      config = tomlkit.parse(path.read_text()) if path.exists() else tomlkit.document()
+      bar = config
+      for key in ('profiles', 'default', 'workspaceBar'):
+          bar = bar.setdefault(key, tomlkit.table())
+      bar['position'] = 'belowMenuBar'
+      print(tomlkit.dumps(config), end='')
+    strip_empty_ends: false
+  register: omniwm_shell_profile
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Install the OmniShell user override before launch
+  copy:
+    dest: "{{ ansible_facts['user_dir'] }}/.config/omniwm/shell/shell.toml"
+    content: "{{ omniwm_shell_profile.stdout }}"
+    mode: '0600'
+  no_log: true
+
 - name: Load OmniWM launchd job
   command: >-
     launchctl bootstrap gui/{{ ansible_facts['user_uid'] }}
@@ -274,30 +316,21 @@
 
 - name: Wait for OmniWM settings file
   wait_for:
-    path: "{{ ansible_facts['user_dir'] }}/.config/omniwm/settings.toml"
+    path: "{{ ansible_facts['user_dir'] }}/.config/omniwm/settings.luau"
     timeout: 15
   when: not ansible_check_mode
 
 - name: Check whether OmniWM settings file exists
   stat:
-    path: "{{ ansible_facts['user_dir'] }}/.config/omniwm/settings.toml"
+    path: "{{ ansible_facts['user_dir'] }}/.config/omniwm/settings.luau"
   register: omniwm_settings_file
   check_mode: false
-
-- name: Enable OmniWM IPC
-  lineinfile:
-    path: "{{ ansible_facts['user_dir'] }}/.config/omniwm/settings.toml"
-    regexp: '^ipcEnabled = '
-    line: 'ipcEnabled = true'
-    insertafter: '^\[general\]$'
-  register: omniwm_ipc_result
-  when: omniwm_settings_file.stat.exists
 
 - name: Configure OmniWM workspace layout
   script:
     cmd: >-
       configure-omniwm-settings
-      {{ ansible_facts['user_dir'] }}/.config/omniwm/settings.toml
+      {{ ansible_facts['user_dir'] }}/.config/omniwm/settings.luau
       --rules
       {{ omniwm_workspace_rules_runtime_path }}
       {{
@@ -371,7 +404,7 @@
     dest: "{{ ansible_facts['user_dir'] }}/.hammerspoon/omniwm_photos.lua"
     mode: '0644'
 
-- name: Install Safari restart workspace recovery watcher
+- name: Install one-time Safari window placement watcher
   copy:
     src: hammerspoon/omniwm_safari_recovery.lua
     dest: "{{ ansible_facts['user_dir'] }}/.hammerspoon/omniwm_safari_recovery.lua"

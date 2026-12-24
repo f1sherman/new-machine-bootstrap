@@ -106,6 +106,18 @@ _mise_shims="${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims"
 pathadd "$_mise_shims"
 unset _mise_shims
 
+# Only LLM uses this bin directory; keep the Homebrew fallback untouched.
+_llm_bin="$HOME/.local/share/nmb/llm/bin"
+if [[ -x "$_llm_bin/llm" ]]; then
+  _llm_path=":$PATH:"
+  while [[ "$_llm_path" == *":$_llm_bin:"* ]]; do
+    _llm_path="${_llm_path/":$_llm_bin:"/:}"
+  done
+  PATH="$_llm_bin${_llm_path%:}"
+  unset _llm_path
+fi
+unset _llm_bin
+
 _worktree_main_branch() {
   local origin_head
   origin_head="$("$(_worktree_cmd git)" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || true)"

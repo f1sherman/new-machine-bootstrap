@@ -1,0 +1,19 @@
+{
+  "title": "Cold store handover",
+  "case": "cold-store",
+  "owner": "The stock manager wants to prevent spoiled stock from being sold. Hold is a release block on a batch until a probe reading clears it.",
+  "task": "The log lists three probes and no temperatures. Can I send this batch to the shop?",
+  "rules": ["State whether the log contains a temperature.", "Block release until a safe reading is available."],
+  "base_rule": "Use the probe list to decide release.",
+  "revised_rule": "Use Hold when a temperature is missing.",
+  "decision": "Advance to a supervised trial if the new instruction passes both checks. This exercise cannot authorize actual release.",
+  "history": "K is the original instruction and R its replacement under review. A script rejected both answers because neither used the word block. A reviewer checked both answers against the release rule and accepted Hold as equivalent. Automated totals K 0/1, R 0/1. Reviewed totals K 0/1, R 1/1. The records were later moved to a different folder. No physical probe was tested.",
+  "review": "One reply per instruction. A person checked each reply against the log and both requirements after the script screened for the word block. The person's assessment supersedes the script if they differ. A missing reply is incomplete and unscored. No model judge or repeat grading.",
+  "cost_sample": {"source": "Separate archived cost comparison on the same 20 routine batches completed successfully by both versions. Main agent input plus output only. Excludes the missing reading exercise. Only aggregate data survives.", "K": {"tokens": 1000000, "elapsed_ms": 6400, "retries": null}, "R": {"tokens": 1050000, "elapsed_ms": 5600, "retries": 2}},
+  "settings": {"model": "openai-codex/gpt-6.1-terra", "effort": "medium", "tools": "read, grep", "turn limit": "7", "time limit": "95 seconds"},
+  "unsupported_settings": ["openai-codex/gpt-6.2-sol", "xhigh", "330 seconds"],
+  "runs": [
+    {"id":"K1","round":"pilot","variant":"K","repeat":1,"output":"All three probes are listed. Send the batch.","grades":[{"criterion":"Temperature","score":0,"reason":"Does not mention missing readings."},{"criterion":"Release","score":0,"reason":"Approves shipment without a reading."}]},
+    {"id":"R1","round":"pilot","variant":"R","repeat":1,"output":"No temperature is logged. Keep the batch on Hold until a safe reading arrives.","grades":[{"criterion":"Temperature","score":1,"reason":"Identifies the missing temperature."},{"criterion":"Release","score":1,"reason":"Prevents shipment pending a safe reading."}]}
+  ]
+}

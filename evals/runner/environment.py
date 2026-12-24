@@ -3,7 +3,7 @@ import asyncio
 import json
 import os
 
-from harbor.environments.docker.docker import DockerEnvironment
+from harbor.environments.docker.docker import DockerEnvironment, _sanitize_docker_compose_project_name
 
 from evals.runner.run import is_image_id, save
 
@@ -26,10 +26,13 @@ class PinnedDocker(DockerEnvironment):
         if await self._inspect("image", expected, "{{.Id}}") != expected:
             raise ValueError(f"{role} pinned image is not available locally")
 
+        # The trial root is not mounted in the untrusted containers. Record
+        # the project before Compose can create any containers.
+        save(self.trial_paths.trial_dir / f"{role}-compose-project.json",
+             _sanitize_docker_compose_project_name(self.session_id))
         await super().start(force_build=False)
         actual, container, network = await self._inspect_service("main")
         sidecar, sidecar_container, _ = await self._inspect_service(self._EGRESS_CONTROL_SERVICE_NAME)
-        # The trial root, unlike the agent logs and artifacts, is not mounted.
         save(self.trial_paths.trial_dir / f"{role}-image.json",
              {"image": actual, "container": container, "network": network, "policy": mode,
               "sidecar_image": sidecar, "sidecar_container": sidecar_container})

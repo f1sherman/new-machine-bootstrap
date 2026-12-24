@@ -105,14 +105,31 @@ def occurrences(literal, text):
 def run_portions(details, runs):
     # The template puts a run label before its ID, then its grade and output
     # after it. Accept the equivalent form with each run inside its own block.
+    variants = {run['id']: run['variant'] for run in runs}
+
     def chunks(node):
+        heading = ''
         for child in node.children:
             text = plain(child.text(omit=('summary',)) if isinstance(child, Node) else child)
+            if not text:
+                continue
             ids = {run['id'] for run in runs if any(occurrences(run['id'], text))}
+            if heading:
+                variant = variants[next(iter(ids))] if len(ids) == 1 else None
+                if variant and (heading.casefold() == variant.casefold()
+                                or heading.casefold().endswith(f'({variant.casefold()})')):
+                    text = heading + ' ' + text
+                else:
+                    yield heading, set()
+                heading = ''
             if len(ids) > 1 and isinstance(child, Node):
                 yield from chunks(child)
+            elif not ids and isinstance(child, Node) and child.tag in ('h2', 'h3', 'h4', 'h5', 'h6'):
+                heading = text
             else:
                 yield text, ids
+        if heading:
+            yield heading, set()
 
     portions = {}
     current = None

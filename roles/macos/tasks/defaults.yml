@@ -27,8 +27,12 @@
   register: rectangle_removed_shortcut_checks
   changed_when: false
   failed_when: >-
-    rectangle_removed_shortcut_checks.rc != 0 and
-    'does not exist' not in rectangle_removed_shortcut_checks.stderr
+    rectangle_removed_shortcut_checks.rc != 0 and not (
+      rectangle_removed_shortcut_checks.rc == 1 and (
+        rectangle_removed_shortcut_checks.stderr == "Error: Could not find key '" ~ item ~ "' in domain 'com.knollsoft.Rectangle'." or
+        rectangle_removed_shortcut_checks.stderr.endswith("The domain/default pair of (com.knollsoft.Rectangle, " ~ item ~ ") does not exist")
+      )
+    )
   check_mode: false
   loop: "{{ rectangle_removed_shortcuts }}"
   loop_control:
@@ -52,7 +56,12 @@
 
 - name: Remove SizeUp preferences
   command: defaults delete com.irradiatedsoftware.SizeUp
+  register: sizeup_preferences_removed
   when: sizeup_preferences_check.rc == 0
+  changed_when: sizeup_preferences_removed.rc == 0
+  failed_when: >-
+    sizeup_preferences_removed.rc != 0 and
+    "not found" not in sizeup_preferences_removed.stderr
 
 - name: Stop Rectangle to reload managed settings
   command: pkill -x Rectangle

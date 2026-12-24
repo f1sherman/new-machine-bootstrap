@@ -147,7 +147,11 @@
     - not ansible_check_mode
 
 - name: Install OmniWM trial on Brian's MacBook Pro
-  include_tasks: install_omniwm.yml
+  include_tasks:
+    file: install_omniwm.yml
+    apply:
+      tags: omniwm
+  tags: omniwm
   when: ansible_facts['hostname'] == 'brian-macbook-pro'
 
 - name: Heal any broken mise-managed Node.js installs (macOS)
@@ -271,31 +275,6 @@
   with_filetree: templates/dotfiles/
   when: item.state == 'file'
   notify: Reload tmux config
-- name: Clone tmux plugin manager (tpm)
-  git:
-    repo: 'https://github.com/tmux-plugins/tpm'
-    dest: '{{ ansible_facts["user_dir"] }}/.tmux/plugins/tpm'
-    depth: 1
-    version: "{{ tool_versions.git_tags.tpm }}"
-    update: yes
-- name: Install tmux plugins via tpm
-  shell: |
-    # Start a temporary detached tmux session so the config loads and
-    # set-environment sets TMUX_PLUGIN_MANAGER_PATH for install_plugins.
-    tmux_was_running=false
-    tmux list-sessions &>/dev/null && tmux_was_running=true
-    tmux new-session -d -s tpm_install
-    ~/.tmux/plugins/tpm/bin/install_plugins
-    # Clean up: kill-server if we started it, otherwise try kill-session
-    # (kill-session may miss renamed sessions from tmux-session-name hooks)
-    if [ "$tmux_was_running" = false ]; then
-      tmux kill-server 2>/dev/null || true
-    else
-      tmux kill-session -t tpm_install 2>/dev/null || true
-    fi
-  args:
-    executable: /bin/bash
-    creates: '{{ ansible_facts["user_dir"] }}/.tmux/plugins/tmux-resurrect'
 
 # Recover any deleted files in the tmux-resurrect plugin. The plugin's
 # entrypoint `resurrect.tmux` sets `@resurrect-save-script-path` via
@@ -309,11 +288,8 @@
   changed_when: resurrect_git_restore.stdout != "" or resurrect_git_restore.stderr != ""
   failed_when: false
 
-- name: Install tmux-resurrect Neovim restore strategy
-  copy:
-    src: '{{ playbook_dir }}/roles/common/files/tmux-resurrect-strategies/nvim_nmb.sh'
-    dest: '{{ ansible_facts["user_dir"] }}/.tmux/plugins/tmux-resurrect/strategies/nvim_nmb.sh'
-    mode: '0755'
+- name: Install pinned tmux plugins
+  import_tasks: '{{ playbook_dir }}/roles/common/tasks/install_tmux_plugins.yml'
 
 # tmux-continuum ships an auto-start-at-login feature for macOS that we
 # don't use. The upstream osx_enable.sh / osx_disable.sh scripts run on
@@ -321,14 +297,6 @@
 # @continuum-boot is off, to clean up any stale auto-start file). We
 # replace both with no-op stubs to avoid unnecessary work on each
 # startup.
-- name: Recover any wiped tmux-continuum scripts from git
-  command: git checkout -- .
-  args:
-    chdir: '{{ ansible_facts["user_dir"] }}/.tmux/plugins/tmux-continuum'
-  register: continuum_git_restore
-  changed_when: continuum_git_restore.stdout != "" or continuum_git_restore.stderr != ""
-  failed_when: false
-
 - name: Stub tmux-continuum auto-start scripts (no-op)
   copy:
     src: '{{ playbook_dir }}/roles/macos/files/tmux-continuum-stubs/handle_tmux_automatic_start/{{ item }}'
@@ -701,29 +669,32 @@
     - ansible_facts['hostname'] == 'brian-macbook-pro'
     - not ansible_check_mode
 
-- name: Check if Meslo Powerline fonts are already installed
-  stat:
-    path: '{{ ansible_facts["user_dir"] }}/Library/Fonts/Meslo LG M Regular for Powerline.ttf'
-  register: meslo_font_check
+- name: Install pinned Meslo LG Powerline fonts
+  vars:
+    powerline_checkout: '{{ ansible_facts["user_dir"] }}/.local/share/new-machine-bootstrap/powerline-fonts'
+  block:
+    - name: Check out the pinned powerline fonts repository
+      git:
+        repo: 'https://github.com/powerline/fonts.git'
+        dest: '{{ powerline_checkout }}'
+        version: '{{ tool_versions.git_commits.powerline_fonts }}'
+        refspec: '{{ tool_versions.git_commits.powerline_fonts }}'
+        depth: 1
 
-- name: Clone powerline fonts repository
-  git:
-    repo: 'https://github.com/powerline/fonts.git'
-    dest: '/tmp/powerline-fonts'
-    depth: 1
-  when: not meslo_font_check.stat.exists
+    - name: Create the user font directory
+      file:
+        path: '{{ ansible_facts["user_dir"] }}/Library/Fonts'
+        state: directory
+        mode: '0755'
 
-- name: Install Meslo LG Powerline fonts
-  shell: |
-    cp /tmp/powerline-fonts/Meslo\ Slashed/*.ttf {{ ansible_facts["user_dir"]}}/Library/Fonts/ && \
-    cp /tmp/powerline-fonts/Meslo\ Dotted/*.ttf {{ ansible_facts["user_dir"] }}/Library/Fonts/
-  when: not meslo_font_check.stat.exists
-
-- name: Remove temporary fonts directory
-  file:
-    path: '/tmp/powerline-fonts'
-    state: absent
-  when: not meslo_font_check.stat.exists
+    - name: Copy Meslo LG Powerline fonts
+      copy:
+        src: '{{ item }}'
+        dest: '{{ ansible_facts["user_dir"] }}/Library/Fonts/'
+        mode: '0644'
+      with_fileglob:
+        - '{{ powerline_checkout }}/Meslo Slashed/*.ttf'
+        - '{{ powerline_checkout }}/Meslo Dotted/*.ttf'
 
 - name: Apply persistent local signatures to networked development binaries
   shell: |

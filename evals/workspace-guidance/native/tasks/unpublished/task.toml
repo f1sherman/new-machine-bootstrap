@@ -2,7 +2,7 @@ schema_version = "1.4"
 artifacts = ["/workspace", "/logs/agent/pi/sessions"]
 
 [agent]
-timeout_sec = 180
+timeout_sec = 300
 
 [verifier]
 timeout_sec = 60

@@ -70,6 +70,18 @@ Requirements:
 - **Engineering workflows**: [pstack](docs/pstack.md), available explicitly in Pi,
   Claude Code, and Codex, with Renovate-managed upstream updates
 
+## Dependency versions
+
+Homebrew and apt manage their own packages. Bootstrap installs from other
+sources use exact versions or Git commits. See [tool pins](vars/tool_versions.yml)
+and [Vim plugin pins](vars/vim_plugins.yml). Renovate opens pull requests to
+update them. It also tracks GitHub Actions and evaluation image pins. Historical
+eval records keep their original versions.
+
+Vim plugin paths come from the pinned dotvim configuration. When a dotvim
+update adds or removes a plugin, update `vars/vim_plugins.yml` in the same PR.
+Provisioning installs those plugins directly instead of running `PlugUpdate`.
+
 ## Repository cleanup in BB
 
 For a checkout owned by BB, normal `repo-end` succeeds without Git cleanup.

@@ -8,7 +8,7 @@ require "timeout"
 
 if (RUBY_VERSION.split(".").map(&:to_i).first(2) <=> [3, 2]) >= 0
   RecoveryRule = Data.define(:bundle_id, :title_regex, :workspace)
-  Window = Data.define(:id, :bundle_id, :title, :workspace)
+  Window = Data.define(:id, :bundle_id, :title, :workspace, :pid, :window_id)
 else
   RecoveryRule = Struct.new(:bundle_id, :title_regex, :workspace) do
     def initialize(*arguments)
@@ -16,7 +16,7 @@ else
       freeze
     end
   end
-  Window = Struct.new(:id, :bundle_id, :title, :workspace) do
+  Window = Struct.new(:id, :bundle_id, :title, :workspace, :pid, :window_id) do
     def initialize(*arguments)
       super
       freeze
@@ -47,6 +47,7 @@ class OmniwmWorkspaceRecovery
       "OMNIWM_RECOVERY_LOCK",
       File.join(Dir.home, ".local/state/omniwm/workspace-recovery.lock")
     )
+    @lock_path += ".#{@pid}-#{@window_id}" if @window_id
     @minimum_wait = duration("OMNIWM_RECOVERY_MIN_WAIT_SECONDS", DEFAULT_MIN_WAIT_SECONDS)
     @stable_seconds = duration("OMNIWM_RECOVERY_STABLE_SECONDS", DEFAULT_STABLE_SECONDS)
     @poll_seconds = duration("OMNIWM_RECOVERY_POLL_SECONDS", DEFAULT_POLL_SECONDS)
@@ -85,9 +86,22 @@ class OmniwmWorkspaceRecovery
         unless @bundle_id&.match?(/\A[A-Za-z0-9.-]+\z/)
           raise RecoveryError, "--bundle-id requires a valid bundle identifier"
         end
+      when "--pid", "--window-id"
+        value = arguments.shift
+        unless value&.match?(/\A[1-9][0-9]*\z/)
+          raise RecoveryError, "#{argument} requires a positive integer"
+        end
+        if argument == "--pid"
+          @pid = value.to_i
+        else
+          @window_id = value.to_i
+        end
       else
         raise RecoveryError, "unknown argument: #{argument}"
       end
+    end
+    if @pid.nil? != @window_id.nil?
+      raise RecoveryError, "--pid and --window-id must be used together"
     end
   end
 
@@ -256,7 +270,10 @@ class OmniwmWorkspaceRecovery
     raise RecoveryError unless document["ok"] != false && raw_windows.is_a?(Array)
 
     windows = raw_windows.map { |raw| parse_window(raw) }
-    @bundle_id ? windows.select { |window| window.bundle_id == @bundle_id } : windows
+    windows.select do |window|
+      (!@bundle_id || window.bundle_id == @bundle_id) &&
+        (!@window_id || (window.pid == @pid && window.window_id == @window_id))
+    end
   rescue JSON::ParserError, TypeError, RecoveryError
     raise RecoveryError, "invalid OmniWM window response"
   end
@@ -276,7 +293,7 @@ class OmniwmWorkspaceRecovery
       raise RecoveryError
     end
 
-    Window.new(id, bundle_id, title, workspace_number)
+    Window.new(id, bundle_id, title, workspace_number, raw["pid"], raw["windowId"])
   end
 
   def matching_rules(window, rules)

@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 
 const COMMAND_TIMEOUT_MS = 5000;
-const ASR_COMMAND = path.resolve(process.env.HOME || "/", ".local", "bin", "asr");
 const SUBJECT_CHILD_TIMEOUT_MS = 15000;
 const CODEX_MANAGED_CHILD_MODEL = "openai-codex/gpt-6-luna";
 const OPENAI_MANAGED_CHILD_MODEL = "openai/gpt-6-luna";
@@ -1192,12 +1191,66 @@ function subjectChildFailureDetails(value) {
   };
 }
 
+const managedChildAbortCauses = new WeakMap();
+
+async function runManagedChild(pi, kind, args, options, evidenceContext = {}) {
+  const directory = process.env.PI_MANAGED_CHILD_EVIDENCE_DIR;
+  if (!directory) return pi.exec("pi", args, options);
+
+  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const prefix = path.join(directory, `${kind}-${randomBytes(12).toString("hex")}`);
+  const nativeArgs = [...args];
+  nativeArgs[nativeArgs.indexOf("--mode") + 1] = "json";
+  const started = performance.now();
+  const record = { kind, args: nativeArgs, cwd: options.cwd, status: "started",
+    started_at: new Date().toISOString(), started_monotonic_ms: started,
+    parent_pid: process.pid, ...evidenceContext, timeout_ms: options.timeout };
+  const captureAbort = () => {
+    const now = performance.now();
+    record.signal_abort = { elapsed_ms: now - started, monotonic_ms: now,
+      cause: managedChildAbortCauses.get(options.signal) || "external-signal" };
+  };
+  fs.writeFileSync(`${prefix}.json`, JSON.stringify(record), { mode: 0o600 });
+  if (options.signal?.aborted) captureAbort();
+  else options.signal?.addEventListener("abort", captureAbort, { once: true });
+  try {
+    const result = await pi.exec("pi", nativeArgs, options);
+    fs.writeFileSync(`${prefix}.jsonl`, result.stdout || "", { mode: 0o600 });
+    fs.writeFileSync(`${prefix}.stderr`, result.stderr || "", { mode: 0o600 });
+    Object.assign(record, { status: "returned", code: result.code,
+      killed: result.killed, truncated: Boolean(result.truncated) });
+    const events = (result.stdout || "").trim().split("\n").filter(Boolean)
+      .map(line => JSON.parse(line));
+    const messages = events.filter(event => event.type === "message_end"
+      && event.message?.role === "assistant");
+    const message = messages.at(-1)?.message;
+    const failed = message && ["error", "aborted"].includes(message.stopReason);
+    const limited = message?.stopReason === "length";
+    const code = result.code || (failed || limited ? 1 : 0);
+    record.text_exit_code = code;
+    const stdout = failed ? "" : (message?.content?.filter(part => part.type === "text")
+      .map(part => `${part.text}\n`).join("") || "");
+    return { ...result, code, stdout };
+  } catch (error) {
+    record.status = "error";
+    record.error = error instanceof Error ? error.message : String(error);
+    throw error;
+  } finally {
+    options.signal?.removeEventListener("abort", captureAbort);
+    record.finished_at = new Date().toISOString();
+    record.finished_monotonic_ms = performance.now();
+    record.elapsed_ms = record.finished_monotonic_ms - started;
+    record.signal_aborted_at_return = Boolean(options.signal?.aborted);
+    fs.writeFileSync(`${prefix}.json`, JSON.stringify(record), { mode: 0o600 });
+  }
+}
+
 async function setSubjectFromSubagent(pi, prompt, cwd, signal) {
   const framedPrompt = `Task: ${prompt}`;
   const model = managedChildModel();
   let result;
   try {
-    result = await pi.exec("pi", [
+    result = await runManagedChild(pi, "tmux-subject", [
       "--mode", "text",
       "--print",
       "--no-session",
@@ -1345,7 +1398,7 @@ function recordSessionGoalFailure(value, validation = "", stage = "evaluation") 
 }
 
 async function evaluateInitialSessionGoal(pi, request, signal, retry = false) {
-  return pi.exec("pi", [
+  return runManagedChild(pi, "session-goal", [
     "--mode", "text",
     "--print",
     "--no-session",
@@ -1362,7 +1415,8 @@ async function evaluateInitialSessionGoal(pi, request, signal, retry = false) {
       ? " The previous attempt had invalid formatting. Return exactly one plain-text line: a session name or NEEDS_CONTEXT. Do not include explanations, alternatives, Markdown, or line breaks."
       : ""),
     `New session prompt: ${request.prompt}`,
-  ], { cwd: request.cwd, timeout: SUBJECT_CHILD_TIMEOUT_MS, signal });
+  ], { cwd: request.cwd, timeout: SUBJECT_CHILD_TIMEOUT_MS, signal },
+  { session_file: request.sessionFile });
 }
 
 export default function managedHooks(pi) {
@@ -1371,7 +1425,6 @@ export default function managedHooks(pi) {
   let sessionGoalRunning;
   let currentSessionFile = "";
   let nameOperationChain = Promise.resolve();
-  let registryPublicationChain = Promise.resolve();
 
   function requestIsCurrent(request) {
     return request.generation === sessionGoalGeneration
@@ -1382,55 +1435,6 @@ export default function managedHooks(pi) {
     const result = nameOperationChain.then(operation);
     nameOperationChain = result.catch(() => {});
     return result;
-  }
-
-  function serializeRegistryPublication(operation) {
-    const result = registryPublicationChain.then(operation);
-    registryPublicationChain = result.catch(() => {});
-    return result;
-  }
-
-  function registrySession(ctx) {
-    const sessionId = ctx?.sessionManager?.getSessionId?.()?.trim() || "";
-    const sessionFile = ctx?.sessionManager?.getSessionFile?.()?.trim() || "";
-    if (!sessionId || !sessionFile) return undefined;
-    return { sessionId, sessionFile };
-  }
-
-  async function runRegistryCommand(pi, args) {
-    try {
-      const result = await pi.exec(ASR_COMMAND, args, { timeout: COMMAND_TIMEOUT_MS });
-      if (result.code === 0 && !result.killed) return true;
-      warn(`asr ${args[0]} failed`, result.stderr || `exit ${result.code}`);
-    } catch (error) {
-      warn(`asr ${args[0]} failed`, error);
-    }
-    return false;
-  }
-
-  function registerSession(pi, ctx) {
-    if (isBbSession) return Promise.resolve(false);
-    const session = registrySession(ctx);
-    if (!session) return Promise.resolve(false);
-    const name = ctx?.sessionManager?.getSessionName?.()?.trim() || "";
-    const cwd = ctx?.cwd || "";
-    return serializeRegistryPublication(() => runRegistryCommand(pi, [
-      "register", "--source", "pi", "--session-id", session.sessionId,
-      "--local", "--status", "active",
-      "--name", name, "--cwd", cwd,
-      "--adapter", "pi-local",
-      "--adapter-config", JSON.stringify({ session_file: session.sessionFile }),
-    ]));
-  }
-
-  function updateSessionName(pi, ctx, name) {
-    if (isBbSession) return Promise.resolve(false);
-    const session = registrySession(ctx);
-    if (!session) return Promise.resolve(false);
-    return serializeRegistryPublication(() => runRegistryCommand(pi, [
-      "update", "--source", "pi", "--session-id", session.sessionId,
-      "--name", name,
-    ]));
   }
 
   async function publishCurrentSessionName(pi, ctx, expectedName) {
@@ -1490,7 +1494,7 @@ export default function managedHooks(pi) {
     };
     sessionGoalRunning = running;
 
-    void (async () => {
+    running.done = (async () => {
       try {
         let inspected;
         for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -1533,13 +1537,17 @@ export default function managedHooks(pi) {
     })();
   }
 
-  function invalidateInitialSessionGoal() {
+  function invalidateInitialSessionGoal(cause) {
     sessionGoalGeneration += 1;
+    const signal = sessionGoalRunning?.controller.signal;
+    if (process.env.PI_MANAGED_CHILD_EVIDENCE_DIR && signal && !signal.aborted) {
+      managedChildAbortCauses.set(signal, cause);
+    }
     sessionGoalRunning?.controller.abort();
   }
 
-  function resetSessionGoalLifecycle(ctx) {
-    invalidateInitialSessionGoal();
+  function resetSessionGoalLifecycle(ctx, cause) {
+    invalidateInitialSessionGoal(cause);
     currentSessionFile = ctx?.sessionManager?.getSessionFile?.() || "";
     renderSessionFooter(ctx);
   }
@@ -1569,57 +1577,8 @@ Before naming cited work, inspect accessible references. Use shortest recognizab
     },
   });
 
-  if (!isBbSession) pi.registerTool({
-    name: "done_session",
-    label: "Complete and Quit Session",
-    description: "Mark the current persistent Pi session done and quit. Use only after the user explicitly asks.",
-    parameters: {
-      type: "object",
-      properties: {},
-      additionalProperties: false,
-    },
-    async execute(_toolCallId, _params, signal, _onUpdate, ctx) {
-      const session = registrySession(ctx);
-      if (!session) {
-        throw new Error("The current Pi session is not persistent.");
-      }
-
-      await registryPublicationChain;
-
-      let result;
-      try {
-        result = await pi.exec("/usr/bin/env", [
-          `PI_SESSION_ID=${session.sessionId}`,
-          `PI_SESSION_FILE=${session.sessionFile}`,
-          "pi-session-done",
-        ], { timeout: COMMAND_TIMEOUT_MS, signal });
-      } catch (error) {
-        throw new Error(`Could not complete the current Pi session: ${String(error)}`);
-      }
-
-      const detail = [result.stdout, result.stderr]
-        .map((stream) => stream?.trim())
-        .filter(Boolean)
-        .join("\n");
-      if (result.killed) {
-        throw new Error(detail || "Session completion was cancelled.");
-      }
-      if (result.code !== 0) {
-        throw new Error(detail || `Session completion failed with status ${result.code}.`);
-      }
-
-      ctx.shutdown();
-      return {
-        content: [{ type: "text", text: detail || "Session marked done. Shutting down." }],
-        details: { status: 0, sessionId: session.sessionId },
-        terminate: true,
-      };
-    },
-  });
-
   pi.on("session_start", async (_event, ctx) => {
-    resetSessionGoalLifecycle(ctx);
-    void registerSession(pi, ctx);
+    resetSessionGoalLifecycle(ctx, "session_start");
     if (!isBbSession && ctx.mode === "tui") {
       await syncTmuxSubjectFromSession(pi, ctx);
       if (ownsTmuxPane()) {
@@ -1636,9 +1595,8 @@ Before naming cited work, inspect accessible references. Use shortest recognizab
   });
 
   pi.on("session_info_changed", async (event, ctx) => {
-    invalidateInitialSessionGoal();
+    invalidateInitialSessionGoal("session_info_changed");
     const eventName = event.name?.trim() || "";
-    void updateSessionName(pi, ctx, eventName);
     renderSessionFooter(ctx, eventName);
     await serializeNameOperation(() => synchronizeCurrentSessionName(
       pi,
@@ -1648,12 +1606,14 @@ Before naming cited work, inspect accessible references. Use shortest recognizab
   });
 
   pi.on("session_shutdown", async () => {
-    invalidateInitialSessionGoal();
+    const running = sessionGoalRunning;
+    invalidateInitialSessionGoal("session_shutdown");
     currentSessionFile = "";
+    if (process.env.PI_MANAGED_CHILD_EVIDENCE_DIR) await running?.done;
   });
 
   pi.on("session_tree", async (_event, ctx) => {
-    resetSessionGoalLifecycle(ctx);
+    resetSessionGoalLifecycle(ctx, "session_tree");
     await serializeNameOperation(() => synchronizeCurrentSessionName(
       pi,
       ctx,

@@ -26,7 +26,6 @@ import { pathToFileURL } from "node:url";
 const extensionPath = process.argv[2];
 process.env.HOME = process.env.PI_HOOK_TEST_HOME;
 const worktreeRoot = process.env.PI_HOOK_TEST_WORKTREE;
-const asrCommand = path.join(process.env.HOME, ".local", "bin", "asr");
 const handlers = new Map();
 const calls = [];
 const sessionNames = [];
@@ -36,13 +35,8 @@ const warnings = [];
 console.warn = (...args) => warnings.push(args);
 let sessionNameTool;
 let sessionNameError;
-let doneSessionTool;
-let shutdownCalls = 0;
-let sessionDoneResultQueue = [];
 let currentSessionName = "";
 let activeSessionFile = "/sessions/current.jsonl";
-let activeSessionId = "019fe7a6-a219-7548-a6ef-1f23885864f4";
-let asrResultQueue = [];
 let branch = "main";
 let taskStatus = "";
 let subjectChildDeferred;
@@ -120,7 +114,6 @@ const pi = {
   registerTool(definition) {
     registeredToolNames.push(definition.name);
     if (definition.name === "set_session_name") sessionNameTool = definition;
-    if (definition.name === "done_session") doneSessionTool = definition;
   },
   setSessionName(name) {
     if (sessionNameError) throw sessionNameError;
@@ -129,18 +122,6 @@ const pi = {
   },
   async exec(command, args, options = {}) {
     calls.push({ command, args });
-    if (command === "/usr/bin/env" && args.at(-1) === "pi-session-done") {
-      const queued = sessionDoneResultQueue.shift();
-      if (queued instanceof Error) throw queued;
-      if (queued?.promise) return queued.promise;
-      return queued || ok();
-    }
-    if (command === asrCommand) {
-      const queued = asrResultQueue.shift();
-      if (queued instanceof Error) throw queued;
-      if (queued?.promise) return queued.promise;
-      return queued || ok();
-    }
     if (command === "tmux" && args[0] === "show-options") {
       if (args.at(-1) === "@agent_worktree_path") return ok(`${worktreeRoot}\n`);
       if (args.at(-1) === "@window-label") return ok("pi main-repo\n");
@@ -220,9 +201,6 @@ const ctx = {
   mode: "tui",
   cwd: "/repo",
   signal: new AbortController().signal,
-  shutdown() {
-    shutdownCalls += 1;
-  },
   ui: {
     theme: { fg(_color, value) { return value; } },
     setStatus(key, value) { statusCalls.push({ key, value }); },
@@ -230,7 +208,7 @@ const ctx = {
   sessionManager: new Proxy({
     getSessionName() { return currentSessionName; },
     getSessionFile() { return activeSessionFile; },
-    getSessionId() { return activeSessionId; },
+    getSessionId() { return "019fe7a6-a219-7548-a6ef-1f23885864f4"; },
   }, {
     get(target, property) {
       if (sessionContextIsStale) {
@@ -247,227 +225,7 @@ process.env.TMUX_PANE = "%1";
 const { default: install } = await import(pathToFileURL(extensionPath));
 install(pi);
 
-const registryCalls = () => calls.filter((call) => call.command === asrCommand);
 const clearCalls = () => { calls.length = 0; };
-
-const savedTmux = process.env.TMUX;
-const savedTmuxPane = process.env.TMUX_PANE;
-delete process.env.TMUX;
-delete process.env.TMUX_PANE;
-currentSessionName = "restored registry name";
-clearCalls();
-await handlers.get("session_start")({}, ctx);
-await flushAsyncWork();
-assert.deepEqual(registryCalls(), [{
-  command: asrCommand,
-  args: [
-    "register", "--source", "pi", "--session-id", activeSessionId,
-    "--local", "--status", "active",
-    "--name", "restored registry name", "--cwd", "/repo",
-    "--adapter", "pi-local",
-    "--adapter-config", JSON.stringify({ session_file: activeSessionFile }),
-  ],
-}], "persistent session start publishes the name-only registry record");
-assert.equal(registryCalls()[0].args.includes("--goal"), false,
-  "registry registration does not publish separate goal state");
-
-activeSessionFile = "";
-clearCalls();
-await handlers.get("session_start")({}, ctx);
-await flushAsyncWork();
-assert.equal(registryCalls().length, 0, "ephemeral session start is not registered");
-activeSessionFile = "/sessions/current.jsonl";
-activeSessionId = "";
-clearCalls();
-await handlers.get("session_start")({}, ctx);
-await flushAsyncWork();
-assert.equal(registryCalls().length, 0,
-  "session start without a native session ID is not registered");
-activeSessionId = "019fe7a6-a219-7548-a6ef-1f23885864f4";
-
-clearCalls();
-currentSessionName = "registry name outside tmux";
-await handlers.get("session_info_changed")({ name: currentSessionName }, ctx);
-await flushAsyncWork();
-assert.deepEqual(registryCalls(), [{
-  command: asrCommand,
-  args: [
-    "update", "--source", "pi", "--session-id", activeSessionId,
-    "--name", "registry name outside tmux",
-  ],
-}], "session name changes publish outside tmux");
-
-clearCalls();
-const firstDelayedRegistryUpdate = deferred();
-const secondDelayedRegistryUpdate = deferred();
-asrResultQueue.push(firstDelayedRegistryUpdate, secondDelayedRegistryUpdate);
-const firstRegistryUpdate = handlers.get("session_info_changed")({
-  name: "first registry name",
-}, ctx);
-await flushAsyncWork();
-const secondRegistryUpdate = handlers.get("session_info_changed")({
-  name: "second registry name",
-}, ctx);
-await Promise.all([firstRegistryUpdate, secondRegistryUpdate]);
-await flushAsyncWork();
-assert.deepEqual(registryCalls().map((call) => call.args.at(-1)), [
-  "first registry name",
-], "registry name updates wait for earlier publication");
-firstDelayedRegistryUpdate.resolve(ok());
-await flushAsyncWork();
-assert.deepEqual(registryCalls().map((call) => call.args.at(-1)), [
-  "first registry name",
-  "second registry name",
-], "serialized registry updates leave the newest name last");
-secondDelayedRegistryUpdate.resolve(ok());
-await flushAsyncWork();
-
-clearCalls();
-const delayedRegistryStart = deferred();
-asrResultQueue.push(delayedRegistryStart);
-let delayedStartSettled = false;
-const delayedStart = handlers.get("session_start")({}, ctx).then(() => {
-  delayedStartSettled = true;
-});
-await flushAsyncWork();
-assert.equal(delayedStartSettled, true,
-  "session start continues while registry registration is pending");
-delayedRegistryStart.resolve(ok());
-await delayedStart;
-await flushAsyncWork();
-
-clearCalls();
-const delayedRegistrationBeforeDone = deferred();
-asrResultQueue.push(delayedRegistrationBeforeDone);
-await handlers.get("session_start")({}, ctx);
-await flushAsyncWork();
-sessionDoneResultQueue.push(ok("Marked source session current done.\n"));
-let doneSettled = false;
-const doneResultPromise = doneSessionTool.execute(
-  "done-session",
-  {},
-  ctx.signal,
-  undefined,
-  ctx,
-).then((result) => {
-  doneSettled = true;
-  return result;
-});
-await flushAsyncWork();
-assert.equal(doneSettled, false,
-  "done_session waits for pending registry registration");
-delayedRegistrationBeforeDone.resolve(ok());
-const doneResult = await doneResultPromise;
-assert.equal(shutdownCalls, 1,
-  "successful completion requests graceful shutdown once");
-assert.equal(doneResult.terminate, true,
-  "successful completion stops the follow-up model turn");
-const sessionDoneCalls = calls.filter((call) => (
-  call.command === "/usr/bin/env" && call.args.at(-1) === "pi-session-done"
-));
-assert.equal(sessionDoneCalls.length, 1,
-  "done_session invokes the completion helper exactly once");
-assert.deepEqual(sessionDoneCalls[0], {
-  command: "/usr/bin/env",
-  args: [
-    `PI_SESSION_ID=${activeSessionId}`,
-    `PI_SESSION_FILE=${activeSessionFile}`,
-    "pi-session-done",
-  ],
-}, "done_session passes the current identity without a shell");
-
-shutdownCalls = 0;
-sessionDoneResultQueue.push({
-  stdout: "Source session is done, but laptop synchronization failed.\n",
-  stderr: "ASR synchronization failed after helper completion.\n",
-  code: 3,
-  killed: false,
-});
-await assert.rejects(
-  doneSessionTool.execute("done-sync-failed", {}, ctx.signal, undefined, ctx),
-  (error) => {
-    assert.match(error.message, /laptop synchronization failed/);
-    assert.match(error.message, /ASR synchronization failed/);
-    return true;
-  },
-);
-assert.equal(shutdownCalls, 0,
-  "synchronization failure keeps Pi open");
-
-sessionDoneResultQueue.push({ stdout: "", stderr: "failed", code: 1, killed: false });
-await assert.rejects(
-  doneSessionTool.execute("done-failed", {}, ctx.signal, undefined, ctx),
-  /failed/,
-);
-assert.equal(shutdownCalls, 0, "ordinary failure keeps Pi open");
-
-sessionDoneResultQueue.push({ stdout: "", stderr: "", code: 0, killed: true });
-await assert.rejects(
-  doneSessionTool.execute("done-killed", {}, ctx.signal, undefined, ctx),
-  /cancelled/,
-);
-assert.equal(shutdownCalls, 0, "cancelled completion keeps Pi open");
-
-const persistentSessionId = activeSessionId;
-activeSessionId = "";
-clearCalls();
-await assert.rejects(
-  doneSessionTool.execute("done-ephemeral", {}, ctx.signal, undefined, ctx),
-  /not persistent/,
-);
-assert.equal(calls.some((call) => call.command === "/usr/bin/env"), false,
-  "completion without a persistent identity does not invoke the helper");
-assert.equal(shutdownCalls, 0,
-  "completion without a persistent identity keeps Pi open");
-activeSessionId = persistentSessionId;
-
-process.env.TMUX = savedTmux;
-process.env.TMUX_PANE = savedTmuxPane;
-clearCalls();
-const delayedRegistryName = deferred();
-asrResultQueue.push(delayedRegistryName);
-currentSessionName = "name completes before registry";
-publishedIdentity = { source: "", subject: "" };
-let delayedNameSettled = false;
-const delayedName = withStdoutTTY(
-  () => handlers.get("session_info_changed")({ name: currentSessionName }, ctx),
-).then(() => {
-  delayedNameSettled = true;
-});
-await flushAsyncWork();
-assert.equal(delayedNameSettled, true,
-  "session name synchronization continues while registry publication is pending");
-assert.deepEqual(publishedIdentity, {
-  source: "manual",
-  subject: "name completes before registry",
-}, "tmux name synchronization completes while registry publication is pending");
-delayedRegistryName.resolve(ok());
-await delayedName;
-await flushAsyncWork();
-
-clearCalls();
-asrResultQueue.push(fail());
-await assert.doesNotReject(
-  handlers.get("session_start")({}, ctx),
-  "nonzero registry registration does not reject session start",
-);
-await flushAsyncWork();
-asrResultQueue.push(new Error("registry unavailable"));
-await assert.doesNotReject(
-  handlers.get("session_info_changed")({ name: currentSessionName }, ctx),
-  "thrown registry update does not reject session name synchronization",
-);
-await flushAsyncWork();
-
-clearCalls();
-await handlers.get("session_tree")({}, ctx);
-await flushAsyncWork();
-assert.equal(registryCalls().length, 0,
-  "session tree changes do not publish separate registry state");
-await handlers.get("session_shutdown")({}, ctx);
-await flushAsyncWork();
-assert.equal(registryCalls().some((call) => call.args[0] === "done"), false,
-  "session shutdown never marks a registry record done");
 
 currentSessionName = "";
 taskStatus = "";

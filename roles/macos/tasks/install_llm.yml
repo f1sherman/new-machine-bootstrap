@@ -1,0 +1,60 @@
+---
+- name: Set isolated LLM executable path
+  set_fact:
+    llm_managed_bin: '{{ ansible_facts["user_dir"] }}/.local/share/nmb/llm/bin/llm'
+
+- name: Install LLM and its pinned Anthropic plugin in one uv environment
+  command:
+    argv:
+      - "{{ brew_prefix }}/bin/uv"
+      - tool
+      - install
+      - "llm=={{ tool_versions.runtimes.llm }}"
+      - --with
+      - "llm-anthropic=={{ tool_versions.runtimes.llm_anthropic }}"
+  environment:
+    UV_TOOL_BIN_DIR: '{{ ansible_facts["user_dir"] }}/.local/share/nmb/llm/bin'
+  register: llm_uv_install
+  changed_when: "'is already installed' not in llm_uv_install.stderr"
+  when: not ansible_check_mode
+
+- name: Verify the isolated executable reports the pinned LLM version
+  command:
+    argv:
+      - "{{ llm_managed_bin }}"
+      - --version
+  register: llm_managed_version
+  changed_when: false
+  failed_when: >-
+    llm_managed_version.rc != 0 or
+    llm_managed_version.stdout != 'llm, version ' ~ tool_versions.runtimes.llm
+  when: not ansible_check_mode
+
+- name: Verify the isolated executable loads the pinned Anthropic plugin
+  command:
+    argv:
+      - "{{ llm_managed_bin }}"
+      - plugins
+  register: llm_managed_plugins
+  changed_when: false
+  failed_when: >-
+    llm_managed_plugins.rc != 0 or
+    (llm_managed_plugins.stdout | from_json
+      | selectattr('name', 'equalto', 'llm-anthropic')
+      | map(attribute='version') | list) != [tool_versions.runtimes.llm_anthropic]
+  when: not ansible_check_mode
+
+- name: Preserve the former LLM default when the user has not chosen one
+  command:
+    argv:
+      - "{{ llm_managed_bin }}"
+      - models
+      - default
+      - gpt-4o-mini
+    creates: "{{ llm_data_dir }}/default_model.txt"
+  vars:
+    llm_default_data_dir: '{{ ansible_facts["user_dir"] }}/Library/Application Support/io.datasette.llm'
+    llm_data_dir: '{{ ansible_facts["env"]["LLM_USER_PATH"] | default(llm_default_data_dir, true) }}'
+  environment:
+    LLM_USER_PATH: "{{ llm_data_dir }}"
+  when: not ansible_check_mode

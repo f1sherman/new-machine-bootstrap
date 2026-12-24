@@ -2,6 +2,7 @@
 set -euo pipefail
 
 CACHE_DIR="${HOME}/.cache/tldw"
+LLM_BIN="${HOME}/.local/share/nmb/llm/bin/llm"
 
 usage() {
   echo "Usage: tldw <youtube-url>"
@@ -42,7 +43,7 @@ extract_video_id() {
 
 check_dependencies() {
   command -v yt-dlp >/dev/null 2>&1 || die "yt-dlp is not installed. Run: brew install yt-dlp"
-  command -v llm >/dev/null 2>&1 || die "llm is not installed. Run: brew install llm"
+  [[ -x "$LLM_BIN" ]] || die "llm is not installed. Run the macOS provisioner to install the isolated LLM tool."
 }
 
 fetch_metadata() {
@@ -102,7 +103,7 @@ generate_summary() {
   echo "Generating summary..." >&2
   local tmp_summary
   tmp_summary=$(mktemp)
-  llm -s "Summarize this YouTube video transcript. Provide a concise summary with key points and takeaways. Be thorough but not verbose." \
+  "$LLM_BIN" -s "Summarize this YouTube video transcript. Provide a concise summary with key points and takeaways. Be thorough but not verbose." \
     < "$transcript_file" > "$tmp_summary" \
     || { rm -f "$tmp_summary"; die "Failed to generate summary"; }
 

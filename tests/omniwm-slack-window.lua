@@ -19,8 +19,17 @@ hs = {
   logger = {new = function() return {i = function() end} end},
   timer = {doAfter = function() end},
   hotkey = {bind = function() return {} end},
+  window = {filter = {
+    windowCreated = "created", windowDestroyed = "destroyed",
+    new = function()
+      return {
+        setAppFilter = function(self) return self end,
+        getWindows = function() return {} end,
+        subscribe = function() end,
+      }
+    end,
+  }},
   application = {
-    watcher = {new = function() return {start = function() end} end},
     applicationForPID = function()
       return {bundleID = function() return "com.tinyspeck.slackmacgap" end}
     end,

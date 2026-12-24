@@ -1,0 +1,56 @@
+---
+- name: Load Vim plugin pins
+  include_vars: '{{ playbook_dir }}/vars/vim_plugins.yml'
+
+- name: Create Vim and Neovim plugin loader directories
+  file:
+    path: '{{ ansible_facts["user_dir"] }}/{{ item }}'
+    state: directory
+    mode: '0755'
+  loop:
+    - .vim/autoload
+    - .local/share/nvim/site/autoload
+
+- name: Install pinned vim-plug for Vim and Neovim
+  get_url:
+    url: 'https://raw.githubusercontent.com/junegunn/vim-plug/{{ tool_versions.git_tags.vim_plug }}/plug.vim'
+    dest: '{{ ansible_facts["user_dir"] }}/{{ item }}/plug.vim'
+    mode: '0644'
+    force: true
+  loop:
+    - .vim/autoload
+    - .local/share/nvim/site/autoload
+
+- name: Check out pinned Vim plugins
+  git:
+    repo: 'https://github.com/{{ item.key }}.git'
+    dest: '{{ ansible_facts["user_dir"] }}/.vim/plugged/{{ item.key.split("/")[-1] }}'
+    refspec: '{{ item.value.commit }}'
+    version: '{{ item.value.commit }}'
+    depth: 1
+  loop: '{{ vim_plugins | dict2items }}'
+  loop_control:
+    label: '{{ item.key }}'
+
+- name: Set up fzf Vim integration on macOS
+  when: ansible_facts['os_family'] == 'Darwin'
+  block:
+    - name: Check out the pinned fzf Vim integration
+      git:
+        repo: 'https://github.com/junegunn/fzf.git'
+        dest: '{{ ansible_facts["user_dir"] }}/.fzf'
+        version: '{{ tool_versions.git_tags.fzf }}'
+        depth: 1
+
+    - name: Create the fzf Vim binary directory
+      file:
+        path: '{{ ansible_facts["user_dir"] }}/.fzf/bin'
+        state: directory
+        mode: '0755'
+
+    - name: Select the Homebrew fzf binary for Vim
+      file:
+        src: '{{ brew_prefix }}/bin/fzf'
+        dest: '{{ ansible_facts["user_dir"] }}/.fzf/bin/fzf'
+        state: link
+        force: true
