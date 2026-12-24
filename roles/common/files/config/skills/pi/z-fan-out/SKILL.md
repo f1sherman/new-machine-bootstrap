@@ -70,9 +70,9 @@ Each child prompt must be self-contained. Include:
 For PR work only, include each branch, base, worktree, detected provider and
 repository workflow. Tell the child to:
 
-- Open each authorized PR after verification (e.g. `z-pull-request`). Send its
-  URL immediately. Verify its monitor is active for that PR and branch. Start
-  it if needed through the repository workflow (e.g. `z-monitor-pr` in BB).
+- Open each authorized PR after verification. Send its URL immediately.
+  Verify its monitor is active for that PR and branch. Start it if needed
+  through the repository workflow.
 - Own each monitor and in-scope fixes for failed checks, review feedback and
   conflicts until shutdown or verified handoff. Report missing monitoring,
   readiness and changes in ownership for each PR. Include the checks from
