@@ -48,7 +48,7 @@ tool_versions:
     # renovate: datasource=github-releases depName=jdx/mise
     mise: v2026.12.10
     # renovate: datasource=github-releases depName=aubepkg/aube
-    aube: 2.12.0
+    aube: 2.12.1
     # renovate: datasource=github-releases depName=open-gsd/gsd-browser
     gsd_browser: 0.2.1
     # renovate: datasource=node-version depName=node
