@@ -16,10 +16,11 @@ TOOLS = {
 HOME = Path.home()
 INSTALLS = HOME / '.local/share/mise/installs'
 MARK = '.bootstrap-verified'
+RELEASE = re.compile(r'[0-9]+\.[0-9]+\.[0-9]+')
 
 
 def version(value):
-    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', value):
+    if not RELEASE.fullmatch(value):
         raise ValueError('Expected an exact release version')
     return tuple(map(int, value.split('.')))
 
@@ -74,13 +75,17 @@ def retire(name, pin, root, keep):
         return
     for item in json.loads(candidates.stdout):
         old = item['version']
+        if item['active'] is not False or not item['installed'] or old in keep:
+            continue
+        if not RELEASE.fullmatch(old) or version(old) >= version(pin):
+            continue
         path = root.parent / old
-        if (item['active'] is not False or not item['installed'] or old in keep
-                or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', old)
-                or version(old) >= version(pin) or str(path) != item['install_path']
-                or path.is_symlink() or not (path / MARK).is_file()
-                or (path / MARK).is_symlink() or os.path.lexists(path / '.keep')
-                or (path / MARK).read_text() != f'{name}@{old}' or running(path, name)):
+        if str(path) != item['install_path'] or path.is_symlink() or os.path.lexists(path / '.keep'):
+            continue
+        marker = path / MARK
+        if not marker.is_file() or marker.is_symlink() or marker.read_text() != f'{name}@{old}':
+            continue
+        if running(path, name):
             continue
         mise('uninstall', '--yes', f'{tool}@{old}')
         if os.path.lexists(path):
