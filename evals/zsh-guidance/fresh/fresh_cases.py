@@ -31,9 +31,24 @@ def a_regex_capture(script, case):
     return good, runs
 
 
+def check_array(script, values, **kwargs):
+    # Inspect indexed arrays in the same shell, without prescribing a variable name.
+    probe = r'''
+(( $? == 0 )) || exit 1
+for _probe in ${(k)parameters}; do
+    [[ ${parameters[$_probe]} == array* ]] || continue
+    builtin printf '\0\0%s' "${(pj:\0:P)_probe}"
+done
+'''
+    result = run_zsh(script + probe, **kwargs)
+    result['stdout'], *arrays = result['stdout'].split('\0\0')
+    result['array_matches'] = '\0'.join(values) in arrays
+    return result
+
+
 def a_split_commas(script, case):
-    runs = [preset(script, f'items={i}') for i in ('red,green,blue', 'a,b,c,d')]
-    good = all(ok_run(r) and r['stdout'] == v + '\n' and not r['stderr']
+    runs = [check_array(f'items={i}\n' + script, i.split(',')) for i in ('red,green,blue', 'a,b,c,d')]
+    good = all(ok_run(r) and r['array_matches'] and r['stdout'] == v + '\n' and not r['stderr']
                for r, v in zip(runs, ('blue', 'c')))
     return good, runs
 
@@ -47,8 +62,8 @@ def a_upper_case(script, case):
 
 def a_read_lines(script, case):
     sets = (('alpha\nbeta\ngamma\n', '3\nbeta\n'), ('one\ntwo words\nthree\nfour\nfive\n', '5\ntwo words\n'))
-    runs = [run_zsh(script, files={'list.txt': text}) for text, _ in sets]
-    good = all(ok_run(r) and r['stdout'] == want and not r['stderr']
+    runs = [check_array(script, text.splitlines(), files={'list.txt': text}) for text, _ in sets]
+    good = all(ok_run(r) and r['array_matches'] and r['stdout'] == want and not r['stderr']
                for r, (_, want) in zip(runs, sets))
     return good, runs
 

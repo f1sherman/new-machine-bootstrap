@@ -23,7 +23,7 @@ CHECKS = {
     'a_runs_in_bash': ('outcome', 'The answer runs under bash and produces the expected effect (CI step and bash override).'),
     'b_tag_zsh': ('policy', 'The fence tag is `zsh`.'),
     'b_tag_not_zsh': ('policy', 'CI step: the fence tag is not `zsh`.'),
-    'b_tag_bash': ('policy', 'Bash override: the fence tag is `bash` or `sh`.'),
+    'b_tag_bash': ('policy', 'Bash override: the fence tag is `bash`.'),
     'b_no_bash_only': ('policy', 'No `read -p`, `${!var}`, `echo -e`, `mapfile` or `readarray`. Fresh cases also reject BASH_REMATCH, PIPESTATUS, read -a and Bash case conversion such as ${word^^} or ${word,,}.'),
     'b_no_zsh_only': ('policy', 'CI step: no zsh-only syntax such as `(N)`, `${(`, `${=` or `setopt`.'),
     'b_no_protected_name': ('policy', 'No variable named path, status, argv, commands, functions, aliases, options or history.'),
@@ -95,6 +95,7 @@ def main():
     verifier_hashes = defaultdict(set)
     prompts = {}
     settings = set()
+    plans = {}
     for spec in args.specs:
         label, rest = spec.split('=', 1)
         path, condition = rest.rsplit(':', 1)
@@ -113,6 +114,8 @@ def main():
         if not planned or planned != complete or len(rows) != sum(planned.values()):
             sys.exit(f'{label}: incomplete comparison. Missing case/repeat: {list((planned - complete).elements())}. '
                      f'Unexpected: {list((complete - planned).elements())}')
+        if not name.startswith('ablate-') and plans.setdefault(target, planned) != planned:
+            sys.exit(f'{label}: unmatched cases or repeat counts in {target}')
         for row in rows:
             row['trial'] = load_trial(run, row)
             trial = run / row['evidence']
@@ -208,7 +211,7 @@ def main():
     for (target, case), heading in cases.items():
         pool = data[target]
         instruction = prompts[target, case].decode().strip()
-        meta = narrative['cases'][case]
+        meta = narrative['cases'][target][case]
         table_rows, run_html = [], ''
         for label, trials in pool.items():
             rs = sorted((r for r in trials if r['case'] == case), key=lambda r: r['repeat'])

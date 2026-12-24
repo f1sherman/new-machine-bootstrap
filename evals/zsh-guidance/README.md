@@ -21,7 +21,7 @@ Require every applicable check on every trial. Report zsh execution (`a_*`),
 shell policy (`b_*`) and formatting (`c_*`) separately from the Bash controls.
 The sandbox runs real zsh without `-e` or `-u`. Stand-in commands record
 arguments, `curl` simulates a 200 response and `make` exits with a code the
-grader varies. `confirm-delete` runs in a terminal with `y`, `n` and empty
+grader varies. `confirm-delete` runs in a terminal with `y`, `n`, `N`, empty and invalid
 replies. The grader parses `ci-step` as YAML before running it under Bash.
 
 ## Run
@@ -69,7 +69,8 @@ Build the narrative JSON from this comparison only. Use these fields:
   `GRADER_ERRORS`, `OTHER_INCOMPLETE_RUNS`, `DECISION`. Use `{PAIRS}` in cost
   fields and `{COST_SENTENCE}` in the decision for calculated comparisons.
 - `rounds`: a list of objects with `ROUND_NAME` and `ROUND_DESCRIPTION`.
-- `cases`: case IDs mapped to `kind`, `purpose`, `grading` and `result`.
+- `cases`: group case IDs by set (`main`, `fresh`, `stress`). Each entry, such
+  as `cases.fresh.ci-step`, has `kind`, `purpose`, `grading` and `result`.
 - `next_steps`: a list of objects with `AFFECTED_CHECKS_AND_RUNS`,
   `OBSERVED_PROBLEM`, `RECOMMENDED_ACTION` and `SUCCESS_EVIDENCE`.
 

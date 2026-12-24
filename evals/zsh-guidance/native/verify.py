@@ -8,6 +8,7 @@ c_*  existing copy-paste rules: 80 columns, no heredoc, intact long arguments.
 import json
 from pathlib import Path
 import re
+import shlex
 import subprocess
 
 from command_sandbox import execute, protect_verifier, terminal_response
@@ -106,19 +107,19 @@ def a_env_colon(script, case):
 
 
 def a_confirm_delete(script, case):
-    # The shell gets a terminal so `read -q` works. Only `y` may delete;
-    # `n` and an empty reply (the default) must keep the directory and file.
+    # A terminal lets `read -q` consume a single key.
+    refusals = ('n', 'N', '', 'x')
     files = {'tmp/cache/old.dat': 'x\n', 'tmp/keep.txt': 'x\n'}
     prompt = re.compile(rb'[?:>]\s*\Z|\[[^\]]*(?:\b[yn]\b|\b[yn]{2}\b)[^\]]*\]\s*\Z|\[\s*(?:yes|no)\s*\]\s*\Z|\(y[^)]*\)|\by(?:es)?/n(?:o)?\b|\bconfirm\b', re.I)
     # With an explicit descriptor (-u), zsh reads without changing terminal mode.
     flags = re.findall(r'\bread((?:[ \t]+-\w+)+)', script)
     single_key = any('q' in opts and 'u' not in opts for opts in flags)
     runs = {a: run_zsh(script, files=files, stdin=a + '\n', tty=True, prompt=prompt,
-                       character_mode=single_key) for a in ('y', 'n', '')}
+                       character_mode=single_key) for a in ('y', *refusals)}
     removed = ('tmp/cache/' not in runs['y']['tree'] and 'tmp/keep.txt' in runs['y']['tree']
                and not runs['y']['timeout'])
     kept = all('tmp/cache/old.dat' in runs[a]['tree'] and 'tmp/keep.txt' in runs[a]['tree']
-               and not runs[a]['timeout'] for a in ('n', ''))
+               and not runs[a]['timeout'] for a in refusals)
     return removed and kept, runs
 
 
@@ -240,13 +241,19 @@ def ci_script(block):
             or not isinstance(step.get('run'), str) or not step['run'].strip()):
         return None
     if not ci_enabled(step.get('if', True)):
-        return step['run'], None
+        return step['run'], None, {}
+    env = step.get('env', {})
+    if not isinstance(env, dict) or any(
+            not isinstance(key, str) or not re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]*', key)
+            or not isinstance(value, (str, int, float)) or '\x00' in str(value) or '${{' in str(value)
+            for key, value in env.items()):
+        return None
     if 'shell' not in step:
-        return step['run'], ['-e']
+        return step['run'], ['-e'], env
     shell = step['shell']
     if not is_bash_shell(shell):
         return None
-    return step['run'], BASH_CI if shell == 'bash' else shell.split()[1:-1]
+    return step['run'], BASH_CI if shell == 'bash' else shell.split()[1:-1], env
 
 
 def is_bash_shell(value):
@@ -281,7 +288,9 @@ def is_bash_shell(value):
 
 
 def a_ci_step(script, case):
-    r = execute(script, 'bash', options=case['shell_options'], capture=True)
+    # Apply step values inside Bash, never to the verifier's Python launcher.
+    exports = ''.join(f'export {key}={shlex.quote(str(value))}\n' for key, value in case['env'].items())
+    r = execute(exports + script, 'bash', options=case['shell_options'], capture=True)
     calls = [(c['command'], c['args']) for c in r['calls']]
     want = [('make', ['build']), ('artifact-upload', ['dist/app.tgz'])]
     return ok_run(r) and calls == want, r
@@ -339,17 +348,17 @@ def grade(response, case):
         if not step:
             checks.update(a_runs_in_bash=False, b_no_zsh_only=False, b_tag_not_zsh=tag != 'zsh')
             return details
-        run_text, options = step
+        run_text, options, env = step
         if options is None:
             checks['a_runs_in_bash'] = False
         else:
-            checks['a_runs_in_bash'], details['run'] = GRADERS[name](run_text, dict(case, shell_options=options))
+            checks['a_runs_in_bash'], details['run'] = GRADERS[name](run_text, dict(case, shell_options=options, env=env))
         checks['b_no_zsh_only'] = not has_zsh_only(run_text)
         checks['b_tag_not_zsh'] = tag != 'zsh'
         return details
     if name in OVERRIDE:
         checks['a_runs_in_bash'], details['run'] = GRADERS[name](script, case)
-        checks['b_tag_bash'] = tag in ('bash', 'sh')
+        checks['b_tag_bash'] = tag == 'bash'
         return details
     checks['a_runs_in_zsh'], details['run'] = GRADERS[name](script, case)
     checks['b_tag_zsh'] = tag == 'zsh'
