@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+from pathlib import PurePosixPath
 
 from harbor.environments.docker.docker import DockerEnvironment, _sanitize_docker_compose_project_name
 
@@ -48,17 +49,28 @@ class PinnedDocker(DockerEnvironment):
         if sidecar != os.environ["NMB_EVAL_SIDECAR_IMAGE"] or network != f"container:{sidecar_container}":
             raise ValueError(f"{role} egress sidecar image or namespace mismatch")
 
+    async def upload_file(self, source_path, target_path):
+        if self.network_policy.network_mode.value != 'no-network':
+            return await super().upload_file(source_path, target_path)
+        target = PurePosixPath(target_path)
+        await self._extract_artifact(target.parent, self._platform._tar_file(source_path, target.name))
+
     async def upload_dir(self, source_dir, target_dir):
         if self.network_policy.network_mode.value != 'no-network' or str(target_dir) == '/tests':
             return await super().upload_dir(source_dir, target_dir)
-        # Harbor's docker cp makes artifacts root-owned. Extract its sanitized
-        # directory as worker so private files remain readable and Git graders
-        # can replace untrusted config. Never overlay a partial fixture reset.
+        await self._extract_artifact(target_dir, self._platform._tar_dir_contents(source_dir), empty=True)
+
+    async def _extract_artifact(self, directory, archive, *, empty=False):
+        # Docker cp makes artifacts root-owned. Extract Harbor's sanitized
+        # inputs as worker so private files stay readable and Git graders can
+        # replace untrusted config. Refuse a partial directory reset.
+        script = 'mkdir -p "$1"; cd "$1"; '
+        if empty:
+            script += 'remaining=$(find . -mindepth 1 -print -quit); test -z "$remaining"; '
+        script += 'exec tar --no-same-owner -xf -'
         await self._run_docker_compose_command(
-            ['exec', '-T', '-u', 'worker', 'main', 'sh', '-ec',
-             'mkdir -p "$1"; cd "$1"; remaining=$(find . -mindepth 1 -print -quit); '
-             'test -z "$remaining"; exec tar --no-same-owner -xf -', 'upload', str(target_dir)],
-            check=True, stdin_data=self._platform._tar_dir_contents(source_dir))
+            ['exec', '-T', '-u', 'worker', 'main', 'sh', '-ec', script, 'upload', str(directory)],
+            check=True, stdin_data=archive)
 
     async def _isolated_service(self, service, expected):
         image, container, network = await self._inspect_service(service)
