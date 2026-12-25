@@ -93,27 +93,6 @@ When useful, inspect `/tmp/provision-*.log`; `ls -t /tmp/provision-*.log` lists 
 - **Require material value from tests**: Add or retain an automated test only when it passes all four gates: **Material harm** from a plausible regression; **Complex behavior** with meaningful logic or state; **Behavioral verification** that executes the production artifact and checks observable behavior; and **Unique protection** not already provided by provisioning, validation, manual end-to-end verification, or broader tests. Reject tests that restate static configuration or workflow bookkeeping. Use manual or end-to-end verification when no valuable automated test exists; no test is better than a low-value test.
 - **Keep the OmniWM cheat sheet current**: Update `docs/omniwm-cheatsheet.md` when OmniWM workspace assignments, shortcuts, or recommended workflows change.
 
-## PR Benefit to Brian
-
-Dependency-only upgrade PRs do not require a benefit section or benefit categories.
-Determine this scope from the diff, not just the title, author, or labels.
-PRs that also change unrelated behavior retain the requirements below.
-
-* For all other PRs, include a `## Benefit to Brian` section near the start of the description, including documentation and maintenance PRs. Keep it accurate when materially updating a description. Name the task or process Brian uses, what changes for him, and how that saves effort, adds a useful capability, protects him from a concrete risk, or lowers meaningful costs. Connect reliability work to the interruption, recovery work, or loss it avoids. Technical changes alone are not the benefit.
-
-* When the section is required, classify the benefit with exactly one `Primary category` from the table below. Add `Additional categories` only when each has its own concrete explanation. A category label alone is not a benefit. Reliability and maintenance describe the work, not separate benefit categories. Connect them to the effort, loss, or cost avoided.
-
-| Category | Personal outcome |
-| --- | --- |
-| `time-saved` | Less manual work, waiting, troubleshooting, or interruption. |
-| `capability-added` | A useful task Brian could not do before. |
-| `risk-reduced` | Less risk of data loss, credential exposure, unauthorized actions, or another concrete harm. |
-| `cost-reduced` | Lower spending or resource use with a meaningful personal payoff. |
-
-* If no category honestly applies, write `Benefit not demonstrated` and explain why the change is still proposed. Reconsider agent-proposed work without a concrete benefit.
-
-* Ground the benefit in the request or inspected evidence. Label expected gains as expectations. State material rollout requirements, costs, and limits. Use measured savings only when measured.
-
 ## Repo Lifecycle Provider Hooks
 
 NMB owns generic `repo-start`/`repo-end` lifecycle helpers. Provider-specific internal forge behavior does not belong in this repo. If a consuming environment needs extra merge proof for a private Git provider, install an executable callback from that consuming repo under `~/.local/bin/repo-end.d`.
