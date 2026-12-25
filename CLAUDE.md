@@ -44,17 +44,7 @@ This repository bootstraps macOS machines and Linux development hosts using Ansi
 - `~/projects` workspace setup
 - project trust configuration for Claude
 
-## Development Tools
-- **Editor**: vim/nvim with shared configuration from a separate dotvim repository
-- **Shell**: zsh with Prezto
-- **Terminal**: Ghostty with tmux integration
-- **Package Management**: Homebrew, apt, pipx
-- **Runtime Version Management**: mise
-- **AI Tools**: Claude Code and Codex CLI
-
 ## Configuration Patterns
-- Templates in `roles/macos/templates/` use Jinja2 templating
-- Dotfiles are templated and backed up during installation
 - Custom scripts are placed in `~/.local/bin/`
 - API keys are stored in `~/.config/api-keys/` with `0600` permissions
 
