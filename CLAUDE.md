@@ -110,17 +110,6 @@ When the `bb` CLI is installed, `repo-end` refuses to remove a linked worktree w
 
 `repo-end` calls callbacks with `--phase merge-proof` before cleanup only when built-in proof fails. `repo-end --closed` uses the separate `--phase closed-proof` callback phase after it confirms that the local branch is fully published. For both proof phases, exit `0` means the callback supplied proof, exit `1` means no proof and lets `repo-end` try the next callback, and exit `2+` aborts cleanup. After successful cleanup, callbacks run with `--phase post-cleanup` for notification or sweep behavior.
 
-## Code Style
-- Ruby: Standard Ruby conventions, minimal comments
-- Shell scripts: Executable, clear variable names
-- Ansible: YAML with proper indentation and descriptive task names
-- Templates: Use Ansible variables for paths and user info
-- User input: In Ruby scripts, use `Readline.readline` instead of raw `$stdin.gets`
-
-## Platform Detection
-- **macOS**: `ansible_os_family == "Darwin"`
-- **Linux dev host**: `ansible_os_family == "Debian"`
-
 ## Testing
 
 Before adding, changing, running, or migrating guidance evals, read
