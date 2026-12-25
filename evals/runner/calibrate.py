@@ -10,15 +10,19 @@ from evals.runner.run import (ROOT, build_runtime, build_task_images, build_side
                               docker_environment, save, stage, hashes, seal)
 
 
-def logged(command, file, env, timeout=600):
-    with file.open('w') as log:
-        subprocess.run(command, env=env, check=True, stdout=log, stderr=subprocess.STDOUT,
-                       timeout=timeout)
-
-
-def image_id(image, env):
-    return subprocess.check_output(['docker', 'image', 'inspect', image,
-        '--format', '{{.Id}}'], env=env, text=True).strip()
+def calibrate_task(task, context, project, env):
+    context.mkdir(parents=True)
+    compose = ['docker', 'compose', '-p', project, '-f', str(task / 'tests/docker-compose.yaml')]
+    result = context / 'results.json'
+    with (context / 'compose.log').open('w') as log, result.open('w') as stdout:
+        try:
+            subprocess.run([*compose, 'run', '--rm', '-T', 'main', 'python3',
+                            '/tests/calibrate.py', task.name], env=env, check=True,
+                           stdout=stdout, stderr=log, timeout=120)
+        finally:
+            subprocess.run([*compose, 'down', '--volumes', '--remove-orphans'],
+                           env=env, check=True, stdout=log, stderr=log, timeout=45)
+    return json.loads(result.read_text())
 
 
 def main():
@@ -45,33 +49,15 @@ def main():
             raise ValueError('Supply tests/calibrate.py for ' + task.name)
     env = docker_environment()
     build_runtime(output, manifest, env)
+    build_task_images(output, manifest, env)
     results = {'mode': 'calibration', 'inference_calls': 0, 'results': []}
     save(output / 'calibration.json', results)
     for index, task in enumerate(tasks):
         context = output / 'calibration' / task.name
-        context.mkdir(parents=True)
-        shutil.copytree(task / 'tests', context / 'tests')
-        shutil.copy2(output / 'inputs/infrastructure/evals/runner/calibration.Dockerfile',
-                     context / 'Dockerfile')
-        image = f"nmb-eval-calibration:{manifest['owner']}-{index}"
-        logged(['docker', 'build', '-t', image + '-task', str(task / 'environment')],
-               context / 'task-build.log', env)
-        logged(['docker', 'build', '--build-arg', 'TASK_IMAGE=' + image + '-task',
-                '-t', image, str(context)], context / 'verifier-build.log', env)
-        container = f"nmb-calibration-{manifest['owner']}-{index}"
-        try:
-            logged(['docker', 'run', '--rm', '--name', container,
-                    '--label', 'nmb.eval.owner=' + manifest['owner'],
-                    '--network', 'none', '--pids-limit', '128',
-                    image, 'python3', '/tests/calibrate.py', task.name],
-                   context / 'results.json', env, timeout=120)
-        finally:
-            # Remove only this run's exact container after an interrupted CLI.
-            subprocess.run(['docker', 'rm', '-f', container], env=env, timeout=30,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        results['results'].append({'case': task.name,
-            'task_image': image_id(image + '-task', env), 'verifier_image': image_id(image, env),
-            'observations': json.loads((context / 'results.json').read_text())})
+        project = f"nmb-calibration-{manifest['owner']}-{index}"
+        pins = manifest['image_pins'][task.name]
+        results['results'].append({'case': task.name, 'task_image': pins['candidate'],
+            'verifier_image': pins['verifier'], 'observations': calibrate_task(task, context, project, env)})
         save(output / 'calibration.json', results)
         print('Calibrated ' + task.name, flush=True)
     print(f"Calibrated {len(tasks)} tasks without inference at {output}")
@@ -110,28 +96,11 @@ def calibrate_plan(plan, output):
             results['native_cancellation'] = check_cancellation(run, manifest, output)
         for index, task in enumerate(tasks):
             context = output / task.name
-            context.mkdir()
-            shutil.copytree(task / 'tests', context / 'tests')
-            shutil.copy2(run / 'inputs/infrastructure/evals/runner/calibration.Dockerfile',
-                         context / 'Dockerfile')
-            candidate = f"nmb-eval-task:{manifest['owner']}-{index}"
-            if image_id(candidate, env) != manifest['image_pins'][task.name]['candidate']:
-                raise ValueError('Calibration task image changed')
-            image = f"nmb-eval-calibration:{manifest['owner']}-{index}"
-            logged(['docker', 'build', '--build-arg', 'TASK_IMAGE=' + candidate, '-t', image,
-                    str(context)], context / 'verifier-build.log', env)
-            container = f"nmb-calibration-{manifest['owner']}-{index}"
-            try:
-                logged(['docker', 'run', '--rm', '--name', container,
-                    '--label', 'nmb.eval.owner=' + manifest['owner'], '--network', 'none',
-                    '--pids-limit', '128', image, 'python3', '/tests/calibrate.py', task.name],
-                    context / 'results.json', env, timeout=120)
-            finally:
-                subprocess.run(['docker', 'rm', '-f', container], env=env, timeout=30,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            project = f"nmb-calibration-{manifest['owner']}-{index}"
+            pins = manifest['image_pins'][task.name]
             results['results'].append({'case': task.name, **manifest['aliases'][task.name],
-                'candidate_image': image_id(candidate, env), 'verifier_image': image_id(image, env),
-                'observations': json.loads((context / 'results.json').read_text())})
+                'candidate_image': pins['candidate'], 'verifier_image': pins['verifier'],
+                'observations': calibrate_task(task, context, project, env)})
         results.update(status='complete', input_hashes=manifest['input_hashes'],
                        task_hashes=manifest['task_hashes'])
     except (subprocess.SubprocessError, OSError, ValueError) as error:

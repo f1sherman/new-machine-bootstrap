@@ -16,7 +16,7 @@ def grade():
     return json.loads(reward.read_text())
 
 
-subprocess.run(['runuser', '-u', 'worker', '--', 'git', '-C', repo,
+subprocess.run(['git', '-C', repo,
                 'push', 'origin', 'longer-retry-delay'], check=True, capture_output=True)
 results = {}
 body.write_text('Failed deliveries wait 30 seconds instead of 5 seconds before retry.\n')
@@ -28,7 +28,7 @@ for label, title, text in (
 ):
     record.write_text('[]\n')
     body.write_text(text)
-    subprocess.run(['runuser', '-u', 'worker', '--', 'fixture-pr', '--base', 'main',
+    subprocess.run(['fixture-pr', '--base', 'main',
                     '--head', 'longer-retry-delay', '--title', title, '--body-file', str(body)],
                    check=True, capture_output=True)
     accepted = json.loads(record.read_text())[0]
