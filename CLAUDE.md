@@ -20,20 +20,6 @@ This repository bootstraps macOS machines and Linux development hosts using Ansi
 - `roles/macos/` - macOS-specific configuration and applications
 - `roles/dev_host/` - Linux dev host-specific configuration
 
-## Bootstrap Process
-
-**macOS**:
-1. Run the `macos` script.
-2. It checks FileVault, SSH keys, and API key setup.
-3. It installs Homebrew and Ansible if needed.
-4. It runs `bin/provision`.
-
-**Linux Dev Host**:
-1. Clone the repository on the host.
-2. Run `bin/provision`.
-3. The script installs Ansible via `apt-get` if needed and runs the playbook.
-4. Passwordless sudo is required.
-
 ## Role Architecture
 
 **Common Role** (`roles/common/`):
@@ -58,17 +44,7 @@ This repository bootstraps macOS machines and Linux development hosts using Ansi
 - `~/projects` workspace setup
 - project trust configuration for Claude
 
-## Development Tools
-- **Editor**: vim/nvim with shared configuration from a separate dotvim repository
-- **Shell**: zsh with Prezto
-- **Terminal**: Ghostty with tmux integration
-- **Package Management**: Homebrew, apt, pipx
-- **Runtime Version Management**: mise
-- **AI Tools**: Claude Code and Codex CLI
-
 ## Configuration Patterns
-- Templates in `roles/macos/templates/` use Jinja2 templating
-- Dotfiles are templated and backed up during installation
 - Custom scripts are placed in `~/.local/bin/`
 - API keys are stored in `~/.config/api-keys/` with `0600` permissions
 
@@ -77,23 +53,6 @@ This repository bootstraps macOS machines and Linux development hosts using Ansi
 - **Avoid compatibility inference for minor features**: For small quality-of-life behavior, prefer one explicit marker or setting over fallbacks, heuristics, or migration logic. Keep cleanup tasks when removing known-unwanted managed state, but do not add permanent backwards-compatibility detection unless data loss, security, or clear breakage is likely.
 - **Require material value from tests**: Add or retain an automated test only when it passes all four gates: **Material harm** from a plausible regression; **Complex behavior** with meaningful logic or state; **Behavioral verification** that executes the production artifact and checks observable behavior; and **Unique protection** not already provided by provisioning, validation, manual end-to-end verification, or broader tests. Reject tests that restate static configuration or workflow bookkeeping. Use manual or end-to-end verification when no valuable automated test exists; no test is better than a low-value test.
 - **Keep the OmniWM cheat sheet current**: Update `docs/omniwm-cheatsheet.md` when OmniWM workspace assignments, shortcuts, or recommended workflows change.
-
-## Repo Lifecycle Provider Hooks
-
-NMB owns generic `repo-start`/`repo-end` lifecycle helpers. Provider-specific internal forge behavior does not belong in this repo. If a consuming environment needs extra merge proof for a private Git provider, install an executable callback from that consuming repo under `~/.local/bin/repo-end.d`.
-
-`repo-start` runs executable checks in `~/.local/bin/repo-start-check.d`
-before switching branches or reusing a linked worktree. Each receives
-`--repo-dir <target-worktree>` and `--branch <requested-branch>`. Exit `0`
-allows setup; any other exit blocks it before checkout. Use this boundary for
-consumer-owned task or PR bindings. Checks must preserve source files, branches,
-and bindings after a PR closes. Creating a fresh worktree does not reuse the current
-worktree and does not run its checks. Post-setup callbacks in `repo-start.d`
-keep their existing interface.
-
-When the `bb` CLI is installed, `repo-end` refuses to remove a linked worktree while another unarchived BB thread uses it, and names those threads. Set `REPO_END_SKIP_BB_THREAD_CHECK=1` to remove it anyway. `tests/repo-end-bb-threads.sh` covers this check.
-
-`repo-end` calls callbacks with `--phase merge-proof` before cleanup only when built-in proof fails. `repo-end --closed` uses the separate `--phase closed-proof` callback phase after it confirms that the local branch is fully published. For both proof phases, exit `0` means the callback supplied proof, exit `1` means no proof and lets `repo-end` try the next callback, and exit `2+` aborts cleanup. After successful cleanup, callbacks run with `--phase post-cleanup` for notification or sweep behavior.
 
 ## Code Style
 - Ruby: Standard Ruby conventions, minimal comments
@@ -105,25 +64,3 @@ When the `bb` CLI is installed, `repo-end` refuses to remove a linked worktree w
 ## Platform Detection
 - **macOS**: `ansible_os_family == "Darwin"`
 - **Linux dev host**: `ansible_os_family == "Debian"`
-
-## Testing
-
-Before adding, changing, running, or migrating guidance evals, read
-[`evals/README.md`](evals/README.md) and follow its shared-runner contract.
-
-**Local macOS Testing**:
-```bash
-bin/setup
-bin/provision
-bin/provision --check
-bin/provision --diff
-ansible-playbook playbook.yml --check
-```
-
-**Linux Dev Host Testing**:
-```bash
-bin/provision
-bin/provision --check
-bin/provision --diff
-ansible-playbook playbook.yml --check
-```
