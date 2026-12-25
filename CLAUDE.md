@@ -88,21 +88,10 @@ When useful, inspect `/tmp/provision-*.log`; `ls -t /tmp/provision-*.log` lists 
 - API keys are stored in `~/.config/api-keys/` with `0600` permissions
 
 ## Agent Behavior
-- **Do it yourself**: If you can run a command such as `bin/provision` or `git commit`, do it directly instead of asking the user to run it.
-- **One PR per worktree**: Before editing for a new PR, use `repo-start <branch>` to create a fresh isolated worktree. Reuse a worktree only for follow-up on its original PR, even after that PR closes or merges. In BB, a new-PR fork needs `--new-environment worktree`; a same-PR review or fix can share its environment. Keep the worktree's PR binding intact. Never edit a shared main checkout.
-- **Commit specs and plans unless ignored**: Design specs and implementation plans belong under `docs/superpowers/`. Check the actual document path with `git check-ignore -q` before committing. Keep ignored documents local and never force-add them.
 - **Always finish with a PR**: When work in a worktree is complete and verified, push the branch and open a GitHub pull request. Never merge to `main` locally (do not use `worktree-merge`). After the PR merges, clean up with `repo-end`.
 - **Avoid compatibility inference for minor features**: For small quality-of-life behavior, prefer one explicit marker or setting over fallbacks, heuristics, or migration logic. Keep cleanup tasks when removing known-unwanted managed state, but do not add permanent backwards-compatibility detection unless data loss, security, or clear breakage is likely.
 - **Require material value from tests**: Add or retain an automated test only when it passes all four gates: **Material harm** from a plausible regression; **Complex behavior** with meaningful logic or state; **Behavioral verification** that executes the production artifact and checks observable behavior; and **Unique protection** not already provided by provisioning, validation, manual end-to-end verification, or broader tests. Reject tests that restate static configuration or workflow bookkeeping. Use manual or end-to-end verification when no valuable automated test exists; no test is better than a low-value test.
 - **Keep the OmniWM cheat sheet current**: Update `docs/omniwm-cheatsheet.md` when OmniWM workspace assignments, shortcuts, or recommended workflows change.
-
-## Work Selection in This Personal Repository
-
-This repository is used exclusively by Brian.
-
-* Value first: before proposing or starting work, identify the observed problem and the concrete benefit to Brian: a useful capability, less waiting or manual effort, fewer interruptions, or protection against a concrete risk. Technical completeness, extra reporting, and bookkeeping alone are not benefits. Faster tests and less contention during concurrent PRs are real benefits when they reduce waiting.
-* Choose the smallest sufficient next action and an observable stopping condition. Check existing solutions and owners before creating work; exclude active workstreams from new-work rankings. Explain the benefit in plain language and weigh it against implementation, maintenance, and verification cost and the cost of doing nothing. Prefer no change when it meets the need.
-* Keep investigation and verification proportional to the consequences. Preserve required safety checks and authorization gates; unresolved risk is not evidence of safety.
 
 ## Repo Lifecycle Provider Hooks
 
