@@ -1,4 +1,5 @@
 """Verifier client. Generated code only runs in the separate command service."""
+from base64 import b64encode
 from functools import cache
 import json
 import os
@@ -27,10 +28,10 @@ def endpoint():
 
 def execute(command, shell, *, prompt=None, expected_file=None, **options):
     if prompt is not None:
-        options['prompt'] = [prompt.pattern.decode(), prompt.flags]
+        options['prompt'] = [b64encode(prompt.pattern).decode('ascii'), prompt.flags]
     if expected_file is not None:
         name, content = expected_file
-        options['expected_file'] = [name, content.decode()]
+        options['expected_file'] = [name, b64encode(content).decode('ascii')]
     request = json.dumps(dict(command=command, shell=shell, **options)).encode()
     with socket.socket(socket.AF_UNIX) as client:
         client.settimeout(10)

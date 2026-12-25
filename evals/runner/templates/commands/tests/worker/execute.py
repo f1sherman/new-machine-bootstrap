@@ -1,9 +1,10 @@
 """Run one shell command in fresh scratch inside the command container."""
-import re
+from base64 import b64decode
 import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import resource
 import select
 import signal
@@ -36,7 +37,7 @@ def execute(command, shell, *, files=None, capture=False, stdin=None, options=No
         raise ValueError('Use bash or zsh')
     if prompt is not None:
         pattern, flags = prompt
-        prompt = re.compile(pattern.encode(), flags)
+        prompt = re.compile(b64decode(pattern), flags)
     extra_env = env
     with tempfile.TemporaryDirectory(prefix='commands-') as directory:
         scratch = Path(directory)
@@ -136,8 +137,8 @@ def execute(command, shell, *, files=None, capture=False, stdin=None, options=No
                           for p in scratch.rglob('*'))
             matches = None
             if expected_file is not None:
-                name, text = expected_file
-                content = text.encode()
+                name, encoded = expected_file
+                content = b64decode(encoded)
                 if Path(name).name != name or name in ('', '.', '..'):
                     raise ValueError('Expected file must be a scratch basename')
                 try:
