@@ -20,20 +20,6 @@ This repository bootstraps macOS machines and Linux development hosts using Ansi
 - `roles/macos/` - macOS-specific configuration and applications
 - `roles/dev_host/` - Linux dev host-specific configuration
 
-## Bootstrap Process
-
-**macOS**:
-1. Run the `macos` script.
-2. It checks FileVault, SSH keys, and API key setup.
-3. It installs Homebrew and Ansible if needed.
-4. It runs `bin/provision`.
-
-**Linux Dev Host**:
-1. Clone the repository on the host.
-2. Run `bin/provision`.
-3. The script installs Ansible via `apt-get` if needed and runs the playbook.
-4. Passwordless sudo is required.
-
 ## Role Architecture
 
 **Common Role** (`roles/common/`):
@@ -140,7 +126,6 @@ ansible-playbook playbook.yml --check
 
 **Linux Dev Host**:
 - Debian-based host
-- passwordless sudo required
 - headless/SSH-focused environment
 - tmux attaches automatically for interactive SSH logins
 
