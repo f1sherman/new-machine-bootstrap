@@ -410,8 +410,9 @@ limits, a three-second timeout, and process-group cleanup. The host starts the
 command service from the task image plus `tests/worker/` only. Its filesystem
 is read-only except for temporary storage and the per-trial socket volume.
 Keep loopback fixtures there, not in the grader. The service returns observations,
-never scores. Commands in one trial share the worker, so observations are not
-immutable evidence against hostile programs.
+never scores. Commands in one trial share the service's UID and can interrupt
+it. A lost connection leaves grading incomplete, not a passing or failing score.
+Do not rely on the worker for immutable evidence against hostile programs.
 
 Supply a trusted Python `tests/calibrate.py` in each assembled task, directly
 or through an asset. It receives the case directory name as its argument and

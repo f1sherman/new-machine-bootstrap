@@ -617,6 +617,8 @@ def build_task_images(output, manifest, env):
                                     'TASK_IMAGE=' + tag, '-t', tag + '-' + role, str(source)],
                                    env=env, stdout=log, stderr=subprocess.STDOUT, check=True,
                                    timeout=IMAGE_BUILD_TIMEOUT)
+                if image_id(tag, env) != images['candidate']:
+                    raise ValueError(f'Task image changed during {role} build')
                 images[role] = image_id(tag + '-' + role, env)
             pins[case] = images
     for case, images in pins.items():
