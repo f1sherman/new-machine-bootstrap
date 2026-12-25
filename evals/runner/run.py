@@ -772,6 +772,12 @@ def stop_trial_containers(job, env):
             subprocess.run(['docker', 'rm', '-f', *ids], env=env, check=True, timeout=30)
         if subprocess.check_output(query, env=env, timeout=15, text=True).strip():
             raise ValueError('Recorded Compose project still has containers: ' + project)
+        volumes = subprocess.check_output([
+            'docker', 'volume', 'ls', '-q', '--filter', 'label=com.docker.compose.project=' + project,
+            '--filter', 'label=com.docker.compose.volume=exchange'], env=env, timeout=15, text=True).split()
+        exchange = project + '_exchange'
+        if exchange in volumes:
+            subprocess.run(['docker', 'volume', 'rm', exchange], env=env, check=True, timeout=30)
 
 
 def execute(output, manifest, *, build=True):

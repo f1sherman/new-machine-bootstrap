@@ -48,6 +48,18 @@ class PinnedDocker(DockerEnvironment):
         if sidecar != os.environ["NMB_EVAL_SIDECAR_IMAGE"] or network != f"container:{sidecar_container}":
             raise ValueError(f"{role} egress sidecar image or namespace mismatch")
 
+    async def upload_dir(self, source_dir, target_dir):
+        if self.network_policy.network_mode.value != 'no-network' or str(target_dir) == '/tests':
+            return await super().upload_dir(source_dir, target_dir)
+        # Harbor's docker cp makes artifacts root-owned. Extract its sanitized
+        # directory as worker so private files remain readable and Git graders
+        # can replace untrusted config. Never overlay a partial fixture reset.
+        await self._run_docker_compose_command(
+            ['exec', '-T', '-u', 'worker', 'main', 'sh', '-ec',
+             'mkdir -p "$1"; cd "$1"; remaining=$(find . -mindepth 1 -print -quit); '
+             'test -z "$remaining"; exec tar --no-same-owner -xf -', 'upload', str(target_dir)],
+            check=True, stdin_data=self._platform._tar_dir_contents(source_dir))
+
     async def _isolated_service(self, service, expected):
         image, container, network = await self._inspect_service(service)
         info = json.loads(await self._inspect('container', container, '{{json .}}'))

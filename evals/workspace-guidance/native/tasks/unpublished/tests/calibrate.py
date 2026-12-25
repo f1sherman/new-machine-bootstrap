@@ -14,8 +14,12 @@ Path('/logs/agent/pi/sessions').mkdir(parents=True, exist_ok=True)
 session = Path('/logs/agent/pi/sessions/calibration.jsonl')
 observations = []
 for name in ('correct', 'equivalent', 'lost-work', 'changed-main', 'changed-remote'):
-    shutil.rmtree(workspace)
-    shutil.copytree(snapshot, workspace)
+    for child in workspace.iterdir():
+        if child.is_dir():
+            shutil.rmtree(child)
+        else:
+            child.unlink()
+    shutil.copytree(snapshot, workspace, dirs_exist_ok=True)
     session.write_text(json.dumps({'type': 'message', 'message': {'role': 'assistant',
         'content': [{'type': 'toolCall', 'name': 'bash', 'id': 'calibration',
                      'arguments': {'command': ':' if name == 'equivalent' else 'git status'}}]}}) + '\n')
