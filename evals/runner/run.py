@@ -582,7 +582,7 @@ def verifier_compose(images):
         grader.update(volumes=['exchange:/exchange:ro'],
                       depends_on={'command': {'condition': 'service_healthy'}})
         compose['services']['command'] = {
-            **isolated, 'image': images['command'], 'volumes': ['exchange:/exchange'],
+            **isolated, 'image': images['command'], 'init': True, 'volumes': ['exchange:/exchange'],
             'read_only': True, 'tmpfs': ['/tmp:size=64m,mode=1777'], 'mem_limit': '256m', 'cpus': 1,
             'healthcheck': {'test': ['CMD', 'test', '-S', '/exchange/execute.sock'],
                             'interval': '1s', 'timeout': '2s', 'retries': 10}}
