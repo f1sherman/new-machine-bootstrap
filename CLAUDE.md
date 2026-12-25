@@ -106,28 +106,6 @@ When the `bb` CLI is installed, `repo-end` refuses to remove a linked worktree w
 - **macOS**: `ansible_os_family == "Darwin"`
 - **Linux dev host**: `ansible_os_family == "Debian"`
 
-## Testing
-
-Before adding, changing, running, or migrating guidance evals, read
-[`evals/README.md`](evals/README.md) and follow its shared-runner contract.
-
-**Local macOS Testing**:
-```bash
-bin/setup
-bin/provision
-bin/provision --check
-bin/provision --diff
-ansible-playbook playbook.yml --check
-```
-
-**Linux Dev Host Testing**:
-```bash
-bin/provision
-bin/provision --check
-bin/provision --diff
-ansible-playbook playbook.yml --check
-```
-
 ## Useful Commands
 - `sudo flushdns` - Flush DNS cache on macOS without a password after `bin/setup`
 
