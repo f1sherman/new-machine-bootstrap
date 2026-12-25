@@ -6,4 +6,6 @@ User name: Brian.
 
 # Terminal commands
 
-Keep user-facing terminal commands within 80 characters per line. Ensure they work when copied into Zsh. Never split individual arguments across lines.
+Keep user-facing terminal commands within 80 characters per line. Never split individual arguments across lines.
+
+The user's interactive shell is zsh on every host. Write copy-paste shell examples in zsh, never bash-only syntax. Tag command blocks `zsh`. If the user asks for another shell, use that shell and tag the block with it. Assume a zsh no newer than one year old.

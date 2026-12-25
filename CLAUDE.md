@@ -8,22 +8,7 @@ This repository bootstraps macOS machines and Linux development hosts using Ansi
 
 ## CRITICAL: Never Modify Files Outside This Repo
 
-**When the working directory is this repo, any change you make on this machine must be made *in this repo*, not to deployed files in `~` or elsewhere.** Deployed files are overwritten on the next provision, so direct edits are silently lost.
-
-This applies to anything that could plausibly be provisioned, including but not limited to:
-- Dotfiles and shell config (`~/.zshrc`, `~/.gitconfig`, `~/.config/`)
-- Helper scripts (`~/.local/bin/`)
-- Claude Code config and skills (`~/.claude/`, `~/.claude/skills/`)
-- Codex config and skills (`~/.codex/`, `~/.codex/skills/`)
-- macOS defaults, Homebrew packages, Ansible roles/templates/tasks
-
-If you're not sure whether something is managed by this repo, default to making the change in this repo first. Search the repo for the deployed path (e.g. `grep -r '\.claude/skills' roles/`) before assuming it's not managed. Ask before editing anything in `~` directly.
-
-After making changes, apply them with `bin/provision` when the environment allows.
-
-## Provisioning History
-
-When useful, inspect `/tmp/provision-*.log`; `ls -t /tmp/provision-*.log` lists runs newest first. Each log records its source worktree, branch, commit, repository state, invocation arguments, changed-task output, and completion status. Compare that provenance with your current worktree before deciding whether deployed state may have affected your work. Do not assume unexpected deployed state is a source-code regression.
+**When the working directory is this repo, any change you make on this machine must be made *in this repo*, not to deployed files in `~` or elsewhere.**
 
 ## Project Structure
 - `macos` - Ruby bootstrap script for initial macOS setup
@@ -34,20 +19,6 @@ When useful, inspect `/tmp/provision-*.log`; `ls -t /tmp/provision-*.log` lists 
 - `roles/linux/` - Shared Debian configuration and package installation
 - `roles/macos/` - macOS-specific configuration and applications
 - `roles/dev_host/` - Linux dev host-specific configuration
-
-## Bootstrap Process
-
-**macOS**:
-1. Run the `macos` script.
-2. It checks FileVault, SSH keys, and API key setup.
-3. It installs Homebrew and Ansible if needed.
-4. It runs `bin/provision`.
-
-**Linux Dev Host**:
-1. Clone the repository on the host.
-2. Run `bin/provision`.
-3. The script installs Ansible via `apt-get` if needed and runs the playbook.
-4. Passwordless sudo is required.
 
 ## Role Architecture
 
@@ -73,57 +44,9 @@ When useful, inspect `/tmp/provision-*.log`; `ls -t /tmp/provision-*.log` lists 
 - `~/projects` workspace setup
 - project trust configuration for Claude
 
-## Development Tools
-- **Editor**: vim/nvim with shared configuration from a separate dotvim repository
-- **Shell**: zsh with Prezto
-- **Terminal**: Ghostty with tmux integration
-- **Package Management**: Homebrew, apt, pipx
-- **Runtime Version Management**: mise
-- **AI Tools**: Claude Code and Codex CLI
-
 ## Configuration Patterns
-- Templates in `roles/macos/templates/` use Jinja2 templating
-- Dotfiles are templated and backed up during installation
 - Custom scripts are placed in `~/.local/bin/`
 - API keys are stored in `~/.config/api-keys/` with `0600` permissions
-
-## PR Benefit to Brian
-
-Dependency-only upgrade PRs do not require a benefit section or benefit categories.
-Determine this scope from the diff, not just the title, author, or labels.
-PRs that also change unrelated behavior retain the requirements below.
-
-* For all other PRs, include a `## Benefit to Brian` section near the start of the description, including documentation and maintenance PRs. Keep it accurate when materially updating a description. Name the task or process Brian uses, what changes for him, and how that saves effort, adds a useful capability, protects him from a concrete risk, or lowers meaningful costs. Connect reliability work to the interruption, recovery work, or loss it avoids. Technical changes alone are not the benefit.
-
-* When the section is required, classify the benefit with exactly one `Primary category` from the table below. Add `Additional categories` only when each has its own concrete explanation. A category label alone is not a benefit. Reliability and maintenance describe the work, not separate benefit categories. Connect them to the effort, loss, or cost avoided.
-
-| Category | Personal outcome |
-| --- | --- |
-| `time-saved` | Less manual work, waiting, troubleshooting, or interruption. |
-| `capability-added` | A useful task Brian could not do before. |
-| `risk-reduced` | Less risk of data loss, credential exposure, unauthorized actions, or another concrete harm. |
-| `cost-reduced` | Lower spending or resource use with a meaningful personal payoff. |
-
-* If no category honestly applies, write `Benefit not demonstrated` and explain why the change is still proposed. Reconsider agent-proposed work without a concrete benefit.
-
-* Ground the benefit in the request or inspected evidence. Label expected gains as expectations. State material rollout requirements, costs, and limits. Use measured savings only when measured.
-
-## Repo Lifecycle Provider Hooks
-
-NMB owns generic `repo-start`/`repo-end` lifecycle helpers. Provider-specific internal forge behavior does not belong in this repo. If a consuming environment needs extra merge proof for a private Git provider, install an executable callback from that consuming repo under `~/.local/bin/repo-end.d`.
-
-`repo-start` runs executable checks in `~/.local/bin/repo-start-check.d`
-before switching branches or reusing a linked worktree. Each receives
-`--repo-dir <target-worktree>` and `--branch <requested-branch>`. Exit `0`
-allows setup; any other exit blocks it before checkout. Use this boundary for
-consumer-owned task or PR bindings. Checks must preserve source files, branches,
-and bindings after a PR closes. Creating a fresh worktree does not reuse the current
-worktree and does not run its checks. Post-setup callbacks in `repo-start.d`
-keep their existing interface.
-
-When the `bb` CLI is installed, `repo-end` refuses to remove a linked worktree while another unarchived BB thread uses it, and names those threads. Set `REPO_END_SKIP_BB_THREAD_CHECK=1` to remove it anyway. `tests/repo-end-bb-threads.sh` covers this check.
-
-`repo-end` calls callbacks with `--phase merge-proof` before cleanup only when built-in proof fails. `repo-end --closed` uses the separate `--phase closed-proof` callback phase after it confirms that the local branch is fully published. For both proof phases, exit `0` means the callback supplied proof, exit `1` means no proof and lets `repo-end` try the next callback, and exit `2+` aborts cleanup. After successful cleanup, callbacks run with `--phase post-cleanup` for notification or sweep behavior.
 
 ## Code Style
 - Ruby: Standard Ruby conventions, minimal comments
@@ -135,28 +58,6 @@ When the `bb` CLI is installed, `repo-end` refuses to remove a linked worktree w
 ## Platform Detection
 - **macOS**: `ansible_os_family == "Darwin"`
 - **Linux dev host**: `ansible_os_family == "Debian"`
-
-## Testing
-
-Before adding, changing, running, or migrating guidance evals, read
-[`evals/README.md`](evals/README.md) and follow its shared-runner contract.
-
-**Local macOS Testing**:
-```bash
-bin/setup
-bin/provision
-bin/provision --check
-bin/provision --diff
-ansible-playbook playbook.yml --check
-```
-
-**Linux Dev Host Testing**:
-```bash
-bin/provision
-bin/provision --check
-bin/provision --diff
-ansible-playbook playbook.yml --check
-```
 
 ## Useful Commands
 - `sudo flushdns` - Flush DNS cache on macOS without a password after `bin/setup`
@@ -170,7 +71,6 @@ ansible-playbook playbook.yml --check
 
 **Linux Dev Host**:
 - Debian-based host
-- passwordless sudo required
 - headless/SSH-focused environment
 - tmux attaches automatically for interactive SSH logins
 
