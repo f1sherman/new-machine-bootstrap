@@ -172,6 +172,56 @@ def trial_output(run, row, manifest, receipts, report_sealed):
     return '\n'.join(lines) or 'No readable text or tool evidence is available.'
 
 
+def relative_change(before, after):
+    if not before:
+        return 'Undefined because the baseline is zero'
+    return f'{(after - before) / before:+.2%}'
+
+
+def repeat_row(text, slot, records):
+    start = text.rindex('<tr>', 0, text.index('{{' + slot + '}}'))
+    end = text.index('</tr>', start) + len('</tr>')
+    return text[:start] + ''.join(fill(text[start:end], item) for item in records) + text[end:]
+
+
+def trial_ids(group):
+    return {(row.get('block'), row['case'], row['repeat']) for row in group}
+
+
+def verdict(row, verified):
+    if row['status'] != 'complete':
+        return row['status'].capitalize()
+    if not verified:
+        return 'Complete (unverified)'
+    return 'Pass' if row['passed'] else 'Fail'
+
+
+def comparison_rows(rows, complete):
+    descriptions = {'current': 'Baseline instructions', 'without': 'Selected instruction removed',
+                    'empty': 'No instructions in the tested component'}
+    groups = {}
+    for row in rows:
+        groups.setdefault((row.get('block'), row['condition']), []).append(row)
+    for (block_id, name), group in groups.items():
+        baseline = groups.get((block_id, 'current'), [])
+        passed = sum(bool(row.get('passed')) for row in group)
+        rate = passed / len(group)
+        points = relative = 'No matched baseline'
+        if name == 'current':
+            points = relative = 'Baseline'
+        elif not complete:
+            points = relative = 'Comparison withheld: incomplete or unverified study'
+        elif trial_ids(group) == trial_ids(baseline):
+            before = sum(bool(row['passed']) for row in baseline) / len(baseline)
+            points = f'{100 * (rate - before):+.2f}'
+            relative = relative_change(before, rate)
+        label = f'{block_id} / {name}' if block_id else name
+        yield {'VERSION_ROLE_AND_ID': label, 'CHANGE_AND_PURPOSE': descriptions.get(name, name),
+               'ORIGINAL_COUNT': f'{passed:,} of {len(group):,}' if complete else 'Incomplete or unverified',
+               'REVIEWED_COUNT': 'Not assessed', 'REVIEWED_PASS_PERCENT': f'{rate:.2%}' if complete else 'Unavailable',
+               'SIGNED_POINT_DIFFERENCE': points, 'SIGNED_PERCENT_OR_EXPLANATION': relative}
+
+
 def check_tables(text, manifest, rows, report, verified):
     # Frozen templates describe these loops in prose rather than naming their starts.
     for prefix, name in [('every defined check', 'check'), ('each distinct failure', 'next step'),
@@ -248,13 +298,16 @@ def check_tables(text, manifest, rows, report, verified):
         status = ('Regraded ' if 'prior_attempt' in row else '') + row['status']
         if not verified:
             status += ' (unverified)'
-        result = {'CONDITION_NAME': label, 'RESULT_VALUE': status + ' ' + json.dumps(row['display_checks'])}
+        summary = '; '.join(f"{item['CHECK_ID']}: {item['CHECK_SCORE']}" for item in row['details'])
+        result = {'CONDITION_NAME': label, 'RESULT_VALUE': status + ' ' + summary}
         for area, scores in areas.items():
             result[area.upper() + '_RESULTS'] = f'{sum(scores)}/{len(scores)}' if scores else 'No classified grades'
         results.append(result)
         if failed:
             problems.append('Zero scores: ' + ', '.join(failed))
+        row['evidence_limit'] = 'Unknown beyond the listed observations. A reply alone does not verify an action.'
         if missing:
+            row['evidence_limit'] = f"Unknown for {', '.join(missing)}. A score alone does not show what happened."
             problems.append('Missing observations: ' + ', '.join(missing))
         if problems:
             gaps.append({'AFFECTED_CHECKS_AND_RUNS': label, 'OBSERVED_PROBLEM': '; '.join(problems),
@@ -264,10 +317,15 @@ def check_tables(text, manifest, rows, report, verified):
         gaps.append({'AFFECTED_CHECKS_AND_RUNS': 'All runs', 'OBSERVED_PROBLEM': 'Review required.',
                      'RECOMMENDED_ACTION': 'Compare each observation with the saved evidence.',
                      'SUCCESS_EVIDENCE': 'The evidence supports each grade.'})
-    start = text.rindex('<tr>', 0, text.index('{{RESULT_VALUE}}'))
-    end = text.index('</tr>', start) + len('</tr>')
-    text = text[:start] + ''.join(fill(text[start:end], item) for item in results) + text[end:]
+    text = repeat_row(text, 'RESULT_VALUE', results)
     text = repeat(text, 'check', definitions.values())
+    if '{{VERSION_ROLE_AND_ID}}' in text:
+        start = text.index('<section id="checks"')
+        end = text.index('</section>', start) + len('</section>')
+        checks = text[start:end].replace('<h2>All checks</h2>', '<h4>All checks</h4>')
+        text = text[:start] + text[end:]
+        text = text.replace('<h3>Instructions compared and results</h3>',
+                            checks + '<h3>Instructions compared and results</h3>', 1)
     text = repeat(text, 'next step', gaps)
     errors = [str(item.get('error')) for item in report['errors'] if item.get('phase') == 'image-prebuild']
     return fill(text, {'OVERALL_PASS_RULE': 'A completed run passes only if all returned binary checks are 1. Missing or incomplete runs are not passes. Area counts show ones / graded checks, not overall success.',
@@ -290,7 +348,19 @@ def render(run, output):
     manifest = json.loads(manifest_bytes)
     manifest_hash = sha256(manifest_bytes).hexdigest()
     report = json.loads((run / 'report.json').read_text()) if (run / 'report.json').exists() else {'results': [], 'errors': []}
+    replay_file = run / 'continuation.json'
+    replay = json.loads(replay_file.read_text())['records'] if replay_file.exists() else []
+    if replay and not report['results'] and not report['errors']:
+        report['results'] = [record['regrade'] for record in replay]
     rows = observations(manifest, report)
+    for row, record in zip(rows, replay):
+        if 'history' in record:
+            row['prior_attempt'] = {'grades': record['history'], 'regrade_trial': record['regrade_trial']}
+            continue
+        row['prior_attempt'] = {'original_checks': (record['original_rewards'] or {}).get('rewards'),
+                                'original_error': record['original_error'], 'source': 'saved candidate, regraded',
+                                'previous_status': record.get('previous_status'),
+                                'previous_error': record.get('previous_error')}
     verified, audit_note = False, 'Not audited.'
     try:
         with redirect_stdout(io.StringIO()):
@@ -348,11 +418,19 @@ def render(run, output):
                    for name in manifest['condition_hashes']]
     if '{{OVERALL_PASS_RULE}}' in text:
         text = check_tables(text, manifest, rows, report, verified)
+    if '{{VERSION_ROLE_AND_ID}}' in text:
+        if replay:
+            text = text.replace('<th>Original passes / attempts</th>',
+                                '<th>Latest verifier passes / attempts (includes regrades)</th>')
+        text = text.replace('<th>Reviewed pass rate</th>', '<th>Verifier pass rate</th>')
+        text = repeat_row(text, 'VERSION_ROLE_AND_ID', comparison_rows(rows, complete))
     text = repeat(text, 'wording block', wording)
+    for row in rows:
+        row['score_label'] = ('Regraded ' if 'prior_attempt' in row else '') + row['status']
     result_row = '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{RESULT_VALUE}}</td></tr>'
     text = text.replace(result_row, ''.join(fill(result_row, {
         'CONDITION_NAME': f"{row.get('block', 'legacy')} / {row.get('case_id', row['case'])} / r{row['repeat']} / {row['condition']}",
-        'RESULT_VALUE': row['status'] + ' ' + json.dumps(row['display_checks'])
+        'RESULT_VALUE': row['score_label'] + ' ' + json.dumps(row['display_checks'])
             + ('; total cost: ' + row.get('cost', {}).get('status', 'unverified') if separate else '')}) for row in rows))
     cost_row = '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{COST_VALUE}}</td></tr>'
     costs = []
@@ -363,11 +441,11 @@ def render(run, output):
         for pair in pairs:
             alias = manifest.get('aliases', {}).get(pair['case'])
             identity = f"{alias['block']} / {alias['case_id']}" if alias else pair['case']
-            change = {name: pair['alternative'][name] - value
-                      for name, value in pair['current'].items()}
-            costs.append({'CONDITION_NAME': f"{identity} / r{pair['repeat']} / {pair['condition']}",
-                          'COST_VALUE': json.dumps({'current': pair['current'],
-                              'alternative': pair['alternative'], 'change': change})})
+            for metric, before in pair['current'].items():
+                after = pair['alternative'][metric]
+                label = metric.removeprefix('n_').replace('_', ' ')
+                costs.append({'CONDITION_NAME': f"{identity} / r{pair['repeat']} / {pair['condition']} / {label}",
+                              'COST_VALUE': f'{before:,} to {after:,} ({after - before:+,}, {relative_change(before, after)})'})
     text = text.replace(cost_row, ''.join(fill(cost_row, item) for item in costs) if costs else
                         fill(cost_row, {'CONDITION_NAME': 'No comparison', 'COST_VALUE':
                             'Unknown naming usage; no matched total-cost or savings claim.'
@@ -383,10 +461,15 @@ def render(run, output):
         sample = case_rows[0]
         metadata = manifest.get('inventory', {}).get('cases', {}).get(case, {})
         task = run / 'tasks' / sample['condition'] / sample['case']
+        def run_id(row):
+            return f"{row.get('block', 'legacy')} / {case} / {row['condition']} / r{row['repeat']}"
+
         section = saved_runs(case_template, [{'details': row.get('details', []),
             'RUN_LABEL': f"{row.get('block', 'legacy')} / {row['condition']} / repetition {row['repeat']}",
-            'RUN_ID': str(key(row)),
-            'RUN_REASON': json.dumps({'status': row['status'], 'original_checks': row['display_checks'],
+            'RUN_ID': run_id(row), 'EXACT_VARIANT_ID': row['condition'],
+            'ROUND_NAME': 'Frozen comparison', 'REPEAT_NUMBER': row['repeat'],
+            'RUN_REASON': json.dumps({'status': row['status'], 'prior_attempt': row.get('prior_attempt'),
+                'regraded_checks' if 'prior_attempt' in row else 'original_checks': row['display_checks'],
                 'error': row.get('error'), 'superseded_scores': row.get('regrades', []),
                 'auxiliary': [{k: v for k, v in call.items()
                                if row.get('passed') or k != 'usage'}
@@ -398,18 +481,31 @@ def render(run, output):
         table_row = '<tr><th scope="row">{{CONDITION_NAME}}</th><td class="num">{{CASE_VALUE}}</td></tr>'
         section = section.replace(table_row, ''.join(fill(table_row, {
             'CONDITION_NAME': f"{row.get('block', 'legacy')} / {row['condition']} / r{row['repeat']}",
-            'CASE_VALUE': row['status'] + ' ' + json.dumps(row['display_checks'])
+            'CASE_VALUE': row['score_label'] + ' ' + json.dumps(row['display_checks'])
                 + ('; total cost: ' + row.get('cost', {}).get('status', 'unverified') if separate else '')}) for row in case_rows))
+        if '{{PASS_FAIL_OR_INCOMPLETE}}' in section:
+            section = repeat_row(section, 'PASS_FAIL_OR_INCOMPLETE', ({
+                'RUN_ID': run_id(row),
+                'VERSION': row['condition'],
+                'PASS_FAIL_OR_INCOMPLETE': verdict(row, verified),
+                'EACH_CHECK_AND_OBSERVED_RESULT': '; '.join(
+                    f"{d['CHECK_ID']}: {d['CHECK_SCORE']} — {d['CHECK_REASON']}" for d in row['details']),
+                'EVIDENCE_LIMIT': row['evidence_limit']} for row in case_rows))
         section = fill(section, {'CASE_KEY': f'case-{index:03d}', 'CASE_TITLE': case,
+            'EXACT_REQUIREMENT': 'See the exact request above. The verifier criteria are listed separately under All checks.',
+            'LOCAL_VERSION_IDS_AND_CRITERION_DEFINITIONS': 'Each row shows one attempt. A 1 means pass and a 0 means fail.',
+            'VERSION_AND_SITUATION': 'Evidence limits', 'EXPECTED_BEHAVIOR': 'All required checks must pass.',
+            'OBSERVED_REPLY_AND_REASON': 'See each observation below.',
+            'PRACTICAL_CONSEQUENCE': 'Review missing evidence before relying on a result.',
             'CASE_METADATA': json.dumps(metadata.get('coverage', [])),
             'CASE_PURPOSE': ('Provenance: ' + metadata['provenance']
-                + '. See the linked guidance purpose and gaps in Wording. '
+                + '. See the guidance purpose and coverage above. '
                 'Only the listed behavior/check links are credited.' if metadata else
                 'Historical case; consult its original purpose record.'),
             'CASE_INPUT_LABEL': 'Frozen task', 'CASE_INPUT': (task / 'instruction.md').read_text(),
-            'CASE_GRADING': 'Original named binary checks. Native tools/results and verifier observations are below.',
+            'CASE_GRADING': 'Named binary checks. Replays show the prior attempt separately. Native tools, results and verifier observations follow.',
             'CASE_RESULT': 'All planned rows are listed, including incomplete and unstarted rows.',
-            'CASE_TABLE_CAPTION': 'Original observations', 'CASE_METRIC': 'Status and checks'})
+            'CASE_TABLE_CAPTION': 'Observed grades', 'CASE_METRIC': 'Status and checks'})
         sections.append(section)
     text = left + ''.join(sections) + right
     calibration_file = run / 'calibration.json'
@@ -432,8 +528,9 @@ def render(run, output):
                                   'pi': manifest['pi_version'], 'harbor': manifest['harbor_version'],
                                   'max_model_turns': manifest.get('max_turns'),
                                   'task_limits_seconds': task_limits(run, manifest)}),
-        'GRADING': 'Calibration: ' + json.dumps(calibration_summary)
-            + '. Calibration is not a native behavioral pilot or migration admission.',
+        'GRADING': 'The task verifier scores each attempt separately against the checks listed below. '
+            'The runner does not vote across attempts. Review task-specific judgments separately. '
+            'A saved score alone does not prove the requested outcome.',
         'COST_SUMMARY': ('Task validity and cost completeness are separate. Normal naming cancellation can leave '
             'a verified task grade with unknown auxiliary usage, never zero. Unknown usage blocks matched '
             'total-cost and savings claims. Main usage in details is an observed subtotal, not total cost. '
@@ -442,14 +539,21 @@ def render(run, output):
             'Native summaries are already included in main-process totals. No failure usage is displayed.',
         'COST_CAPTION': ('Successful matched total native usage' if separate and cost_known else
             'No savings claim' if separate or not complete else 'Successful matched main-agent usage'),
-        'COST_METRIC': 'Current and alternative native usage',
+        'COST_METRIC': 'Current baseline to alternative (difference, relative change)',
         'RESULTS_SUMMARY': audit_note + ' Passing ablations are valid observations. No automatic removal follows.',
-        'RESULTS_CAPTION': 'Every condition and repetition', 'RESULT_METRIC': 'Status and original checks',
+        'RESULTS_CAPTION': 'Every condition and repetition', 'RESULT_METRIC': 'Status and checks',
         'DECISION': 'No automatic disposition. Review complete native evidence and coverage with the parent. '
             'Draft migration remains unadmitted until a complete reviewed pilot and published report are accepted.',
         'SOURCE_NOTE': f"Source {manifest.get('source_commit', 'historical')}; manifest SHA-256 {manifest_hash}; "
             f"template SHA-256 {digest(template)}. Private preview only. The parent owns safe disclosure, static publication, "
             'exact PR-head attestation, publisher receipt, and readable hosted delivery. Provider reasoning is excluded.'}
+    values.update(DECISION_IN_WORDS=values['TAKEAWAY'],
+                  REQUIRED_THRESHOLD_IN_WORDS='Review all required checks before deciding.',
+                  WHAT_THE_EVIDENCE_SHOWS_AND_WHAT_IT_CANNOT_PROVE=audit_note,
+                  CASE_CONTEXT_AND_DISAGREEMENT_OR_CORRECTION='The audit verifies records, not the actions they describe.',
+                  WHO_AND_RISK='Before changing instructions, check for lost behavior.',
+                  NAMED_CONTROL='Matched tasks', HOW_IT_PREVENTS_THE_PROBLEM='keep the requests fixed across versions.')
+    values['SOURCE_NOTE'] += ' Verifier calibration: ' + json.dumps(calibration_summary)
     text = fill(text, values)
     text = re.sub(r'<!--.*?-->', '', text, flags=re.DOTALL)
     if re.search(r'\{\{[A-Z_]+\}\}', text):

@@ -46,7 +46,8 @@ export default function (pi: any) {{
       const proof = {{ skills, contexts, commands: pi.getCommands(), tools: pi.getAllTools(),
         systemPrompt: event.systemPrompt, thinking: pi.getThinkingLevel() }};
       fs.writeFileSync(suite.proof, JSON.stringify(proof));
-      if (options?.forceSystemPrompt !== undefined || options?.sections?.skills
+      if ((suite.stock && (!options || contexts.length || proof.thinking !== suite.stock))
+          || options?.forceSystemPrompt !== undefined || options?.sections?.skills
           || !options?.selectedTools?.includes('read')
           || JSON.stringify(discovered) !== JSON.stringify(expectedSkills)
           || (suite.global ? global?.content !== suite.global : Boolean(global?.content))) {{
@@ -136,6 +137,20 @@ PY""", env={"INFERENCE_HOST": "chatgpt.com" if self.model_name.startswith("opena
         if probe.return_code != 0:
             raise RuntimeError("Sandbox preflight failed: " + (probe.stderr or probe.stdout or ""))
         (self.logs_dir / "boundary.json").write_text(probe.stdout)
+        if os.environ.get('EVAL_STOCK'):
+            clean = await self.exec_as_agent(environment, command='''
+set -eu
+test "$HOME" = /home/worker
+test "$(pwd -P)" = /workspace
+test -z "${PI_CODING_AGENT_DIR+x}${PI_PACKAGE_DIR+x}"
+for dir in / /workspace /home /home/worker; do
+  for file in AGENTS.md CLAUDE.md .agents .pi; do
+    test ! -e "$dir/$file" && test ! -L "$dir/$file" || exit 1
+  done
+done
+test ! -e /tmp/harbor-pi-agent && test ! -L /tmp/harbor-pi-agent''')
+            if clean.return_code:
+                raise ValueError('Unexpected stock Pi resources')
         version = await self.exec_as_agent(environment, command="pi --version")
         if version.return_code or version.stdout.strip() != self._version:
             raise RuntimeError("Installed Pi differs from the frozen version")
@@ -143,6 +158,11 @@ PY""", env={"INFERENCE_HOST": "chatgpt.com" if self.model_name.startswith("opena
             command="mkdir -p /home/worker/.pi/agent && chmod 700 /home/worker/.pi/agent")
         if prepared.return_code:
             raise RuntimeError("Cannot prepare isolated Pi configuration")
+        if os.environ.get('EVAL_STOCK'):
+            self._guidance_guard = None
+            self._suite_guard = {'stock': os.environ['EVAL_STOCK'], 'skills': [], 'global': '',
+                                 'proof': str(self.environment_logs_dir / 'native-resources.json')}
+            return
         if os.environ.get('EVAL_SUITE_CONFIG'):
             config = json.loads(Path(os.environ['EVAL_SUITE_CONFIG']).read_text())
             overlay = Path(config['overlay'])

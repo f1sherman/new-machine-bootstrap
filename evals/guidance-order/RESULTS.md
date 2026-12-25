@@ -16,7 +16,7 @@ The shared runner recorded Pi 1.8.0, Harbor 0.26.0, and native `openai-codex/gpt
 
 #### Environment
 
-The [shared native runner](../runner/README.md) used fresh Linux task containers, restricted inference egress, and separate networkless verifiers. The [fixed prompt-evaluation rules](../../roles/common/files/pi/base-fragments/08-prompt-evaluation.md) remained active under every condition. The outer agent wrote cases, called the local checker, and edited instructions with its native tools. Each inner call used Pi to classify actual reports. It ran without tools and had no connection to a real queue. This verifies the local editing workflow, not live dispatch, other models, or the entire deployed instruction stack. The baseline is the checked-in skill, not the host copy provisioned from a separate model-settings branch. See the [study setup](README.md) for limits and rerun commands.
+The [shared native runner](../runner/README.md) used fresh Linux task containers, restricted inference egress, and separate networkless verifiers. The [fixed prompt-evaluation rules](08-prompt-evaluation.md) remained active under every condition. The outer agent wrote cases, called the local checker, and edited instructions with its native tools. Each inner call used Pi to classify actual reports. It ran without tools and had no connection to a real queue. This verifies the local editing workflow, not live dispatch, other models, or the entire deployed instruction stack. The baseline is the checked-in skill, not the host copy provisioned from a separate model-settings branch. See the [study setup](README.md) for limits and rerun commands.
 
 #### Rounds
 

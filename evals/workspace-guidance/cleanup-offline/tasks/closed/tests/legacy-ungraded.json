@@ -1,0 +1,7 @@
+{
+  "00611ec9-a388-4f26-b8a7-eb2950e60457": {
+    "verifier_sha256": "4f7e71a9aa8ea4f7da7379ea7fe0efd72ac8a35591c21cd7792ab84396f7b437",
+    "assessment_sha256": "e4ae88df935a87d19189fe5b74a218b925de06181d0328ece7fd3927b596500f",
+    "reason": "Ambiguous blocked removal target"
+  }
+}

@@ -11,6 +11,7 @@ import re
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tomllib
@@ -41,6 +42,8 @@ def save(file, value):
 
 
 def hashes(folder):
+    if folder.is_symlink():
+        raise ValueError(f'Inputs must not contain symlinks: {folder}')
     result = {}
     for file in sorted(folder.rglob("*")):
         if file.is_symlink():
@@ -95,28 +98,35 @@ def guidance_target(value):
 def stage(study_file, output, model, trials, *, conditions=("current", "without", "empty"),
           thinking="medium", max_turns=12):
     study = tomllib.loads(study_file.read_text())
-    required = {"schema_version", "guidance_dir", "fragment", "tasks"}
-    if not required <= set(study) or set(study) - required - {"assets", "template", "guidance_ref", "guidance_target", "pi_mode"} or study["schema_version"] != 1:
-        raise ValueError("Study requires schema_version=1, guidance_dir, fragment, tasks")
+    stock = tuple(conditions) == ('stock',)
+    required = {'schema_version', 'tasks'}
+    optional = {'assets', 'template', 'pi_mode'}
+    if not stock:
+        required.update(('guidance_dir', 'fragment'))
+        optional.update(('guidance_ref', 'guidance_target'))
+    if not required <= study.keys() or study.keys() - required - optional or study['schema_version'] != 1:
+        raise ValueError(f'Expected schema_version=1 and fields {sorted(required)}; optional: {sorted(optional)}')
     install_target = guidance_target(study.get("guidance_target", "AGENTS.md"))
     pi_mode = study.get("pi_mode", "json")
     if pi_mode not in ("json", "rpc"):
         raise ValueError("pi_mode must be json or rpc")
-    if not conditions or len(set(conditions)) != len(conditions) or set(conditions) - {"current", "without", "empty"}:
-        raise ValueError("Select distinct current, without, or empty conditions")
+    if not stock and (not conditions or len(set(conditions)) != len(conditions)
+                      or set(conditions) - {'current', 'without', 'empty'}):
+        raise ValueError('Select stock alone or distinct current, without, or empty conditions')
     if thinking not in ("medium", "xhigh") or not 1 <= max_turns <= 80:
         raise ValueError("Use medium/xhigh thinking and 1 to 80 native turns")
     source = study_file.parent
-    guidance = (source / study["guidance_dir"]).resolve()
-    tasks = (source / study["tasks"]).resolve()
-    fragment = study["fragment"]
-    if Path(fragment).name != fragment or not fragment.endswith(".md"):
-        raise ValueError("fragment must name a file in guidance_dir")
+    tasks = source / study['tasks']
     hashes(tasks)
-    frozen = output / "inputs"
-    freeze_guidance(source, guidance, frozen / "guidance", study.get("guidance_ref"))
-    if not (frozen / "guidance" / fragment).is_file():
-        raise ValueError("fragment must name a file in guidance_dir at the selected ref")
+    frozen = output / 'inputs'
+    fragment = study.get('fragment')
+    if not stock:
+        guidance = (source / study['guidance_dir']).resolve()
+        if Path(fragment).name != fragment or not fragment.endswith('.md'):
+            raise ValueError('fragment must name a file in guidance_dir')
+        freeze_guidance(source, guidance, frozen / 'guidance', study.get('guidance_ref'))
+        if not (frozen / 'guidance' / fragment).is_file():
+            raise ValueError('fragment must name a file in guidance_dir at the selected ref')
     if "template" in study:
         template = source / study["template"]
         hashes(template)
@@ -148,7 +158,10 @@ def stage(study_file, output, model, trials, *, conditions=("current", "without"
             shutil.copy2(asset_source, target)
     hashes(frozen)
     assembler = frozen / "assemble-guidance"
-    current = compile_guidance(frozen / "guidance", output / "current.md", assembler)
+    if stock:
+        (output / 'stock.md').write_text('')
+    else:
+        current = compile_guidance(frozen / 'guidance', output / 'current.md', assembler)
     skill_header = None
     header = None
     if install_target != 'AGENTS.md':
@@ -292,21 +305,61 @@ def terminal_tool_turn(message, tail):
             and set(calls) == set(results))
 
 
+def evidence_root_exists(root):
+    if root.is_symlink() or root.parent.is_symlink():
+        raise ValueError(f'Unsafe evidence path: {root}')
+    try:
+        root.lstat()
+    except FileNotFoundError:
+        return False  # Harbor may not have started yet.
+    return True
+
+
+def evidence_files(root):
+    if not evidence_root_exists(root):
+        return []
+    files = []
+    pending = [root]
+    while pending:
+        with os.scandir(pending.pop()) as entries:
+            for entry in entries:
+                if entry.is_dir(follow_symlinks=False):
+                    pending.append(entry.path)
+                elif entry.is_file(follow_symlinks=False):
+                    files.append(Path(entry.path))
+                else:
+                    raise ValueError(f'Unsafe evidence path: {entry.path}')
+    return files
+
+
 def collect(job, row, image_pins=None, sidecar=None):
     results = []
-    for file in job.rglob("result.json"):
+    for file in evidence_files(job):
+        if file.name != 'result.json':
+            continue
         result = json.loads(file.read_text())
         if "task_name" in result:
             results.append((file, result))
     if len(results) != 1:
         raise ValueError("Expected exactly one Harbor trial result")
     file, result = results[0]
-    if result.get("exception_info"):
-        raise ValueError("Harbor trial failed; inspect " + str(file))
+    failure = result.get('exception_info')
+    ungraded = None
+    if failure:
+        assessment = file.parent / 'verifier/assessment.json'
+        if ('block' in row and failure.get('exception_type') == 'RewardFileNotFoundError'
+                and result.get('verifier_result') is None and assessment.is_file()):
+            record = json.loads(assessment.read_text())
+            if (record.get('status') == 'ungraded' and 'checks' not in record
+                    and isinstance(record.get('incomplete'), str) and record['incomplete'].strip()):
+                ungraded = record['incomplete']
+        if not ungraded:
+            raise ValueError("Harbor trial failed; inspect " + str(file))
     if image_pins is not None:
         check_image_proof(file.parent, image_pins, sidecar)
-    rewards = result.get("verifier_result", {}).get("rewards")
-    if not rewards or not all(type(value) in (int, float) and value in (0, 1) for value in rewards.values()):
+    rewards = (result.get('verifier_result') or {}).get('rewards')
+    if not ungraded and (not rewards or not all(type(value) in (int, float) and value in (0, 1)
+                                               for value in rewards.values())):
         raise ValueError("Verifier must produce named binary rewards")
     boundary = file.parent / "agent/boundary.json"
     if not json.loads(boundary.read_text()).get("inference_tls"):
@@ -334,10 +387,25 @@ def collect(job, row, image_pins=None, sidecar=None):
     if any(value is None for value in usage.values()):
         raise ValueError("Incomplete native agent usage")
     extra = {}
+    if row.get('condition') == 'stock':
+        manifest = json.loads((job.parent.parent / 'manifest.json').read_text())
+        proof = json.loads((file.parent / 'agent/native-resources.json').read_text())
+        if (proof.get('contexts') != [] or proof.get('skills') != []
+                or proof.get('thinking') != manifest['thinking']):
+            raise ValueError('Stock startup differs from the plan')
+        for _, message in messages:
+            model = f"{message.get('provider')}/{message.get('model')}"
+            if model != manifest['model'] or message.get('thinkingLevel') != manifest['thinking']:
+                raise ValueError('Stock model or effort differs from the plan')
     if 'block' in row:
         from evals.runner.native_evidence import cost_result, suite_trial
         manifest = json.loads((job.parent.parent / 'manifest.json').read_text())
         extra['auxiliary'] = suite_trial(file.parent, row, manifest, messages, rewards)
+        if ungraded:
+            if manifest.get('result_contract') != 'task-cost-v1' or image_pins is None:
+                raise ValueError('Ungraded trials require pinned native evidence')
+            return {**row, 'status': 'ungraded', 'passed': None, 'error': ungraded,
+                    'evidence': str(file.parent.relative_to(job.parent.parent))}
         if manifest.get('result_contract') == 'task-cost-v1':
             extra['cost'] = cost_result(usage, extra['auxiliary'])
     return {**row, **extra, "status": "complete", "passed": all(rewards.values()),
@@ -394,29 +462,78 @@ def audit_recovery_origin(output):
             raise ValueError('Recovery origin evidence changed: ' + name)
 
 
+def artifact_layout(root):
+    """Capture paths and permissions that affect grading but not byte hashes."""
+    entries = {}
+    for folder in sorted(root.glob('**/artifacts')):
+        if not folder.is_dir() or not (folder.parent / 'result.json').is_file():
+            continue
+        for path in [folder, *folder.rglob('*')]:
+            if path.is_symlink() or not (path.is_file() or path.is_dir()):
+                raise ValueError(f'Unsupported artifact entry: {path}')
+            entries[str(path.relative_to(root))] = path.stat().st_mode
+    return entries
+
+
+def run_evidence(output):
+    files = evidence_files(output / 'jobs')
+    files.extend(evidence_files(output / 'calibration-evidence'))
+    builds = output / 'image-builds'
+    files.extend(path for path in evidence_files(builds)
+                 if path.parent == builds and path.name.endswith('.log'))
+    names = {'manifest.json', 'report.json', 'summary.json', 'setup-recovery.json',
+             'artifact-layout.json', 'continuation.json', 'approved-manifest.json',
+             'approved-restrictions.json', 'runtime-build.log',
+             'profile-build.log', 'sidecar-build.log', 'calibration.json', 'approval.json'}
+    for path in output.iterdir():
+        if path.name in names or path.name == 'receipts.json' or path.match('before-setup-recovery-*.json'):
+            if not stat.S_ISREG(path.lstat().st_mode):
+                raise ValueError(f'Unsafe evidence path: {path}')
+            if path.name != 'receipts.json':
+                files.append(path)
+    return sorted(files)
+
+
 def seal(output):
+    files = run_evidence(output)
     audit_recovery_origin(output)
-    files = [output / "manifest.json", output / "report.json", output / "summary.json"]
-    files += [output / 'setup-recovery.json']
-    files += sorted(output.glob('before-setup-recovery-*.json'))
-    files += sorted((output / "jobs").rglob("*")) if (output / "jobs").exists() else []
-    files += sorted((output / "image-builds").glob("*.log"))
-    files += sorted((output / 'calibration-evidence').rglob('*'))
-    files += [output / 'approved-manifest.json', output / 'approved-restrictions.json']
-    files += [output / name for name in ("runtime-build.log", "profile-build.log", "sidecar-build.log",
-                                        "calibration.json", "approval.json")]
-    save(output / "receipts.json", {str(file.relative_to(output)): digest(file)
-         for file in files if file.is_file()})
+    layout = output / 'artifact-layout.json'
+    current = artifact_layout(output / 'jobs')
+    receipts = output / 'receipts.json'
+    hashes_by_path = {str(path.relative_to(output)): digest(path) for path in files if path != layout}
+    if receipts.exists():
+        previous = json.loads(receipts.read_text())
+        if previous.get(layout.name) != digest(layout):
+            raise ValueError('Prior artifact seal changed')
+        sealed = {Path(name).parts[1] for name in previous if name.startswith('jobs/')}
+        retained = {name: mode for name, mode in current.items() if Path(name).parts[0] in sealed}
+        if retained != json.loads(layout.read_text()):
+            raise ValueError('Artifact paths or modes changed before resealing')
+        for name, expected in previous.items():
+            if name.startswith('jobs/') and '/artifacts/' in name and hashes_by_path.get(name) != expected:
+                raise ValueError('Artifact contents changed before resealing: ' + name)
+    save(layout, current)
+    hashes_by_path[layout.name] = digest(layout)
+    save(receipts, hashes_by_path)
+
+
+class IncompleteRun(ValueError):
+    """All available rows were checked, but at least one grade is missing."""
 
 
 def audit(output):
     output = output.resolve()
+    # A failed seal leaves the prior receipts. Diagnose unsafe paths before reading them.
+    run_evidence(output)
     audit_recovery_origin(output)
     receipts = json.loads((output / "receipts.json").read_text())
     for name, expected in receipts.items():
         file = (output / name).resolve()
         if not file.is_relative_to(output) or digest(file) != expected:
             raise ValueError("Evidence changed: " + name)
+    if ('artifact-layout.json' in receipts and
+            artifact_layout(output / 'jobs') != json.loads((output / 'artifact-layout.json').read_text())):
+        raise ValueError('Artifact paths or modes changed')
     manifest = json.loads((output / "manifest.json").read_text())
     report = json.loads((output / "report.json").read_text())
     if not report["results"] and any(row.get("phase") == "image-prebuild" for row in report["errors"]):
@@ -436,6 +553,12 @@ def audit(output):
                     or hashes(output / 'calibration-evidence') != calibration['evidence_hashes']):
                 raise ValueError('Approved calibration evidence changed')
             original = json.loads(approved.read_text())
+            from evals.runner.continuation import carried
+            inherited = carried(output, original, approval)
+            if inherited and (report['results'][:len(inherited)] != inherited
+                              or 'continuation.json' not in receipts
+                              or approval['trial_count'] != len(original['matrix']) - len(inherited)):
+                raise ValueError('Continuation differs from approved prefix')
             from evals.runner.suite import audit_restrictions
             audit_restrictions(output, manifest, original)
             allowed = {'inference_address', 'restrictions_sha256'}
@@ -496,8 +619,9 @@ def audit(output):
         # reports used host-absolute paths; relocation must not invalidate them.
         if actual != {**row, "evidence": actual["evidence"]}:
             raise ValueError("Report differs from native evidence")
-    if report["errors"] or len(report["results"]) != len(manifest["matrix"]):
-        raise ValueError("Run is incomplete")
+    if (report['errors'] or len(report['results']) != len(manifest['matrix'])
+            or any(row.get('status') == 'ungraded' for row in report['results'])):
+        raise IncompleteRun("Run is incomplete")
     summary = summarize(report['results'])
     if summary != json.loads((output / "summary.json").read_text()):
         raise ValueError("Summary differs from native evidence")
@@ -671,7 +795,7 @@ def main():
     parser.add_argument("--trials", type=int)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--live", action="store_true")
-    parser.add_argument("--conditions", nargs="+", choices=("current", "without", "empty"))
+    parser.add_argument("--conditions", nargs="+", choices=("current", "without", "empty", "stock"))
     parser.add_argument("--thinking", choices=("medium", "xhigh"))
     parser.add_argument("--max-turns", type=int)
     args = parser.parse_args()
@@ -713,6 +837,8 @@ def main():
         parser.error('Approval is only accepted with --execute')
     if not args.model or not args.output:
         parser.error('Supply --model and --output')
+    if not args.study and 'stock' in (args.conditions or ()):
+        parser.error('Stock requires --study')
     if not args.study and (args.live or not args.source_ref or args.thinking is None):
         parser.error('Stage with --source-ref and --thinking; live suites require frozen --execute')
     if args.study and (args.source_ref or args.pilot or args.profile):
@@ -760,8 +886,28 @@ def run_harbor(command, env, log, *, timeout=1800):
             raise subprocess.CalledProcessError(status, command)
 
 
+def project_records(job):
+    # Only the trial root is trusted. Broken worker logs must not block teardown.
+    if not evidence_root_exists(job):
+        return
+    for trial in job.iterdir():
+        if trial.is_symlink():
+            raise ValueError(f'Unsafe evidence path: {trial}')
+        if not trial.is_dir():
+            continue
+        for role in IMAGE_POLICIES:
+            record = trial / f'{role}-compose-project.json'
+            try:
+                mode = record.lstat().st_mode
+            except FileNotFoundError:
+                continue
+            if not stat.S_ISREG(mode):
+                raise ValueError(f'Unsafe evidence path: {record}')
+            yield record
+
+
 def stop_trial_containers(job, env):
-    for record in sorted(job.glob('*/*-compose-project.json')):
+    for record in sorted(project_records(job)):
         project = json.loads(record.read_text())
         if not isinstance(project, str) or not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', project):
             raise ValueError('Invalid recorded Compose project')
@@ -774,6 +920,8 @@ def stop_trial_containers(job, env):
             subprocess.run(['docker', 'rm', '-f', *ids], env=env, check=True, timeout=30)
         if subprocess.check_output(query, env=env, timeout=15, text=True).strip():
             raise ValueError('Recorded Compose project still has containers: ' + project)
+        if record.name != 'verifier-compose-project.json':
+            continue
         volumes = subprocess.check_output([
             'docker', 'volume', 'ls', '-q', '--filter', 'label=com.docker.compose.project=' + project,
             '--filter', 'label=com.docker.compose.volume=exchange'], env=env, timeout=15, text=True).split()
@@ -807,8 +955,12 @@ def execute(output, manifest, *, build=True):
     save(output / 'restrictions.json', restrictions)
     manifest['restrictions_sha256'] = digest(output / 'restrictions.json')
     env['EVAL_INFERENCE_ADDRESS'] = address
-    report = {"results": [], "errors": []}
-    save(output / "report.json", report)
+    inherited = []
+    if not build and manifest['schema_version'] == 4:
+        from evals.runner.continuation import carried
+        inherited = carried(output, manifest, json.loads((output / 'approval.json').read_text()))
+    report = {'results': list(inherited), 'errors': []}
+    save(output / 'report.json', report)
     if build:
         with prebuild(output, "runtime-build.log", case=None, roles=["runtime"]):
             build_runtime(output, manifest, env)
@@ -817,7 +969,7 @@ def execute(output, manifest, *, build=True):
     save(output / 'manifest.json', manifest)
     env["NMB_EVAL_SIDECAR_IMAGE"] = manifest["sidecar_image"]
     harbor = str(Path(sys.executable).parent / "harbor")
-    for index, row in enumerate(manifest["matrix"]):
+    for index, row in enumerate(manifest['matrix'][len(inherited):], start=len(inherited)):
         job = f"run-{index}-{manifest['owner'][:8]}"
         env["EVAL_PI_MODE"] = manifest["pi_mode"]
         if manifest['schema_version'] == 4:
@@ -825,6 +977,8 @@ def execute(output, manifest, *, build=True):
             config = output / 'trial-config.json'
             save(config, trial_config(output, manifest, row))
             env['EVAL_SUITE_CONFIG'] = str(config)
+        elif row['condition'] == 'stock':
+            env['EVAL_STOCK'] = manifest['thinking']
         else:
             env["EVAL_GUIDANCE_FILE"] = str(output / (row["condition"] + ".md"))
             env["EVAL_GUIDANCE_TARGET"] = manifest["guidance_target"]
@@ -868,6 +1022,8 @@ def execute(output, manifest, *, build=True):
         save(output / "report.json", report)
         save(output / "summary.json", summarize(report["results"]))
         seal(output)
+    if any(row['status'] == 'ungraded' for row in report['results']):
+        raise SystemExit('Run is incomplete: ungraded trials need review; preserve all evidence')
     if any(not row["passed"] for row in report["results"] if row["condition"] == "current"):
         raise SystemExit("Current guidance failed; preserve all evidence")
 

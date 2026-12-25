@@ -31,7 +31,10 @@ def main():
     selection.add_argument('--study', type=Path)
     selection.add_argument('--plan', type=Path)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--stock', action='store_true', help='Calibrate a stock-only study')
     args = parser.parse_args()
+    if args.stock and args.plan:
+        parser.error('--stock requires --study')
     output = args.output.resolve()
     if not output.is_relative_to(ROOT / 'tmp'):
         parser.error("Keep calibration under this checkout's ignored tmp/")
@@ -41,9 +44,10 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     # Staging freezes the same task assembly as live execution. This model label
     # only satisfies the staging schema; calibration never starts an agent.
+    condition = 'stock' if args.stock else 'current'
     manifest = stage(args.study.resolve(), output, 'openai/calibration', 1,
-                     conditions=('current',))
-    tasks = sorted((output / 'tasks/current').iterdir())
+                     conditions=(condition,))
+    tasks = sorted((output / 'tasks' / condition).iterdir())
     for task in tasks:
         if not (task / 'tests/calibrate.py').is_file():
             raise ValueError('Supply tests/calibrate.py for ' + task.name)

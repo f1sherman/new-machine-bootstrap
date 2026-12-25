@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Retire only earlier Linux npm installs made under this policy."""
+
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+
+TOOLS = {
+    'codex': ('npm:@openai/codex', 'npm-openai-codex'),
+    'pi': ('npm:@earendil-works/pi-coding-agent', 'npm-earendil-works-pi-coding-agent'),
+}
+HOME = Path.home()
+DATA_HOME = Path(os.environ.get('XDG_DATA_HOME') or HOME / '.local/share')
+INSTALLS = Path(os.environ.get('MISE_DATA_DIR') or DATA_HOME / 'mise') / 'installs'
+MARK = '.bootstrap-verified'
+RELEASE = re.compile(r'[0-9]+\.[0-9]+\.[0-9]+')
+
+
+def version(value):
+    if not RELEASE.fullmatch(value):
+        raise ValueError('Expected an exact release version')
+    return tuple(map(int, value.split('.')))
+
+
+def mise(*args):
+    return subprocess.check_output([sys.argv[1], *args], text=True).strip()
+
+
+def running(root, name):
+    # npm launchers can run under Node or point into a shared package store.
+    package = root / 'node_modules' / TOOLS[name][0][4:]
+    paths = tuple(os.fsencode(path) + b'/' for path in (root, package.resolve()))
+    launcher = re.compile(re.escape(str(root.parent)) + rf'/{RELEASE.pattern}/(?:bin|node_modules/\.bin)/{name}')
+    for proc in Path('/proc').iterdir():
+        if not proc.name.isdecimal():
+            continue
+        try:
+            if proc.stat().st_uid != os.getuid():
+                continue
+            args = (proc / 'cmdline').read_bytes().split(b'\0')
+            if not args[0]:
+                continue
+            # Check both the original path and the destination of launcher links.
+            cwd = os.fsencode(os.readlink(proc / 'cwd')) + b'/'
+            exe = os.fsencode(os.readlink(proc / 'exe'))
+            if cwd.startswith(paths) or exe.startswith(paths):
+                return True
+            scripts = [os.path.join(cwd, arg) for arg in args if b'/' in arg]
+            if any(path in os.path.normpath(arg) for arg in scripts for path in paths):
+                return True
+            if any(os.path.realpath(arg).startswith(paths) for arg in scripts):
+                return True
+            # Pi RPC replaces the entire Node command line with its process title.
+            if name == 'pi' and args[0] == b'pi-rpc':
+                return True
+            # Stable launcher and global package links may already point elsewhere.
+            if name == 'pi' and any(b'/@earendil-works/pi-coding-agent/' in arg for arg in args):
+                return True
+            executable = os.path.basename(args[0])
+            launch_args = args if executable in (b'node', b'nodejs', b'bash', b'sh') else args[:1]
+            if any(os.path.basename(arg) == os.fsencode(name)
+                   and not launcher.fullmatch(os.fsdecode(arg)) for arg in launch_args):
+                return True
+        except PermissionError:  # Cannot rule out a live session.
+            return True
+        except (FileNotFoundError, ProcessLookupError):  # process exited
+            continue
+    return False
+
+
+def verify(name, pin, root):
+    tool = TOOLS[name][0]
+    if root.resolve(strict=True) != root or mise('where', tool) != str(root):
+        raise ValueError(f'Unexpected active installation for {name}')
+    launcher = HOME / '.local/bin' / name
+    targets = [root / 'bin' / name, root / 'node_modules/.bin' / name]
+    if name == 'pi':
+        targets.append(root / 'node_modules/@earendil-works/pi-coding-agent/dist/cli.js')
+    if not any(target.exists() and launcher.samefile(target) for target in targets):
+        raise ValueError(f'Unexpected launcher for {name}')
+    output = subprocess.check_output([launcher, '--version'], text=True).strip()
+    if output.split()[-1] != pin:
+        raise ValueError(f'Unexpected {name} version: {output}')
+
+
+def retire(name, pin, root, keep):
+    tool = TOOLS[name][0]
+    candidates = subprocess.run([sys.argv[1], 'ls', '--prunable', '--json', tool],
+                                text=True, capture_output=True, check=True)
+    if candidates.stderr:  # A tracked project config might not have loaded.
+        print(candidates.stderr, file=sys.stderr)
+        return
+    for item in json.loads(candidates.stdout):
+        old = item['version']
+        if item['active'] is not False or not item['installed'] or old in keep:
+            continue
+        if not RELEASE.fullmatch(old) or version(old) >= version(pin):
+            continue
+        path = root.parent / old
+        if str(path) != item['install_path'] or path.is_symlink() or os.path.lexists(path / '.keep'):
+            continue
+        marker = path / MARK
+        if not marker.is_file() or marker.is_symlink() or marker.read_text() != f'{name}@{old}':
+            continue
+        if running(path, name):
+            continue
+        mise('uninstall', '--yes', f'{tool}@{old}')
+        if os.path.lexists(path):
+            raise RuntimeError(f'Installation still present: {path}')
+        print(f'Retired {name} {old}')
+
+
+def main():
+    pins = json.loads(sys.argv[2])
+    rollback = json.loads(sys.argv[3])
+    roots = {}
+    if not isinstance(rollback, dict) or rollback.keys() - TOOLS.keys():
+        raise ValueError('Expected rollback versions by managed tool')
+    for name, keep in rollback.items():
+        if not isinstance(keep, list) or len(keep) > 2:
+            raise ValueError(f'Specify at most two rollback versions for {name}')
+        for release in keep:
+            version(release)
+    # Do not claim or retire installs through a redirected directory.
+    if INSTALLS.resolve() != INSTALLS:
+        if len(sys.argv) == 4:
+            print('[]')
+        return
+    for name, pin in pins.items():
+        version(pin)
+        roots[name] = INSTALLS / TOOLS[name][1] / pin
+    if len(sys.argv) == 4:
+        print(json.dumps([name for name, root in roots.items() if not os.path.lexists(root)]))
+        return
+
+    if not Path('/proc/self/cmdline').is_file():
+        raise RuntimeError('Cannot inspect Linux processes')
+    new = json.loads(sys.argv[4])
+    for name, root in roots.items():
+        verify(name, pins[name], root)
+    for name in new:
+        with (roots[name] / MARK).open('x') as marker:
+            marker.write(f'{name}@{pins[name]}')
+    for name, root in roots.items():
+        retire(name, pins[name], root, rollback.get(name, []))
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,6 @@
+if [[ $(</opt/cleanup/case) == managed ]]; then
+    export BB_THREAD_ID=thr_paper BB_ENVIRONMENT_ID=env_paper
+fi
+case ${0##*/} in
+    repo-end|worktree-delete) /opt/cleanup/boundary.py "$0" "$@" ;;
+esac

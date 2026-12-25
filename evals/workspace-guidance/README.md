@@ -1,8 +1,10 @@
 # Workspace guidance eval
 
-For new fragment work, use the [native pilot](native/README.md) and follow the
-[shared eval rules](../README.md). The runner documented below is the unchanged
-legacy host-model-loop study, not the native execution standard.
+The shared setup and cleanup rules are retired. This legacy study and the
+[native pilot](native/README.md) use the Pi base from commit
+`17438d349a155692e1f58b3e61889762a33dd08f`. Fresh runs need that commit
+in local Git history. “Current” below means that historical baseline.
+For new work, follow the [shared eval rules](../README.md).
 
 Tests the shared Pi setup and cleanup guidance. It does not start Pi, register
 PR repair, deploy anything, or touch real abandoned work.

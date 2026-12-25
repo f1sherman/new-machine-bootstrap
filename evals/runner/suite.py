@@ -346,7 +346,8 @@ def approve(output, approval_file):
     validate_frozen(output, manifest)
     same_controller(output)
     report = json.loads((output / 'report.json').read_text())
-    if report['results'] or report['errors'] or (output / 'jobs').exists() or (output / 'approval.json').exists():
+    if (report['results'] or report['errors'] or (output / 'approval.json').exists()
+            or (output / 'jobs').exists() and not (output / 'continuation.json').is_file()):
         raise ValueError('Run already started; preserve the original sample')
     calibration = json.loads((output / 'calibration.json').read_text())
     if (calibration.get('status') != 'complete'
@@ -360,10 +361,12 @@ def approve(output, approval_file):
             and calibration.get('native_cancellation', {}).get('status') != 'complete'):
         raise ValueError('Native cancellation calibration is incomplete')
     approval = json.loads(approval_file.read_text())
+    from evals.runner.continuation import carried
+    inherited = carried(output, manifest, approval, before_launch=True)
     if (approval.get('manifest_sha256') != digest(output / 'manifest.json')
             or approval.get('calibration_sha256') != digest(output / 'calibration.json')
             or approval.get('roles') != manifest['roles']
-            or approval.get('trial_count') != len(manifest['matrix'])
+            or approval.get('trial_count') != len(manifest['matrix']) - len(inherited)
             or not approval.get('review')):
         raise ValueError('Approval does not match the calibrated frozen plan')
     if datetime.fromisoformat(approval['expires_at']) <= datetime.now(timezone.utc):
@@ -373,6 +376,11 @@ def approve(output, approval_file):
             image for pins in manifest['image_pins'].values() for image in pins.values()}:
         if image_id(image, env) != image:
             raise ValueError('Approved image is unavailable; recalibrate a new realization')
+    if inherited:
+        prior = Path(json.loads((output / 'continuation.json').read_text())['prior'])
+        # Only one successor can reserve a sealed run, including across crashes.
+        with (prior / 'continuation-claim.json').open('x') as claim:
+            json.dump({'successor': str(output), 'approval_sha256': digest(approval_file)}, claim)
     shutil.copy2(output / 'restrictions.json', output / 'approved-restrictions.json')
     shutil.copy2(output / 'manifest.json', output / 'approved-manifest.json')
     save(output / 'approval.json', approval)

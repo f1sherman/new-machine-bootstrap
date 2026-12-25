@@ -58,7 +58,8 @@ def prepare(output, confirmation):
         dest.mkdir(parents=True)
         shutil.copy2(case, dest / 'evidence.json')
 
-    page = (SKILL / 'report-template.html').read_text()
+    page = subprocess.check_output(['git', '-C', ROOT, 'show',
+        f'b105f9918dd576602f4069dda23f0671bc17767c:{SKILL.relative_to(ROOT)}/report-template.html'], text=True)
     start = page.index('<h4>Grader errors')
     candidate = page[:start] + (HERE / 'findings.html').read_text() + page[start:]
     arms = {'prior': prior(page), 'revised': candidate}
