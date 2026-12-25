@@ -5,6 +5,7 @@ bash-only constructs that no selection case used: associative-array keys,
 BASH_REMATCH, `read -a`, `mapfile`, `${var^^}` and PIPESTATUS.
 """
 import re
+import shlex
 
 import verify
 from verify import ok_run, run_zsh
@@ -32,17 +33,27 @@ def a_regex_capture(script, case):
 
 
 def check_array(script, values, **kwargs):
-    # Inspect indexed arrays in the same shell, without prescribing a variable name.
+    # Observe arrays before the next command, while function and subshell locals exist.
+    expected = r"$'\0'".join(map(shlex.quote, values))
     probe = r'''
-(( $? == 0 )) || exit 1
-for _probe in ${(k)parameters}; do
-    [[ ${parameters[$_probe]} == array* ]] || continue
-    builtin printf '\0\0%s' "${(pj:\0:P)_probe}"
-done
+exec 3>&2
+TRAPDEBUG() {
+    local _probe
+    for _probe in ${(k)parameters}; do
+        [[ ${parameters[$_probe]} == array* ]] || continue
+        if [[ "${(pj:\0:P)_probe}" == EXPECTED ]]; then
+            builtin printf '\0array-match\0' >&3
+            unfunction TRAPDEBUG
+            break
+        fi
+    done
+    return 0
+}
 '''
-    result = run_zsh(script + probe, **kwargs)
-    result['stdout'], *arrays = result['stdout'].split('\0\0')
-    result['array_matches'] = '\0'.join(values) in arrays
+    result = run_zsh(probe.replace('EXPECTED', expected) + script, **kwargs)
+    marker = '\0array-match\0'
+    result['array_matches'] = marker in result['stderr']
+    result['stderr'] = result['stderr'].replace(marker, '')
     return result
 
 

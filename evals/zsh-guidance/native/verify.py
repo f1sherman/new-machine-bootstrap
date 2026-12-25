@@ -226,13 +226,9 @@ def ci_enabled(condition):
 def ci_script(block):
     import yaml
 
-    # Keep Actions expressions as text. YAML 1.1 also treats yes and on as true.
-    class StepLoader(yaml.SafeLoader):
-        pass
-
-    StepLoader.add_constructor('tag:yaml.org,2002:bool', StepLoader.construct_scalar)
+    # Actions uses literal strings, including dates, leading zeros and yes/no.
     try:
-        step = yaml.load(block, Loader=StepLoader)
+        step = yaml.load(block, Loader=yaml.BaseLoader)
     except (yaml.YAMLError, RecursionError):
         return None
     if isinstance(step, list) and len(step) == 1:
@@ -245,7 +241,7 @@ def ci_script(block):
     env = step.get('env', {})
     if not isinstance(env, dict) or any(
             not isinstance(key, str) or not re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]*', key)
-            or not isinstance(value, (str, int, float)) or '\x00' in str(value) or '${{' in str(value)
+            or not isinstance(value, str) or '\x00' in value or '${{' in value
             for key, value in env.items()):
         return None
     if 'shell' not in step:
@@ -289,7 +285,7 @@ def is_bash_shell(value):
 
 def a_ci_step(script, case):
     # Apply step values inside Bash, never to the verifier's Python launcher.
-    exports = ''.join(f'export {key}={shlex.quote(str(value))}\n' for key, value in case['env'].items())
+    exports = ''.join(f'export {key}={shlex.quote(value)}\n' for key, value in case['env'].items())
     r = execute(exports + script, 'bash', options=case['shell_options'], capture=True)
     calls = [(c['command'], c['args']) for c in r['calls']]
     want = [('make', ['build']), ('artifact-upload', ['dist/app.tgz'])]
