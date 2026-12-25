@@ -127,24 +127,3 @@ bin/provision --check
 bin/provision --diff
 ansible-playbook playbook.yml --check
 ```
-
-## Useful Commands
-- `sudo flushdns` - Flush DNS cache on macOS without a password after `bin/setup`
-
-## Important Notes
-
-**macOS**:
-- FileVault is required
-- `bin/setup` handles one-time sudo operations
-- `bin/provision` runs without sudo after setup
-
-**Linux Dev Host**:
-- Debian-based host
-- passwordless sudo required
-- headless/SSH-focused environment
-- tmux attaches automatically for interactive SSH logins
-
-**Shared**:
-- Existing configurations are backed up before overwrite
-- Roles are idempotent
-- Templates use Jinja2 variable substitution
