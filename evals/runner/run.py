@@ -225,9 +225,9 @@ def prepare_tasks(output, source, variants, host):
                 raise ValueError('Task agent settings may contain only timeout_sec')
             agent.update(user='worker', timeout_sec=min(agent.get('timeout_sec', 180), 900))
             verifier = config.setdefault('verifier', {})
-            if set(verifier) - {'timeout_sec'}:
-                raise ValueError('Task verifier settings may contain only timeout_sec')
-            verifier.update(environment_mode='separate', user='root', network_mode='no-network',
+            if set(verifier) - {'timeout_sec', 'user'} or verifier.get('user', 'worker') != 'worker':
+                raise ValueError('Task verifier must run as worker')
+            verifier.update(environment_mode='separate', user='worker', network_mode='no-network',
                             environment={'network_mode': 'no-network'},
                             timeout_sec=min(verifier.get('timeout_sec', 60), 120))
             config_file.write_text(toml.dumps(config))
@@ -251,6 +251,17 @@ def check_image_proof(trial, expected, sidecar):
         if proof.get("policy") != policy:
             raise ValueError(f"Image proof has the wrong Harbor network policy: {path}")
         containers.append(container)
+        # Archived runs used the same image and a firewall sidecar for both roles.
+        if role == 'verifier' and expected['verifier'] != expected['candidate']:
+            if proof.get('network') != 'none' or proof.get('user') != 'worker':
+                raise ValueError('Verifier isolation missing')
+            if 'command' in expected:
+                worker = proof.get('command', {})
+                if (worker.get('image') != expected['command'] or worker.get('network') != 'none'
+                        or worker.get('user') != 'worker' or not re.fullmatch('[0-9a-f]{64}', worker.get('container', ''))):
+                    raise ValueError('Command isolation missing')
+                containers.append(worker['container'])
+            continue
         sidecar_container = proof.get("sidecar_container")
         if (not is_image_id(sidecar) or proof.get("sidecar_image") != sidecar
                 or not isinstance(sidecar_container, str)
@@ -445,8 +456,14 @@ def audit(output):
             config = tomllib.loads(task.read_text())
             candidate = config["environment"].get("docker_image")
             verifier = config["verifier"]["environment"].get("docker_image", candidate)
-            if (expected != {"candidate": candidate, "verifier": verifier}
-                    or not all(is_image_id(value) for value in expected.values())):
+            configured = {'candidate': candidate, 'verifier': verifier}
+            if verifier != candidate:
+                compose = json.loads((task.parent / 'tests/docker-compose.yaml').read_text())
+                if (task.parent / 'tests/worker/serve.py').is_file():
+                    configured['command'] = expected.get('command')
+                if compose != verifier_compose(configured) or config['verifier']['user'] != 'worker':
+                    raise ValueError('Verifier isolation changed')
+            if (expected != configured or not all(is_image_id(value) for value in expected.values())):
                 raise ValueError(f"Task configuration does not match prebuilt image pins: {task}")
     elif version == 1 and "image_pins" not in manifest:
         pins = None
@@ -489,8 +506,8 @@ def audit(output):
     if pins is None:
         print("Historical run: actual task and verifier image IDs were not verified")
     else:
-        print("Verified pinned candidate and verifier image IDs for every trial")
-        print("Verified pinned egress sidecar image IDs and namespaces for both roles")
+        print('Verified trial image receipts against the pinned images')
+        print('Verified candidate sidecar links and verifier network records')
     print("Verified receipts, inputs, recorded native results, and summary; no Docker or model calls")
 
 
@@ -553,6 +570,25 @@ def prebuild(output, log, *, case, roles):
         raise
 
 
+def verifier_compose(images):
+    isolated = {'network_mode': 'none', 'user': 'worker', 'cap_drop': ['ALL'],
+                'security_opt': ['no-new-privileges:true'], 'pids_limit': 128, 'pull_policy': 'never'}
+    grader = {**isolated, 'image': images['verifier']}
+    compose = {'services': {'main': grader}}
+    if 'command' in images:
+        # Only the Unix socket crosses this boundary. The worker gets no Harbor mounts.
+        compose['volumes'] = {'exchange': {'driver_opts': {
+            'type': 'tmpfs', 'device': 'tmpfs', 'o': 'uid=1001,gid=1001,mode=0700,size=1m'}}}
+        grader.update(volumes=['exchange:/exchange:ro'],
+                      depends_on={'command': {'condition': 'service_healthy'}})
+        compose['services']['command'] = {
+            **isolated, 'image': images['command'], 'init': True, 'volumes': ['exchange:/exchange'],
+            'read_only': True, 'tmpfs': ['/tmp:size=64m,mode=1777'], 'mem_limit': '256m', 'cpus': 1,
+            'healthcheck': {'test': ['CMD', 'test', '-S', '/exchange/execute.sock'],
+                            'interval': '1s', 'timeout': '2s', 'retries': 10}}
+    return compose
+
+
 def build_task_images(output, manifest, env):
     (output / "image-builds").mkdir()
     pins = {}
@@ -563,20 +599,36 @@ def build_task_images(output, manifest, env):
         context = output / "tasks" / build_condition / case / "environment"
         tag = f'nmb-eval-task:{manifest["owner"]}-{index}'
         log_path = f"image-builds/{case}-candidate.log"
-        with prebuild(output, log_path, case=case, roles=list(IMAGE_POLICIES)):
+        tests = context.parent / 'tests'
+        sources = {'verifier': tests}
+        if (tests / 'worker/serve.py').is_file():
+            sources['command'] = tests / 'worker'
+        with prebuild(output, log_path, case=case, roles=['candidate', *sources]):
             if image_id(manifest["runtime_tag"], env) != manifest["runtime_image"]:
                 raise ValueError("Frozen runtime image changed before task build")
             with (output / log_path).open("w") as log:
                 subprocess.run(["docker", "build", "-t", tag, str(context)], env=env,
                                stdout=log, stderr=subprocess.STDOUT, check=True, timeout=IMAGE_BUILD_TIMEOUT)
-            image = image_id(tag, env)
-        pins[case] = {role: image for role in IMAGE_POLICIES}
+            images = {'candidate': image_id(tag, env)}
+            for role, source in sources.items():
+                dockerfile = output / 'inputs/infrastructure/evals/runner' / f'{role}.Dockerfile'
+                with (output / log_path).open('a') as log:
+                    subprocess.run(['docker', 'build', '-f', str(dockerfile), '--build-arg',
+                                    'TASK_IMAGE=' + tag, '-t', tag + '-' + role, str(source)],
+                                   env=env, stdout=log, stderr=subprocess.STDOUT, check=True,
+                                   timeout=IMAGE_BUILD_TIMEOUT)
+                if image_id(tag, env) != images['candidate']:
+                    raise ValueError(f'Task image changed during {role} build')
+                images[role] = image_id(tag + '-' + role, env)
+            pins[case] = images
     for case, images in pins.items():
         for condition in conditions:
             config_file = output / "tasks" / condition / case / "task.toml"
             config = tomllib.loads(config_file.read_text())
-            config["environment"]["docker_image"] = images["candidate"]
+            config['environment']['docker_image'] = images['candidate']
+            config['verifier']['environment']['docker_image'] = images['verifier']
             config_file.write_text(toml.dumps(config))
+            save(config_file.parent / 'tests/docker-compose.yaml', verifier_compose(images))
     manifest["image_pins"] = pins
     manifest["task_hashes"] = hashes(output / "tasks")
     save(output / "manifest.json", manifest)
@@ -722,6 +774,12 @@ def stop_trial_containers(job, env):
             subprocess.run(['docker', 'rm', '-f', *ids], env=env, check=True, timeout=30)
         if subprocess.check_output(query, env=env, timeout=15, text=True).strip():
             raise ValueError('Recorded Compose project still has containers: ' + project)
+        volumes = subprocess.check_output([
+            'docker', 'volume', 'ls', '-q', '--filter', 'label=com.docker.compose.project=' + project,
+            '--filter', 'label=com.docker.compose.volume=exchange'], env=env, timeout=15, text=True).split()
+        exchange = project + '_exchange'
+        if exchange in volumes:
+            subprocess.run(['docker', 'volume', 'rm', exchange], env=env, check=True, timeout=30)
 
 
 def execute(output, manifest, *, build=True):

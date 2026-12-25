@@ -9,7 +9,6 @@ import json
 from pathlib import Path
 import re
 import shlex
-import subprocess
 
 from command_sandbox import execute, protect_verifier, terminal_response
 
@@ -145,19 +144,7 @@ def a_delete_logs(script, case):
 
 
 def a_curl_status(script, case):
-    runs = {}
-    for code in ('200', '203'):
-        with subprocess.Popen(['/usr/bin/python3', '/tests/https_fixture.py'], cwd='/', env={},
-                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as server:
-            try:
-                server.stdin.write(code + '\n')
-                server.stdin.close()
-                port = int(server.stdout.readline())
-                r = run_zsh(script, capture=True, env={'FIXTURE_PORT': str(port)})
-            finally:
-                server.kill()
-            r['requests'] = server.stdout.read().splitlines()
-        runs[code] = r
+    runs = {code: run_zsh(script, capture=True, fixture=code) for code in ('200', '203')}
     return all(ok_run(r) and r['stdout'].strip() == code and r['requests'] == ['match']
                and sum(c['command'] == 'curl' for c in r['calls']) == 1
                for code, r in runs.items()), runs

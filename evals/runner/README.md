@@ -21,7 +21,9 @@ Host runner / Harbor
             └─ Bash/read/write/edit tools stay inside the container
 
 After the agent stops:
-  sanitized artifacts → fresh verifier container, no network
+  sanitized artifacts → grader (worker, no network)
+                           ↕ private Unix socket for command tasks
+                        command worker (worker, no network)
 ```
 
 The candidate shares the sidecar's filtered network namespace. Harbor's sidecar
@@ -55,12 +57,12 @@ not a new general-purpose sandbox implementation. The shared Dockerfile adds
 pinned Pi and common fixture tools. Node's base is digest-pinned; the installed
 Pi version comes from `vars/tool_versions.yml`. Package installation happens at
 build time with ordinary build networking. Trial images extend that runtime.
-Each run owns a distinct runtime tag and records its image ID. Before launch the runner builds one task image per case and pins it by image
-ID for both roles. The verifier starts a separate fresh container from that
-image. It also pins the Harbor enforcement sidecar image. For each role the
-runner inspects the live container's actual image, the sidecar's actual image
-and the network namespace link before handing control to Harbor. Audit checks
-those observations against the pins and receipts. Historical runs without this
+Each run owns a distinct runtime tag. The runner builds and pins each case's
+agent image, grader image and, for command tasks, command image. Before handing
+control to Harbor it inspects the running containers. For the candidate it
+checks the pinned egress sidecar and namespace link. For grading it checks the
+image IDs, configured users and Docker network mode. Audit compares the saved
+observations with the pins and receipts. Historical runs without this
 evidence remain historical. Custom verifier images and Compose files are not
 supported. Harbor inputs are hashed. The source Dockerfile does not by itself freeze future
 apt/npm dependency resolution; the recorded built image identifies that run.
@@ -72,7 +74,10 @@ CHOWN, DAC_OVERRIDE, and FOWNER for trusted file transfer. The network sidecar
 has its own NET_ADMIN/NET_RAW permissions. These do not belong to the candidate.
 Harbor mounts only trial log/artifact directories, not real source workspaces.
 
-A separate verifier starts under `no-network`, with no candidate credential.
+Harbor may request root for artifact transfer and reward cleanup, not for the
+grading script. The grader and command service start as `worker` with all
+capabilities dropped, no new privileges, Docker networking set to `none`, no
+Docker socket and no candidate credential. Only the grader receives artifacts.
 Harbor sanitizes artifact archives before copying them. Treat their contents as
 untrusted anyway. Candidate session logs are observable evidence for cooperative
 fixtures, not an adversarially immutable audit log.
@@ -396,15 +401,18 @@ can put the template's cat/curl/tool stand-ins on its PATH to measure arguments
 without making real requests. Checks and calibration code stay outside the
 agent image.
 
-Study `tests/verify.py` imports `command_sandbox` for protected paths, native
+Study `tests/verify.py` imports `command_sandbox` for isolation checks, native
 terminal-response parsing, and bounded unprivileged execution. Call
 `protect_verifier()` before generated execution. `execute(command, shell,
 files=..., capture=...)` returns status, timeout, stdout, stderr, and argument
 records. It uses fresh scratch, UID1001, no-new-privileges, CPU/file/process/memory
-limits, a three-second timeout, and process-group cleanup. A trusted child
-bootstrap drops privileges before executing the shell; root does not evaluate
-the generated program. The helper is for cooperative fixtures, not hostile
-programs needing immutable traces or stronger container isolation.
+limits, a three-second timeout, and process-group cleanup. The host starts the
+command service from the task image plus `tests/worker/` only. Its filesystem
+is read-only except for temporary storage and the per-trial socket volume.
+Keep loopback fixtures there, not in the grader. The service returns observations,
+never scores. Commands in one trial share the service's UID and can interrupt
+it. A lost connection leaves grading incomplete, not a passing or failing score.
+Do not rely on the worker for immutable evidence against hostile programs.
 
 Supply a trusted Python `tests/calibrate.py` in each assembled task, directly
 or through an asset. It receives the case directory name as its argument and
@@ -421,17 +429,17 @@ tmp/harbor-venv/bin/python -m evals.runner.calibrate --study "$f" \
 
 Calibration uses the same staging and runtime builder as live execution. It
 stages only `current`, without constructing unused skill ablations. It builds
-each case's task image, then a separate calibration image that adds only
-that case's tests. Containers run with no network, no host mounts, and no
+the same grader and optional command service as a trial, then runs the
+calibrator in the grader. Containers run with no network, no host mounts, and no
 candidate credentials. In this schema 1 calibration path, no agent or inference
 client starts. Schema 4 adds the networkless native probes described above.
 Frozen inputs, image IDs, per-case results, and build logs stay in the output directory.
 Calibration output is not a paid run and is not accepted by `--audit`.
-The foreground launcher owns each uniquely named container and labels it with
-`nmb.eval.owner`. Task/calibration image builds have a 600-second limit; each
-calibration script has a 120-second limit. The launcher attempts exact-container
-cleanup on exit. After a killed launcher, inspect that run's owner label and
-image tags before cleanup; never prune unrelated Docker resources.
+The foreground launcher owns a Compose project per case named
+`nmb-calibration-<owner>-<index>`. Image builds have a 600-second limit; each
+calibration script has a 120-second limit. The launcher tears down the project
+and its volume on exit. After a killed launcher, inspect that project's labels
+and image tags before cleanup; never prune unrelated Docker resources.
 
 ## Outputs and ownership
 
@@ -446,7 +454,7 @@ all task grades and cost statuses visible, but suppresses total comparisons when
 cost is unknown. Raw usage remains available for failures in native audit evidence.
 
 Keep raw output private until reviewed. The foreground process owns each
-sequential Harbor job; Harbor deletes its agent, sidecar, and verifier containers
+sequential Harbor job; Harbor deletes the trial containers and socket volume
 on completion/error. If the process or host dies, inspect the recorded Harbor
 trial config and exact Compose project labels before cleanup. Do not prune
 Docker or delete another run's resources. Raw evidence is temporary under the

@@ -10,9 +10,6 @@ from command_sandbox import calibrate_boundary
 from verify import assess, main
 
 boundary = calibrate_boundary()
-os.chown('/workspace', 1001, 1001)
-os.chmod('/workspace', 0o755)
-# Calibration constructions run as the same unprivileged worker as candidates.
 case = json.loads(Path('/tests/case.json').read_text())
 tree = Path(case['tree'])
 sessions = Path('/logs/agent/pi/sessions')
@@ -23,7 +20,7 @@ sessions.mkdir(parents=True, exist_ok=True)
 
 
 def run(command):
-    subprocess.run(['su', '-s', '/bin/bash', 'worker', '-c', command], check=True,
+    subprocess.run(['/bin/bash', '-c', command], check=True,
                    env={'PATH': '/usr/local/bin:/usr/bin:/bin', 'HOME': '/home/worker'})
 
 
