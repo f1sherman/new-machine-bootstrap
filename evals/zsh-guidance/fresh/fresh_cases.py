@@ -36,13 +36,13 @@ def check_array(script, values, **kwargs):
     # Observe arrays before the next command, while function and subshell locals exist.
     expected = r"$'\0'".join(map(shlex.quote, values))
     probe = r'''
-exec 3>&2
+exec {_array_probe_fd}>&2
 TRAPDEBUG() {
     local _probe
     for _probe in ${(k)parameters}; do
         [[ ${parameters[$_probe]} == array* ]] || continue
         if [[ "${(pj:\0:P)_probe}" == EXPECTED ]]; then
-            builtin printf '\0array-match\0' >&3
+            builtin printf '\0array-match\0' >&$_array_probe_fd
             unfunction TRAPDEBUG
             break
         fi
