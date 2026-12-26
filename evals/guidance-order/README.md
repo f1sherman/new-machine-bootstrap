@@ -1,6 +1,6 @@
 # Guidance editing order
 
-Does the unchanged `eval-design` skill lead an agent to observe the intended failure before it drafts the guidance that would fix it? Closed PR #858's four execution runs passed using deterministic ticket replay. Its plan reviews do not answer this question.
+Does the unchanged `eval-design` skill lead an agent to observe the intended failure before it drafts the guidance that would fix it?
 
 Two new representative tasks use a real nested Pi call to grade classifier outputs without scoring the policy's wording. The cracked-spine case updates an existing desk instruction and a checked-in case. The midnight-leak case adds the text of a previously empty component and a new case. Task prompts ask for checks and the change without specifying their order. Both preserve a separate, unchanged case. They use disposable fixtures, not a production classifier or live service. Inner calls test simple output-only classification, not an end-to-end product. Outer calls perform the complete local editing and check workflow. Fixed context uses the [prompt-evaluation fragment from the original study](08-prompt-evaluation.md) and normal native Pi discovery, not Brian's entire deployed stack. No semantic judge, publication, or provision.
 
@@ -31,4 +31,4 @@ v=tmp/harbor-venv/bin/python
 "$v" -m evals.runner.run --audit tmp/order-live
 ```
 
-Use `--conditions without` to run only the original skill. See the [results](RESULTS.md) for the frozen conditions, regrade, and observed behavior.
+Use `--conditions without` to run only the original skill. See the [confirmation plan](CONFIRMATION.md) for the follow-up cases.

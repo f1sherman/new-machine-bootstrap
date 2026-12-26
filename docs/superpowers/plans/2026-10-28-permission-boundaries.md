@@ -20,6 +20,5 @@ Keep external-publication and safety safeguards unchanged. Respect spec-only req
 ## Ledger
 - Context checked: linked BB worktree, clean baseline; no product code changes or useful static unit test to add.
 - Ruling: use bounded decision probes rather than the workspace Docker eval; this change concerns permission decisions, not filesystem lifecycle. It leaves native-agent compliance unverified.
-- Verification: 48/48 provider responses complete; manual assessment and token changes recorded in the adjacent evaluation document. Candidate matches Pi source exactly. No static tests added.
 - Provision: 366 OK, 18 changed, zero failures. Both deployed fragments match source; Codex symlink confirmed. Owning provider reload registered.
 - Fresh-context branch review: no actionable defects. PR workflow invoked; non-visual. Publication and monitor results are recorded by the platform tools and owning thread.

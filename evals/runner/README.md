@@ -1,8 +1,7 @@
 # Shared native-agent runner
 
 Read [the eval rules](../README.md) before adding or migrating an eval.
-Read the [verification report and limits](../runner-smoke/RESULTS.md#limits) before a
-paid run. Follow `eval-design` for model roles. Pass the exact candidate model
+Review the [smoke test's scope](../runner-smoke/README.md) before a paid run. Follow `eval-design` for model roles. Pass the exact candidate model
 and effort explicitly. Schema 1 does not check effort by role. The maintained
 suite freezes candidate and auxiliary roles and checks their native records.
 
@@ -428,9 +427,7 @@ timeout. Use all three conditions for a candidate comparison and
 `--conditions current` for a fixed judge. Native Pi's tool
 contract and built-in prompt stay fixed. A narrow adapter correction for Harbor
 0.26.0 aborts an excess turn at `turn_start`, not a completed final answer at
-`turn_end`; the injected budget instruction is unchanged. The
-[verification report](../runner-smoke/RESULTS.md#earlier-component-diagnostics)
-separates live final-answer evidence from offline startup and skill checks.
+`turn_end`; the injected budget instruction is unchanged.
 
 Set `pi_mode = "rpc"` in the study when a native extension requires RPC
 mode. The runner sends one `prompt` command and waits for Pi's `agent_settled`

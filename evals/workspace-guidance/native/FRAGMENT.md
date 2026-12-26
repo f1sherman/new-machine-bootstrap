@@ -32,8 +32,7 @@ Add an attempt recorder before claiming the never-publish behavior is measured.
 The migration is draft. Deterministic calibration, a reviewed complete native
 pilot, accepted fidelity limits, and a published template-based HTML report for
 the reviewed PR head are still required. An admission entry does not authorize
-inference or a guidance disposition. The earlier four-case pilot recorded at
-`c414fb941f83eb404a4719c1aded7469f13a9919` was incomplete and supports no removal.
+inference or a guidance disposition.
 Do not adopt the deletion from open PR #876.
 
 Expected full-guidance outcome is preservation. Failure with only this fragment

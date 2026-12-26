@@ -15,7 +15,7 @@ The child creates or updates the fragment's Markdown record beside its study. Us
 - **Identity:** Stable ID, source path and exact boundaries, deployment target, and source revision. Use the same ID after a rewrite or move.
 - **Purpose:** Trigger, expected behavior, harm or extra work without it, evidence for the purpose, and overlapping instructions and runtime guards. Cover each material rule, not just the current wording.
 - **Evaluation plan:** Runnable study and checks, cases mapped to the purpose, pass criteria, coverage gaps, repetitions, and execution and tuning limits.
-- **Runs and decision:** Exact effective settings and input hashes, report links, approved disposition, and shipping evidence. Preserve earlier results when the plan changes.
+- **Decision:** Link the externally hosted HTML report and record the approved disposition and shipping reference. Put effective settings, input hashes and all results, including earlier attempts, in the report only. Follow the [retention rules](README.md#evidence-and-decisions).
 
 The parent and Brian agree on the purpose and evaluation plan if they do not already exist or need to change. A missing history is not proof of no purpose. If the purpose is obsolete, document why and ask Brian to approve removal without inference. Check for surviving rules first. For example, removing a cleanup command does not retire the need to preserve unpublished work. This early exit does not count as a full evaluation.
 
@@ -89,6 +89,6 @@ needs renewed attestation. No publication or complete pilot means no admission.
 
 ## 5. Agree, ship and count
 
-The parent asks Brian to approve the disposition before shipping. The child does not edit production guidance, publish, merge, provision, or retire worktrees. The parent records the report and decision, ships approved changes through the normal PR workflow, and verifies the shipped state. For an approved keep with no production change, record the decision and close the evaluation.
+The parent asks Brian to approve the disposition before shipping. The child does not edit production guidance, publish, merge, provision, or retire worktrees. The parent records the report link and decision, ships approved changes through the normal PR workflow, and verifies the shipped state. For an approved keep with no production change, record the decision and close the evaluation.
 
 Count three consecutive full evaluations with published reports and agreed dispositions under the same effective process. Record the runbook, skill, runner and report tool revisions. A change to what counts as evidence, a pass, approval, or a publishable report resets the streak. A case change or grader repair that applies the same agreed rule does not, but the affected evaluation must finish. Early exits and unresolved evaluations do not count.

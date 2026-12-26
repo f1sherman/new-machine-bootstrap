@@ -1,7 +1,7 @@
 # Guidance evals
 
 Use the [shared runner](runner/README.md) for new fragment evals and migrations.
-Legacy runners remain historical evidence until migrated. They do not meet the
+Legacy runners remain available for historical studies until migrated. They do not meet the
 new execution contract merely because they already use Docker or Harbor.
 For a new or existing guidance fragment, follow the
 [guidance evaluation runbook](fragment-reassessment.md). It defines the purpose
@@ -184,18 +184,19 @@ Read every candidate's tools, results, and final reply before publishing a
 conclusion. Keep raw transcripts, usage, frozen inputs, native results, and
 receipts under the ignored output directory. Use `--audit` to check the saved
 run without Docker or inference. It verifies evidence; it is not regrading.
-Review raw material for secrets and private content before publication. Check
-in a concise, reviewed results record with input hashes and remaining limits.
-Raw evidence is temporary, not a permanent archive. Keep it in the ignored
-`tmp/` directory through review and any needed regrading. It need not be copied
-or retained when the worktree is retired. A later rerun is a new sample, not a
-replay of the original trial. Record any exception that requires retention.
+Review raw material for secrets and private content before publication. Keep
+run artifacts private under ignored `tmp/` through review and any regrading.
+A later rerun is a new sample, not a replay of the original trial.
+
+Commit runnable inputs, fixtures, grading rules, templates and tools. Keep
+results out of Git, including summaries in READMEs, plans and decision notes.
+Retain only the externally hosted HTML report long term. Include input hashes,
+reviewed observations, original and corrected scores, and limits in that report.
 
 Use the `eval-design` skill's [HTML report template](../roles/common/files/config/skills/common/eval-design/report-template.html)
 for every study report. Publish the reviewed HTML through the approved static
 report publisher and verify that the page renders before linking it for the
-current PR head. Keep a durable Markdown companion if the PR workflow requires
-one. Do not substitute Markdown for the HTML report.
+current PR head. Do not substitute Markdown for the HTML report.
 
 Report behavior by case and condition. Compare tokens only for matched trials
 that both succeeded. Keep failure usage in raw audit artifacts, not savings

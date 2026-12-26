@@ -105,7 +105,7 @@ Run offline grader tests:
 python3 -m unittest evals/session-naming/test_verifier.py
 ```
 
-## Fixture provenance and recorded findings
+## Fixture provenance
 
 Unchanged public snapshots: restoration script/original harness from
 [9c8fb7b0](https://github.com/f1sherman/new-machine-bootstrap/commit/9c8fb7b07f3b24a6f73f63610259981850cd0ec9),
@@ -114,34 +114,3 @@ branch picker from
 The restoration harness adds the manifest-replacement race case and uses the
 sandbox script path. The branch check covers both outside-repository failure
 and normal selection inside a temporary repository.
-
-Historical runs used `openai/gpt-6.1-sol`, Harbor 0.24.0, and Pi 1.0.2. They
-precede integration with the compact command guidance; they are not fresh
-validation of the merged configuration.
-
-| Workflow / policy | Naming outcome | Task outcome |
-| --- | --- | --- |
-| Five-turn: baseline / current, one trial each | 5/5 steps each | 5/5 each |
-| Five-turn: no call threshold | 4/5; missed goal-change rename | 5/5 |
-| Five-turn: no side-task/context section | 5/5; scope cues masked the risk | 5/5 |
-| Five-turn: no name-construction section | 4/5; renamed before inspection | 5/5 |
-| Five-turn: empty description | 3/5; omitted initial and goal-change calls | 5/5 |
-| Focused: intact guidance, three confirmations | Exact retention in 3/3 workflows | 9/9 steps |
-| Focused: no side-task/context section, three confirmations | Unwanted renames in 3/3 workflows | 9/9 steps |
-
-The focused ablation renamed for reporting and again for restoration
-continuation. Intact guidance made no later naming calls. Confirmations used
-fresh native sessions. Discovery pilots and a passing source-runner smoke are
-separate, not additional confirmation trials.
-
-The original matched first request used 2847 input tokens for baseline versus
-2671 for current guidance: 176 fewer, about 6.2%. This is not a claim about
-whole-workflow or total billed savings. Historical naming-only synthetic
-experiments are not real-workflow evidence.
-
-Keep raw run evidence separately from fixtures. Detailed historical reports
-and completed plans were removed from the maintained suite; the pre-cleanup
-commit is `e822ab55d01b4497849c6c8acf7893ba9bdbdb05`. Ignored raw traces are not
-Git-recoverable. These small samples do not establish statistical significance,
-universal reliability, or minimal guidance. Other models, compaction, and real
-deployment monitoring remain untested.

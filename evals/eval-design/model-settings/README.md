@@ -2,7 +2,7 @@
 
 The baseline skill tells agents to use the latest Sol at medium for candidates and at extra high for reviewers. That can make a study measure a different reviewer than the one Brian uses. For interactive coding, use the active Pi defaults, such as Sol 6.2 at medium. For semantic review, use the effective settings of the reviewer agent, including any inheritance or overrides.
 
-This diagnostic checks the settings the agent saves for both jobs. It does not check the quality of either downstream job. See the [case-by-case results](RESULTS.md).
+This diagnostic checks the settings the agent saves for both jobs. It does not check the quality of either downstream job.
 
 ## Plan
 

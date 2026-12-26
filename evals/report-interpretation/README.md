@@ -98,11 +98,6 @@ ratings and reasons, compare native token counts only for matched successful
 reports and record missing comparisons. If the revision still produces a
 score dump, isolate that failure before proposing a separate guidance study.
 
-## Runs and decision
-
-The [development record](RESULTS.md) explains why the revised wording remains
-an eval fixture only. No new skill instruction was adopted.
-
 ## Reproduce
 
 Use the [runner environment](../runner/README.md#install) and this study's Git

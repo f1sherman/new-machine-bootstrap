@@ -21,10 +21,6 @@ Preserve work-selection, verification, isolation, and publication rules. Change 
 
 Brian approved the category contract and requested that this existing PR adopt it. Copy the accepted wording without changing its behavior. Verify exact equality with the accepted source, inspect the full branch diff, obtain independent review, and update the PR title and description. The PR itself uses `time-saved` for the expected reduction in review effort. Do not merge or provision documentation-only changes.
 
-The accepted wording already completed a matched excerpt diagnostic outside this repository. Its three unique conditions were the previous benefit guidance, the category contract added, and an empty-policy control. Removing the category contract gives the baseline exactly, so it also served as the leave-one-component-out ablation. All three trials completed once with the same model and historical drafting task. The full candidate selected one allowed primary category and explained a concrete risk. The baseline provided a concrete benefit without a category. Reported total tokens were 3857 for the baseline, 5912 for the full candidate, and 4050 for the empty control. The full candidate used 2055 more total tokens and 39 fewer output tokens than baseline. These harness totals include turn and output-file handling, not isolated policy-token costs.
-
-This update reuses that evidence for identical wording. It does not claim a new NMB-specific trial, a full production workflow test, or measured time savings. The other primary categories, additional-label behavior, and no-fit branch remain unverified. Keep those safeguards. Keep private source inputs outside this public repository.
-
 ## Throughput checkpoint
 
 A short repository-local contract is sufficient. Shared-skill rewrites and heading-presence tests would add maintenance without demonstrating a user benefit.

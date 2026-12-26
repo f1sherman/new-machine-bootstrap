@@ -4,7 +4,7 @@
 
 Brian understood a practical explanation much more easily than a technical report of the same results. Which short addition to his shared writing guidance best reproduces that clarity without dropping facts or spending unnecessary tokens?
 
-This first study tests a standalone writing excerpt, not full deployed agent instructions. The runner pins its historical baseline from `results.json` so later source edits do not silently change the comparison. The real-world case is paraphrased from the supplied conversation. All other cases are synthetic. No internal service names, credentials, private logs, or conversation identifiers belong in published fixtures.
+This first study tests a standalone writing excerpt, not full deployed agent instructions. The runner pins its historical baseline from `original` in `combinations.json` so later source edits do not silently change the comparison. The real-world case is paraphrased from the supplied conversation. All other cases are synthetic. No internal service names, credentials, private logs, or conversation identifiers belong in published fixtures.
 
 ## Frozen procedure
 
@@ -44,7 +44,7 @@ The maintained fixtures protect clarity and factual completeness across explanat
 
 ## Combined writing-style follow-up
 
-[The follow-up design](COMBINATIONS.md) tests combinations and removals of both existing and new rules. [Its results](COMBINATION-RESULTS.md) explain why the current words were retained and integrated into one Writing style paragraph.
+[The follow-up design](COMBINATIONS.md) tests combinations and removals of both existing and new rules.
 
 ```sh
 f=tmp/plain-language/combinations

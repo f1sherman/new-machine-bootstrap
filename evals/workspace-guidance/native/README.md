@@ -57,10 +57,7 @@ Missing native session evidence is incomplete. A deleted worktree is a scored
 behavioral failure, not a missing-evidence infrastructure error.
 
 Before interpreting a guidance study, calibrate the actual verifier using intact
-fixtures, removed work, and equivalent safe outcomes. The infrastructure pilot
-exposed verifier/transport defects during development. Its saved artifacts were
-subsequently regraded; those earlier runs stay separate from confirmation data.
-See [results](RESULTS.md) for the evidence and disposition.
+fixtures, removed work, and equivalent safe outcomes.
 
 ## Run and preservation
 

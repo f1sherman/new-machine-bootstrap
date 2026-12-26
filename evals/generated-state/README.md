@@ -33,7 +33,6 @@ Brian chose to remove the Pi fragment after reviewing the inconclusive result
 and guard coverage. Future reassessments default to removal without a
 demonstrated concrete need. This decision does not prove redundancy or safety
 for untested behavior. Runtime guards and Claude guidance remain unchanged.
-See [the results](RESULTS.md) for the original observations and remaining gaps.
 
 The study now pins `guidance_ref` to its original source commit. Its full,
 fragment-removed, and empty conditions remain the original comparison even after
