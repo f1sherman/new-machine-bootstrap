@@ -24,7 +24,7 @@ tool_versions:
     # renovate: git-ref=sorin-ionescu/prezto branch=master
     prezto: a7c61670c3492358bfe1dd793cb891987bbb4f49
     # renovate: git-ref=f1sherman/dotvim branch=main
-    dotvim: 72d73138dd1f7640d27de6e59ac05967ac4b386c
+    dotvim: 5113bb3b4156d4ce5e785676066215e420e92034
     # renovate: git-ref=powerline/fonts branch=master
     powerline_fonts: a029626780dd4af32f15a3e708a5b00528c22f1d
     # renovate: git-ref=tmux-plugins/tmux-resurrect branch=master
