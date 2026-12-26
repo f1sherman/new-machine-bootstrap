@@ -47,14 +47,3 @@ This repository bootstraps macOS machines and Linux development hosts using Ansi
 ## Configuration Patterns
 - Custom scripts are placed in `~/.local/bin/`
 - API keys are stored in `~/.config/api-keys/` with `0600` permissions
-
-## Code Style
-- Ruby: Standard Ruby conventions, minimal comments
-- Shell scripts: Executable, clear variable names
-- Ansible: YAML with proper indentation and descriptive task names
-- Templates: Use Ansible variables for paths and user info
-- User input: In Ruby scripts, use `Readline.readline` instead of raw `$stdin.gets`
-
-## Platform Detection
-- **macOS**: `ansible_os_family == "Darwin"`
-- **Linux dev host**: `ansible_os_family == "Debian"`
