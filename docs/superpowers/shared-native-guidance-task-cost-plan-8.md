@@ -7,9 +7,6 @@ prevents final cost accounting. This avoids discarding useful task evidence or
 rerunning a paid task only to obtain naming usage. It does not turn unknown
 usage into a cheaper result.
 
-This is a fresh, separate infrastructure plan. Stage 6 and stage 7 remain
-unchanged, including their original grades, receipts, reports and unstarted
-rows. Stage 7 lacks proven cancellation attribution and is not reclassified.
 No fragment efficacy, admission, disposition, streak progress or savings claim
 follows from this work.
 
@@ -76,26 +73,9 @@ Return source, manifest, calibration, roles, matrix, image IDs and limits to the
 parent. The parent owns live inference approval and publication. This plan is
 not approval, and no approval receipt or provider run is installed by preparing it.
 
-## Offline stage-8 setup failure
-
-The first offline calibration from `12623e6c` preserved its failure under
-`tmp/shared-native-stage-8/` and `tmp/shared-native-calibration-8/`. No native
-task trial or provider request started. Its real native observer ran just before
-the hook's handler; collection had incorrectly required observer-after-hook
-ordering. The corrected check accepts either extension registration order within
-the same recorded child lifetime. Independent event type, process/session,
-pre-deadline abort and all other checks still apply. Synthetic coverage now
-includes both orders and rejection of observations before child startup.
-This is a new unstarted plan, not a retry of any paid draw.
-
 ## Verification and historical retention
 
 Offline collection/audit/HTML tests cover accepted task grades with unknown cost,
 unchanged scored failures, known main-plus-naming totals counted once, old-plan
 strictness, and rejection of missing, ambiguous or contradictory evidence.
 Both managed-hook suites exercise production name behavior and cancellation.
-Reviewed logs and private reports stay under `tmp/task-cost-contract/`.
-
-Original pilot bytes and private archives stay in place. The parent still owns
-external durable private storage before worktree retirement. No evidence cleanup,
-provisioning, push, PR, deployment, publication or new inference is authorized.

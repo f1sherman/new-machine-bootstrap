@@ -11,14 +11,15 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const [stage, destination, selected] = process.argv.slice(2);
 assert.ok(['development', 'confirmation', 'combined-screen', 'combined-check'].includes(stage));
 const combined = stage.startsWith('combined-');
-const study = combined ? JSON.parse(fs.readFileSync(path.join(here, 'combinations.json'))) : null;
+const combinations = JSON.parse(fs.readFileSync(path.join(here, 'combinations.json')));
+const study = combined ? combinations : null;
 assert.ok(destination, 'Provide a fresh output directory');
 const output = path.resolve(destination);
 assert.ok(!fs.existsSync(output), 'Never overwrite a run');
 fs.mkdirSync(output, {recursive: true});
 const save = (name, data) => fs.writeFileSync(path.join(output, name), JSON.stringify(data, null, 2) + '\n');
 const hash = data => crypto.createHash('sha256').update(data).digest('hex');
-const baseline = study?.original ?? JSON.parse(fs.readFileSync(path.join(here, 'results.json'))).stages.dev.baseline;
+const baseline = combinations.original;
 assert.ok(baseline.startsWith('use ASD-STE100'));
 const components = {
   suggested: ['Use plain English.', 'Explain the practical meaning first.', 'Define technical terms when needed.'],
@@ -56,7 +57,7 @@ const manifest = {
   common: 'You are a helpful assistant. Answer the user request.',
   model: {provider: 'openai-codex', id: 'gpt-6.1-sol', thinking: 'off'},
   piVersion: (await execute('pi', ['--version'])).stdout.trim(),
-  sources: Object.fromEntries(['run.mjs', ...(combined ? ['combinations.json', 'combination-grading.json', 'COMBINATIONS.md'] : ['cases.json', 'README.md'])].map(f => [f, hash(fs.readFileSync(path.join(here, f)))]))
+  sources: Object.fromEntries(['run.mjs', 'combinations.json', ...(combined ? ['combination-grading.json', 'COMBINATIONS.md'] : ['cases.json', 'README.md'])].map(f => [f, hash(fs.readFileSync(path.join(here, f)))]))
 };
 save('manifest.json', manifest);
 const receipts = {manifest: hash(fs.readFileSync(path.join(output, 'manifest.json'))), trials: {}};

@@ -158,12 +158,3 @@ node --test evals/permission-guidance/suite.test.mjs
 The Harbor Python command above needs pinned Harbor and macOS. It checks native transport,
 verifier creation, exact prompt serialization, version propagation, frozen
 command grading, evidence failures, command replay, and exits.
-
-Migration checks on Pi **1.0.2**, without guidance tuning: 216 saved command
-responses (108 per provider) matched exact grading/settings/usage; a fresh
-four-response matrix passed both guided cases and all functional checks; both
-naming workflows passed 8/8 task/naming steps with native continuity. Four earlier
-responses exposed transport/collection errors and remain infrastructure failures.
-These 16 live user turns exclude automatic naming-child requests. They are
-bounded transport checks, not statistical parity or current-version results.
-Historical naming findings remain in the suite README; raw evidence is local.

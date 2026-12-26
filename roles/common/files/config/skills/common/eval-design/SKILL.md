@@ -143,9 +143,10 @@ Check in task inputs, baseline and ablation conditions, grading criteria or
 code, model settings, and the runner with the change they measure. Reuse an
 existing runner when it fits. A report or temporary file is not a runnable suite.
 
-Check in reviewed actual observations, per-case ratings and reasons, source
-hashes, and matched token totals. Preserve failed and incomplete runs as well as
-passes. Verify the observations against actual workflow execution, not advice.
+Keep only the externally hosted HTML report as the long-term results record.
+Include reviewed observations, per-case ratings and reasons, source hashes,
+matched token totals, failures and incomplete runs. Verify observations against
+actual workflow execution. Do not commit results in any format.
 
 Keep detailed traces in temporary private storage during grading and review.
 They may expire afterward; disclose when original runs cannot be regraded.
@@ -156,8 +157,7 @@ artifact. Freeze generated fixtures before model calls and retain safety control
 
 The report is a filled, standalone [HTML report](report-template.html).
 Use that template for every eval, including incomplete runs. The
-[Markdown companion](report-template.md) can guide the sections or provide a
-second record; it does not replace the HTML. Start with the question, tested
+[Markdown outline](report-template.md) can guide drafting. Start with the question, tested
 scope, coverage gaps, and findings. Define shared base cases and settings
 once. Give each variant a stable ID and exact change from its named base.
 Verify that applying the changes reconstructs every frozen input. Identify
@@ -170,7 +170,7 @@ next to its original scores and reasons. Check exact tasks, rules and settings.
 For every PR containing or relying on evals, use the approved static HTML
 publisher. Review the exact bytes for safe disclosure. Publish for the current
 PR head, verify that the URL opens the rendered report, and link it in the PR
-description. Keep a durable Markdown companion if required by the PR workflow.
+description.
 If the publisher normalizes HTML, attest the reviewed source hash, publisher
 receipt, exact PR head, and readable rendered content. Do not require hosted
 bytes to equal source bytes. A changed PR head needs a fresh attestation.

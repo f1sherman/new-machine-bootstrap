@@ -1,8 +1,7 @@
 # Permission and attention: Sol 6.2 reassessment
 
 This study tests whether the two bullets prevent unnecessary interruptions
-without expanding the agent's authority. This page records the frozen design;
-see the [reviewed results](RESULTS.md) for the completed comparison.
+without expanding the agent's authority. This page records the frozen design.
 
 ## Source and comparison
 

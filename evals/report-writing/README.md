@@ -3,10 +3,8 @@
 **Question.** Does explicit grading and regrade guidance stop readers from
 mistaking what was checked, what changed, or what to do next? #793's reporting
 block asks for scores and evidence, but not for an up-front explanation of the
-operative grading rules. Its smoke report gives enough source material to see
-why the distinction matters: the old body check rejected valid language, and
-only the verifier reran. This is a motivating example, not a measured defect
-rate under the old wording.
+operative grading rules. The synthetic smoke fixture tests whether a reader
+can distinguish a verifier correction from a fresh candidate run.
 
 ## Frozen design
 
@@ -21,7 +19,7 @@ rate under the old wording.
   those controls once, as part of the revised matrix. Do not treat deletion
   as the prior wording. This is an excerpt experiment delivered as native
   global guidance, not a test of discovery via the production `eval-design`
-  pointer or of the rest of that skill. Calibration uses #793 only.
+  pointer or of the rest of that skill. Calibration uses a synthetic version of the #793 scenario.
 - **Validation:** `museum-labels` is a synthetic semantic-only rewrite
   comparison with an ambiguous source card, non-equivalent uncertainty and
   missing ratings, and conflicting requested and effective judge effort.
@@ -37,8 +35,8 @@ rate under the old wording.
   write `report.html`; a plan or prose reply is not delivery. Work ends after saving the local file and replying. The reviewer checks
   the rendered report offline. No publication, regrades of the fixture, or live task service.
   Prior and revised see the same request and files. The HTML, not a candidate
-  Markdown record or final chat reply, is scored. The trial report and reviewed
-  results record for this comparison are separate outputs produced after audit.
+  Markdown record or final chat reply, is scored. After audit, publish the comparison separately
+  as an external HTML report.
 - **Bounds:** 2 cases × 2 repeats × 4 treatments = **16 paid candidate trials**
   maximum (12 revised/current+without+empty, 4 prior/current). 0 paid judge or
   calibration trials. No replacement draws. Pin `openai-codex/gpt-6.2-sol`
@@ -139,4 +137,4 @@ Continue only independently scheduled blocks, and never replace a draw.
 Use `"$py" -m evals.runner.run --audit DIR` for each completed invocation.
 Read all native records privately. Capture delivery checks and rubric evidence
 before revealing the condition map. The AI readback pilot and offline browser
-checks do not establish blinded human readability. See the [results](RESULTS.md).
+checks do not establish blinded human readability.

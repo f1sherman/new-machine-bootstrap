@@ -11,7 +11,7 @@ const baselineCommit = baseline.commit;
 const historical = baseline.text;
 const source = fs.readFileSync(new URL(skillPath, root), 'utf8');
 const body = source.replace(/^---\n[\s\S]*?\n---\n/, '').trim();
-const section = body.split('## 6. Keep runnable evidence\n\n')[1]?.split('\n\n## 7.')[0];
+const section = body.split('## 7. Keep runnable evidence\n\n')[1]?.split('\n\nThe report is a filled, standalone')[0];
 assert.ok(section, 'Review the policy section boundaries after changing the skill');
 const components = section.split('\n\n');
 assert.equal(components.length, 4, 'Review ablation boundaries after changing the skill');

@@ -3,7 +3,7 @@
 The pre-inference design and original harness are preserved at commit
 `d05cc2ee668b89a2d53ed65c263460dc2d4a2306`. The design below is unchanged;
 execution instructions now use the shared command template and calibration
-launcher. `RESULTS.md` separates the original trials from verifier-only regrading.
+launcher.
 
 ## Benefit to Brian
 
@@ -33,8 +33,6 @@ claiming improvement. No production guidance changes in this study.
 
 These criteria and the cases below were written before inference. Initial staging
 freezes actual instructions, checks, infrastructure, guidance, and model settings.
-See `RESULTS.md` for launch identities, evidence, and outcomes.
-
 ## Case provenance and rule coverage
 
 All six are **reused synthetic task-only diagnostics**, not independent natural
