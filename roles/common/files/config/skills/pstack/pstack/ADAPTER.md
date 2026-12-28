@@ -10,7 +10,7 @@ Keep native execution for ordinary implementation steps. For a user-invoked psta
 
 The upstream root is `$HOME/.local/share/new-machine-bootstrap/pstack`. Resolve root-qualified paths such as `skills/how/SKILL.md` from this root. Resolve relative links from the file containing them. In particular, poteto-mode's `playbooks/<name>.md` means `$HOME/.local/share/new-machine-bootstrap/pstack/skills/poteto-mode/playbooks/<name>.md`, not a top-level `playbooks/` directory. The entry directory is not the upstream root. Files in `agents/` are prompt references, not registered agent types.
 
-For `/name` or a bold skill reference, read `skills/<name>/SKILL.md`. For `poteto-agent` or `comment-sicko`, read `agents/<name>.md` as part of the brief for an authorized existing agent. Include this adapter and the absolute upstream poteto-mode path in that brief. Do not install agent types or packages mid-task.
+For `/name` or a bold skill reference, read `skills/<name>/SKILL.md`. For `control-cli` and `deslop`, read `external/<name>/SKILL.md` under the upstream root instead. For `poteto-agent` or `comment-sicko`, read `agents/<name>.md` as part of the brief for an authorized existing agent. Include this adapter and the absolute upstream poteto-mode path in that brief. Do not install agent types or packages mid-task.
 
 ## Tools and models
 
