@@ -61,6 +61,3 @@ canonical = ".local/share/new-machine-bootstrap/skills/ai-hero"
 canonical = ".local/share/new-machine-bootstrap/skills/pstack"
 [[skill_trees]]
 canonical = ".local/share/new-machine-bootstrap/skills/pstack-dependencies"
-[[skill_trees]]
-canonical = ".local/share/new-machine-bootstrap/skills/common"
-only = ["eval-design"]
