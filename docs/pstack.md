@@ -115,18 +115,18 @@ Inspect them and their dependencies before any authorized execution.
 - Deployed dependencies: `~/.local/share/new-machine-bootstrap/skills/pstack-dependencies/{deslop,control-cli}/`.
 - Entry links: `pstack`, `poteto-mode`, and `setup-pstack` under `~/.pi/agent/skills/`,
   `~/.claude/skills/`, and `~/.codex/skills/`. Each also has `deslop` and
-  `control-cli` links. Pi excludes these two skills from discovery. The adapter
-  reads them from `external/` in the deployed reference when needed.
+  `control-cli` links.
 
+The three local entries and both selected dependencies are discoverable.
 The pstack runtime skills, support files, agent briefs, documentation, and MIT
 license remain outside skill discovery. Selected upstream-only tests and fixtures
 are omitted. The updater records source
 provenance, SHA256 checksums, and modes for both packages. It does not install
 the rest of `cursor-team-kit` or any Cursor services.
 
-After provisioning, reload native Pi or start a fresh session to refresh the
-skill catalog. BB sessions can need an agent-session restart. Installing the
-skill does not resume a previously blocked task.
+After provisioning, reload native Pi or start a fresh session so its catalog
+includes `deslop` and `control-cli`. BB sessions can need an agent-session restart
+to refresh the catalog. Installing the skill does not resume a previously blocked task.
 
 ```bash
 bin/provision --tags managed-skills

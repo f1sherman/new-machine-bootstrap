@@ -2736,17 +2736,13 @@
     path: '{{ ansible_facts["user_dir"] }}/.pi/agent/skills/z-update-session-goal'
     state: absent
 
-- name: Exclude selected shared skills from Pi discovery
+- name: Exclude eval-design from Pi discovery
   tags: [managed-skills, pi-guidance]
   blockinfile:
     path: '{{ ansible_facts["user_dir"] }}/.pi/agent/skills/.ignore'
     create: true
     marker: '# {mark} new-machine-bootstrap Pi skill exclusions'
-    block: |
-      /control-cli/
-      /deslop/
-      /eval-design/
-      /writing-for-agents/
+    block: /eval-design/
 
 - name: Link Pi-specific managed skills
   tags: [managed-skills, pi-guidance]

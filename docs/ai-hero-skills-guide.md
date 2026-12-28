@@ -60,8 +60,8 @@ terms without requiring either glossary file.
 
 ## Installed-skills quick reference
 
-Pi excludes `writing-for-agents` from discovery. Claude and Codex list all five skills.
-Use the exact skill name with the command for your harness:
+All five skills keep their upstream names in every harness. To invoke a skill
+explicitly, use its exact name with the harness-specific form shown below:
 
 - Claude Code: `/grill-with-docs`
 - Codex: `$grill-with-docs`
@@ -84,7 +84,7 @@ explicitly.
 | **grilling** | Claude `/grilling`; Codex `$grilling`; Pi `/skill:grilling` | User-only. Stress-test a plan, decision, or idea through a relentless decision-tree interview without requiring the documentation bundle. | The need is fact-finding the agent can perform, a routine clarification, or implementation rather than an explicit interview. |
 | **domain-modeling** | Claude `/domain-modeling`; Codex `$domain-modeling`; Pi `/skill:domain-modeling` | User-only. Build or change domain terminology, a ubiquitous language, context documents, or architectural decision records. It is also loaded by `grill-with-docs`. | Merely reading established terminology, or work that does not change the domain model or record a decision. |
 | **wait-what** | Claude `/wait-what`; Codex `$wait-what`; Pi `/skill:wait-what` | User-only. Invoke after an agent response does not land and needs to be re-pitched with enough context, ASD-STE100 Simplified Technical English, and established project terminology. | The prior response is already clear, or the request is for new analysis rather than a clearer restatement. |
-| **writing-for-agents** | Claude `/writing-for-agents`; Codex `$writing-for-agents` | Model-invokable when creating or editing skills, agent instructions, prompts, plans, tickets, or other agent-facing documents. Use its context-load, pointer, completion-criterion, and pruning guidance. | The audience is only human, the task is implementation rather than agent-facing writing, or a document-specific rule is more authoritative. |
+| **writing-for-agents** | Claude `/writing-for-agents`; Codex `$writing-for-agents`; Pi `/skill:writing-for-agents` | Model-invokable when creating or editing skills, agent instructions, prompts, plans, tickets, or other agent-facing documents. Use its context-load, pointer, completion-criterion, and pruning guidance. | The audience is only human, the task is implementation rather than agent-facing writing, or a document-specific rule is more authoritative. |
 
 ## Maintenance and upstream updates
 
