@@ -1,8 +1,7 @@
 ---
 name: z-convert-skill-from-codex
-description: >
-  Convert a Codex skill to Pi format. Use when the user wants to port a Codex
-  skill into Pi's global skill directory.
+description: Convert a Codex skill to Pi format.
+disable-model-invocation: true
 ---
 
 # Convert Codex Skill to Pi
