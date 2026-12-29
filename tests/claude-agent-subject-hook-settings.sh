@@ -23,6 +23,7 @@ cat >"$settings" <<JSON
       "label": "mixed-post-entry",
       "hooks": [
         {"type":"command","command":"$legacy"},
+        {"type":"command","command":"~/.claude/hooks/block-initiation-skill-on-main.sh"},
         {"type":"command","command":"$user_post"}
       ]
     }],
@@ -30,6 +31,7 @@ cat >"$settings" <<JSON
       "label": "mixed-prompt-entry",
       "hooks": [
         {"type":"command","command":"$managed"},
+        {"type":"command","command":"~/.claude/hooks/remind-repo-start-on-dev-prompt.sh"},
         {"type":"command","command":"$user_prompt"}
       ]
     }]
@@ -56,13 +58,13 @@ jq -e --arg cmd "$managed" '
 jq -e --arg cmd "$user_post" '
   .hooks.PostToolUse
   | any(.label == "mixed-post-entry" and .matcher == "Skill"
-      and (.hooks | any(.command == $cmd)))
+      and [.hooks[].command] == [$cmd])
 ' "$settings" >/dev/null || fail_case \
   'preserve unrelated PostToolUse hook' "$(cat "$settings")"
 
 jq -e --arg cmd "$user_prompt" '
   .hooks.UserPromptSubmit
-  | any(.label == "mixed-prompt-entry" and (.hooks | any(.command == $cmd)))
+  | any(.label == "mixed-prompt-entry" and [.hooks[].command] == [$cmd])
 ' "$settings" >/dev/null || fail_case \
   'preserve unrelated UserPromptSubmit hook and metadata' "$(cat "$settings")"
 
