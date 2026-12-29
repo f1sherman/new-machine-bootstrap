@@ -1,8 +1,7 @@
 ---
 name: z-create-handoff
-description: >
-  Write concise handoff documents to transfer work context to another agent session.
-  Use when the user asks to hand off or wrap up work for later.
+description: Write a handoff document for another agent session.
+disable-model-invocation: true
 ---
 
 # Create Handoff

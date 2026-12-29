@@ -1,8 +1,7 @@
 ---
 name: z-convert-skill-from-claude
-description: >
-  Convert a Claude Code skill to Pi format. Use when the user wants to port a
-  Claude skill into Pi's global skill directory.
+description: Convert a Claude Code skill to Pi format.
+disable-model-invocation: true
 ---
 
 # Convert Claude Code Skill to Pi

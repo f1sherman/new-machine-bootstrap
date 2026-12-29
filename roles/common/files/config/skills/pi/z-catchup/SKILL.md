@@ -1,9 +1,7 @@
 ---
 name: z-catchup
-description: >
-  Use when the user wants a quick summary of the current session context.
-  Use when switching between sessions, losing track, or needing a refresher
-  on what's happening and what's next.
+description: Summarize the current session and what’s next.
+disable-model-invocation: true
 ---
 
 # Session Catchup
