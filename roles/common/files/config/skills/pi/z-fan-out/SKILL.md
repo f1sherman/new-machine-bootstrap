@@ -1,6 +1,7 @@
 ---
 name: z-fan-out
-description: Use in BB Pi when the user wants parallel child threads and a parent to verify each outcome and archive finished children.
+description: Run parallel BB child threads, verify their results and archive finished children.
+disable-model-invocation: true
 ---
 
 # Fan out
