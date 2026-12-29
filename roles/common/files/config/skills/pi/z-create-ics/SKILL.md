@@ -1,8 +1,7 @@
 ---
 name: z-create-ics
-description: >
-  Creates RFC 5545-compliant .ics calendar files from documents or metadata.
-  Use when the user asks to create calendar events, meeting invites, or .ics files.
+description: Create RFC 5545 .ics calendar files from documents or metadata.
+disable-model-invocation: true
 ---
 
 # ICS File Creator
