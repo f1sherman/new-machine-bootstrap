@@ -2600,6 +2600,8 @@
     - generate-codex-auth
     - humanizer
     - macos-keychain-secrets
+    - z-humanizer
+    - z-macos-keychain-secrets
     - recover-agent-sessions
     - z-done
     - resume-claude-session
