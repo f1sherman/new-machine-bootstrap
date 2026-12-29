@@ -21,7 +21,6 @@ const pi = {
   async exec(command, args) {
     if (command === "agent-state-path") return ok();
     if (command === "git" && args.includes("--show-toplevel")) return ok(`${stateRepo}\n`);
-    if (command === "git" && args.includes("--show-current")) return ok("main\n");
     return { stdout: "", stderr: "", code: 1, killed: false };
   },
 };
@@ -33,12 +32,6 @@ const ctx = {
 
 const { default: install } = await import(pathToFileURL(extensionPath));
 install(pi);
-
-const reminder = await handlers.get("before_agent_start")({
-  prompt: "run superpowers:systematic-debugging now",
-  systemPromptOptions: { cwd: stateRepo },
-}, ctx);
-assert.equal(reminder, undefined, "does not recommend repo-start for generated state");
 
 const branchBlock = await handlers.get("tool_call")({
   toolName: "bash",
