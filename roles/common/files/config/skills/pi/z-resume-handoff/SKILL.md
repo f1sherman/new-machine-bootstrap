@@ -1,8 +1,7 @@
 ---
 name: z-resume-handoff
-description: >
-  Resume work from a handoff document by analyzing context and continuing tasks.
-  Use when the user wants to continue from a previous session's handoff.
+description: Resume work from a handoff document.
+disable-model-invocation: true
 ---
 
 # Resume Work from a Handoff Document

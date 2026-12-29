@@ -2464,6 +2464,10 @@
     - macos-keychain-secrets
     - z-humanizer
     - z-macos-keychain-secrets
+    - z-recover-agent-sessions
+    - z-resume-claude-session
+    - z-resume-codex-session
+    - z-stop-slop
     - recover-agent-sessions
     - z-done
     - resume-claude-session
