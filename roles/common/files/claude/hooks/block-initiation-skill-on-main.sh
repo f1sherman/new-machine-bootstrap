@@ -12,10 +12,9 @@ if [[ "$tool_name" != "Skill" ]]; then
 fi
 
 skill="$(printf '%s' "$input" | jq -r '.tool_input.skill // empty' 2>/dev/null || true)"
-case "$skill" in
-  superpowers:brainstorming|superpowers:systematic-debugging|_fix) ;;
-  *) exit 0 ;;
-esac
+if [[ "$skill" != "_fix" ]]; then
+  exit 0
+fi
 
 classifier="${AGENT_STATE_PATH_CMD:-$HOME/.local/bin/agent-state-path}"
 if "$classifier" "$PWD" >/dev/null 2>&1; then

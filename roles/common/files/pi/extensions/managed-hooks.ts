@@ -15,7 +15,6 @@ const SESSION_GOAL_INSUFFICIENT_CONTEXT = "NEEDS_CONTEXT";
 const SESSION_GOAL_CHILD_SYSTEM_PROMPT = `Return one concise session name in this form: shortest recognizable subject + broad lasting outcome. Front-load the distinctive system or capability terms the user would use to find the session. Compress or omit redundant subject qualifiers so the subject and outcome fit within the first 31 characters when practical. The name must still describe why the session exists if the current symptom or task disappears. Treat a subordinate while clause as current detail unless it changes the broad objective. Do not name a symptom, implementation detail, phase, workflow, or next action. A ticket, repository, branch, PR number, or other identifier can appear only as secondary context after the name is recognizable without it. If the prompt supplies an opaque identifier without enough subject or description to create an independently recognizable name, output exactly ${SESSION_GOAL_INSUFFICIENT_CONTEXT}. Prefer at most 40 characters and never exceed 80. Examples: make the Pi OpenAI compaction extension reliable while fixing overlay replay becomes Pi compaction reliability; improve Safari URL routing while ignoring companion panels becomes Safari URL routing reliability; make repository cleanup safe while repairing merge proof becomes Repository cleanup safety; improve terminal workspace restoration while debugging stale manifests becomes Workspace restore reliability. Output only one unquoted line with no prefix or explanation.`;
 const SESSION_GOAL_MAX_LENGTH = 80;
 const SESSION_NAME_STATUS_KEY = "sm";
-const REPO_START_TRIGGERS = /(^|\s)(?:superpowers:systematic-debugging|superpowers:brainstorming)(?=\s|$)/i;
 const SHELL_TOKEN = "[^\\s;&|()]+";
 const SHELL_VALUE_PART = String.raw`(?:'[^']*'|"(?:\\.|[^"\\])*"|\\.|[^\s;&|()'"\\])`;
 const SHELL_VALUE = `(?:${SHELL_VALUE_PART})+`;
@@ -219,7 +218,7 @@ async function onMainBranch(pi, cwd) {
   return (await branchName(pi, cwd)) === "main";
 }
 
-async function isAgentStatePath(pi, candidate, cwd = candidate) {
+async function isAgentStatePath(pi, candidate, cwd) {
   const classifier = process.env.AGENT_STATE_PATH_CMD
     || path.join(process.env.HOME || "", ".local", "bin", "agent-state-path");
   const result = await exec(pi, classifier, [candidate], { cwd });
@@ -1624,27 +1623,16 @@ Before naming cited work, inspect accessible references. Use shortest recognizab
   pi.on("before_agent_start", async (event, ctx) => {
     ctx.ui.setStatus("managed-hooks-submit", "Submitting...");
     try {
-      const notes = [];
       const cwd = await boundWorktreePath(pi, event.systemPromptOptions.cwd || ctx.cwd);
       if (!ctx?.sessionManager?.getSessionName?.()) {
         startInitialSessionGoalEvaluation(pi, event.prompt, cwd, ctx);
       }
 
-      if (REPO_START_TRIGGERS.test(event.prompt)
-          && await onMainBranch(pi, cwd)
-          && !await isAgentStatePath(pi, cwd)) {
-        notes.push("You are on main. Before changing files, run `repo-start <branch>` and continue from the created worktree.");
-      }
-
-      if (!isBbSession && await needsSubjectReminder(pi) && !await setSubjectFromSubagent(pi, event.prompt, cwd, ctx.signal)) {
-        notes.push("Choose a concise task subject, then run `tmux-agent-subject set \"<short subject>\"` before continuing. The provisional label will be replaced by the feature branch.");
-      }
-
-      if (notes.length === 0) return;
+      if (isBbSession || !await needsSubjectReminder(pi) || await setSubjectFromSubagent(pi, event.prompt, cwd, ctx.signal)) return;
       return {
         message: {
           customType: "managed-hooks-reminder",
-          content: notes.join("\n\n"),
+          content: "Choose a concise task subject, then run `tmux-agent-subject set \"<short subject>\"` before continuing. The provisional label will be replaced by the feature branch.",
           display: true,
         },
       };
