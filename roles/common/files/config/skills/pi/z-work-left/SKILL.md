@@ -1,6 +1,7 @@
 ---
 name: z-work-left
-description: Use when the user asks what work remains in the current thread or any child threads, or whether the session should end.
+description: Summarize unfinished work in this thread and its children and recommend whether to end the session.
+disable-model-invocation: true
 ---
 
 # Work left
