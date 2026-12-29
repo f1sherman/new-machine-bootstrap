@@ -35,7 +35,7 @@ const { default: install } = await import(pathToFileURL(extensionPath));
 install(pi);
 
 const reminder = await handlers.get("before_agent_start")({
-  prompt: "run z-fix now",
+  prompt: "run superpowers:systematic-debugging now",
   systemPromptOptions: { cwd: stateRepo },
 }, ctx);
 assert.equal(reminder, undefined, "does not recommend repo-start for generated state");
