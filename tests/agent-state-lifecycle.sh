@@ -88,11 +88,8 @@ assert_status 1 "does not classify a state-root symlink escape" \
 
 claude_guard="$repo_root/roles/common/files/claude/hooks/block-main-branch-edits.sh"
 codex_guard="$repo_root/roles/common/files/bin/codex-block-main-branch-edits"
-claude_reminder="$repo_root/roles/common/files/claude/hooks/remind-repo-start-on-dev-prompt.sh"
-codex_reminder="$repo_root/roles/common/files/bin/codex-remind-repo-start-on-dev-prompt"
 worktree_guard="$repo_root/roles/common/files/claude/hooks/block-worktree-commands.sh"
 codex_worktree_guard="$repo_root/roles/common/files/bin/codex-block-worktree-commands"
-initiation_reminder="$repo_root/roles/common/files/claude/hooks/block-initiation-skill-on-main.sh"
 
 claude_state_output="$({
   cd "$state_repo"
@@ -142,25 +139,6 @@ codex_escape_output="$({
 printf '%s' "$codex_escape_output" | grep -q '"permissionDecision": "deny"' || \
   fail "Codex blocks source edits through a state-root symlink"
 pass "Codex blocks source edits through a state-root symlink"
-
-for reminder in "$claude_reminder" "$codex_reminder"; do
-  state_output="$({
-    cd "$state_repo"
-    printf '{"prompt":"run _fix now"}' | \
-      HOME="$home" AGENT_STATE_PATH_CMD="$classifier" "$reminder"
-  })"
-  [[ -z "$state_output" ]] || fail "$(basename "$reminder") skips state reminder"
-  pass "$(basename "$reminder") skips state reminder"
-
-done
-
-initiation_output="$({
-  cd "$state_repo"
-  printf '{"tool_name":"Skill","tool_input":{"skill":"_fix"}}' | \
-    HOME="$home" AGENT_STATE_PATH_CMD="$classifier" "$initiation_reminder"
-})"
-[[ -z "$initiation_output" ]] || fail "initiation reminder skips state repository"
-pass "initiation reminder skips state repository"
 
 for branch_guard in "$worktree_guard" "$codex_worktree_guard"; do
   branch_output="$({
