@@ -23,8 +23,9 @@ The `macos` bootstrap script handles first-run machine setup, installs Homebrew 
 
 Provisioning installs the bb desktop app through Homebrew. On a new machine,
 open bb and enroll the machine, then run `bin/provision --tags bb` again.
-This installs bb's built-in skills for the enrolled Mac and runs
-`bb settings cli-command install` on the configured bb server.
+This installs the `bb` command on the configured bb server if needed.
+Provisioning removes standalone `bb-cli` skill copies from `~/.agents/skills/`
+and `~/.claude/skills/`. The built-in skill remains available inside bb.
 
 The first bb provisioning run after enrollment asks for a server choice:
 - **Personal machines:** enter `1` to select `https://bb.brianjohn.com`.
