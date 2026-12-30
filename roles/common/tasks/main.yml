@@ -2701,6 +2701,10 @@
     - .agents/skills/make-interfaces-feel-better
     - .agents/skills/react-best-practices
     - .agents/skills/review
+    - .agents/skills/test
+    - .agents/skills/userinterface-wiki
+    - .agents/skills/web-design-guidelines
+    - .agents/skills/web-quality-audit
     # Remove the old shared skill link, not its checkout target.
     - .agents/skills/superpowers
     - .agents/skills/swiftui
