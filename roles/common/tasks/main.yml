@@ -2693,9 +2693,17 @@
     - .agents/skills/core-web-vitals
     - .agents/skills/create-gsd-extension
     - .agents/skills/create-skill
+    - .agents/skills/create-workflow
+    - .agents/skills/debug-like-expert
+    - .agents/skills/frontend-design
+    - .agents/skills/github-workflows
+    - .agents/skills/lint
+    - .agents/skills/make-interfaces-feel-better
+    - .agents/skills/react-best-practices
     - .agents/skills/review
     # Remove the old shared skill link, not its checkout target.
     - .agents/skills/superpowers
+    - .agents/skills/swiftui
     - .local/bin/gsd
     - .local/bin/gsd-cli
 
