@@ -497,7 +497,10 @@ mv "$drift_metadata_file.tmp" "$drift_metadata_file"
 
 cat >"$drift_config_file" <<TOML
 [hooks.state."$drift_hooks_file:pre_tool_use:0:0"]
-trusted_hash = "sha256:keep-user-position"
+# nmb-managed-codex-hook = true
+trusted_hash = "sha256:retired-worktree"
+[hooks.state."$drift_hooks_file:pre_tool_use:1:0"]
+trusted_hash = "sha256:drift-user"
 TOML
 
 out="$(
@@ -514,8 +517,8 @@ assert_jq_equals "$drift_hooks_file" '.hooks.PreToolUse[0].hooks[0].command' "~/
 assert_jq_equals "$drift_hooks_file" '[.hooks.SessionStart[] | .hooks[] | select(.command == "~/.local/bin/codex-bind-tmux-pane")] | length' "1" "duplicate session hook is deduped"
 assert_jq_equals "$drift_hooks_file" '[.hooks.SessionStart[] | .hooks[] | select(.command == "~/.local/bin/codex-bind-tmux-pane")][0].timeout' "5" "session hook timeout is normalized"
 assert_jq_equals "$drift_hooks_file" '[.hooks.PreToolUse[] | .hooks[] | select(.command == "~/.local/bin/user-hook")] | length' "1" "unrelated hook survives normalization"
-assert_file_contains "$drift_config_file" "$drift_hooks_file:pre_tool_use:0:0" "unrelated hook trust key is preserved"
-assert_file_contains "$drift_config_file" 'trusted_hash = "sha256:keep-user-position"' "unrelated hook trust hash is preserved"
+assert_file_not_contains "$drift_config_file" "$drift_hooks_file:pre_tool_use:0:0" "shifted user hook does not inherit managed trust"
+assert_file_not_contains "$drift_config_file" 'trusted_hash = "sha256:drift-user"' "push guard does not inherit user trust"
 assert_file_contains "$drift_config_file" "$drift_hooks_file:pre_tool_use:1:0" "normalized push hook state section is written"
 assert_file_contains "$drift_config_file" "$drift_hooks_file:pre_tool_use:2:0" "appended edit hook state section is written"
 assert_file_contains "$drift_config_file" 'trusted_hash = "sha256:drift-session"' "normalized session hook is trusted"
