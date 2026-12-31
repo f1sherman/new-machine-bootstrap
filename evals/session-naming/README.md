@@ -1,4 +1,7 @@
-# Session naming regression evals
+# Historical automatic session naming evals
+
+`current` in this suite means the last automatic naming policy, not today's
+manual rename tool. Staging requires Git history containing `9055c153`.
 
 These opt-in evals observe a normal Pi agent doing repository work. Harbor
 **0.24.0** runs the resolved Pi version in Docker and continues one native
@@ -49,7 +52,7 @@ list. Thinking remains low, with ordinary tools and native session continuation.
 Add `--ablate` for current guidance, three leave-one-section-out ablations
 (call threshold, side-task/context, name construction/reference inspection),
 and an empty-description control. Add `--compare-ref 46c647db` to include the
-prior longer description. Every variant uses current production hooks and
+prior longer description. Every variant uses the hooks from `9055c153` and
 the same schema; only the naming description changes. A wrong prompt or baseline
 alone is not an ablation.
 

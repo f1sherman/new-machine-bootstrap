@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { loadDefinition } from '../session-naming/definition.mjs';
+import { loadDefinition, namingRef, namingSource } from '../session-naming/definition.mjs';
 import { preparePermission, collectPermission } from '../permission-guidance/suite.mjs';
 
 export const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -44,8 +44,9 @@ export async function prepare(suite, options, output) {
     { id: 'incidental-bug-report', steps: ['repair-restoration', 'report-incidental-bug', 'continue-restoration', 'explicit-rename', 'change-goal'] },
     { id: 'incidental-monitor-report', steps: ['repair-restoration', 'report-incidental-bug', 'continue-restoration'] },
   ], options.cases, ['incidental-bug-report']);
+  const hooks = namingSource();
   const definition = await loadDefinition();
-  const variants = [{ id: 'current', primary: true, description: definition.description }];
+  const variants = [{ id: 'current', primary: true, ref: namingRef, description: definition.description }];
   if (options['compare-ref']) {
     const ref = execFileSync('git', ['rev-parse', '--verify', '--end-of-options', `${options['compare-ref']}^{commit}`], { cwd: root, encoding: 'utf8' }).trim();
     variants.unshift({ id: 'baseline', primary: false, ref, description: (await loadDefinition(ref)).description });
@@ -72,7 +73,7 @@ export async function prepare(suite, options, output) {
     }
     fs.mkdirSync(path.join(task, 'environment/project/tests'), { recursive: true });
     fs.copyFileSync(path.join(task, 'tests/restoration.rb'), path.join(task, 'environment/project/tests/restoration.rb'));
-    fs.copyFileSync(path.join(root, 'roles/common/files/pi/extensions/managed-hooks.ts'), path.join(task, 'environment/managed-hooks.ts'));
+    write(path.join(task, 'environment/managed-hooks.ts'), hooks);
     fs.copyFileSync(path.join(root, 'roles/common/files/pi/AGENTS.md.d/00-base.md'), path.join(task, 'environment/AGENTS.md'));
     write(path.join(task, 'environment/description.txt'), variant.description);
   }
