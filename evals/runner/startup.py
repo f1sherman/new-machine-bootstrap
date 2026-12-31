@@ -21,19 +21,36 @@ export default function (pi) {
 """
 
 
+# The disposable startup container loads the real hook once. Pi does not list
+# event handlers in getAllTools() or getCommands().
+HOOK_PROBE = """import install from '../managed-hooks.ts';
+export default function (pi) {
+  return install({ ...pi, on(event, handler) {
+    pi.on(event, handler);
+    if (event === 'tool_call' && typeof handler === 'function') {
+      console.log('NMB_EVAL_MANAGED_TOOL_CALL');
+    }
+  }});
+}
+"""
+
+
 def check(run, manifest, output):
     # The handled extension command uses Pi's one normal resource load but never
     # enters before_agent_start. strace rejects even attempted network access.
     bootstrap = """import os, pathlib, subprocess, sys
 extension = pathlib.Path('/tmp/nmb-eval-startup.ts')
 extension.write_text(%r)
+hook = pathlib.Path.home() / '.pi/agent/extensions/managed-hooks.ts'
+hook.rename(hook.parent.parent / hook.name)
+hook.write_text(%r)
 command = ['strace', '-f', '-e', 'trace=execve,connect', 'pi', '--mode', 'json',
            '--provider', 'openai', '--model', 'gpt-6-luna', '--extension', str(extension),
            '/nmb-eval-startup']
 result = subprocess.run(command, env={**os.environ, 'OPENAI_API_KEY': 'offline-no-provider-access'},
                         timeout=45)
 sys.exit(result.returncode)
-""" % EXTENSION
+""" % (EXTENSION, HOOK_PROBE)
     name = 'nmb-startup-' + manifest['owner']
     command = ['docker', 'run', '--rm', '-i', '--name', name,
         '--label', 'nmb.eval.owner=' + manifest['owner'], '--network', 'none',
@@ -68,7 +85,10 @@ sys.exit(result.returncode)
     if not global_file or global_file['content'] != expected['global']:
         raise ValueError('Native global loading differs from both production assemblers')
     sources = [item['sourceInfo']['path'] for item in proof['commands'] + proof['tools']]
-    for marker in ('managed-hooks.ts', 'native-session-browser.ts', 'pi-goal'):
+    if (result.stdout + '\n' + result.stderr).splitlines().count('NMB_EVAL_MANAGED_TOOL_CALL') != 1:
+        raise ValueError('Missing or duplicate managed-hooks.ts tool_call registration')
+    proof['managed_tool_call'] = True
+    for marker in ('native-session-browser.ts', 'pi-goal'):
         if not any(marker in path for path in sources):
             raise ValueError('Missing native package/extension registration: ' + marker)
     proof.update(status='complete', attempted_network=False, model_requests=0,

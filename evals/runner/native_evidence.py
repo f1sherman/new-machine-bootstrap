@@ -192,6 +192,10 @@ def suite_trial(trial, row, manifest, messages, checks):
                 or any((trial / 'agent/auxiliary').glob('*'))):
             raise ValueError('Native tools or auxiliary evidence contradict disabled BB naming')
         return summaries
+    if 'session-naming' not in manifest['roles']:
+        if any((trial / 'agent/auxiliary').glob('*')):
+            raise ValueError('Unexpected naming evidence without a session-naming role')
+        return summaries
     naming = auxiliary(trial / 'agent/auxiliary', manifest['roles']['session-naming'],
                        trial if separate else None)
     return naming + summaries

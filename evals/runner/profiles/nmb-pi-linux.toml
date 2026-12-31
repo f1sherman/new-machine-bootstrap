@@ -2,8 +2,6 @@ schema_version = 1
 id = "nmb-pi-linux"
 capabilities = ["native-pi", "local-git", "repo-end", "shell", "native-hook-evidence"]
 mode = "json"
-auxiliary_model = "gpt-6-luna"
-auxiliary_thinking = "off"
 base_fragments = "roles/common/files/pi/base-fragments"
 base_assembler = "bin/assemble-guidance"
 generated_base = "roles/common/files/pi/AGENTS.md.d/00-base.md"
@@ -15,9 +13,7 @@ gaps = [
   "No downstream global layers, host-only packages, MCP, or live services",
   "System Neovim and offline trace tools are fixture dependencies; TUI editor behavior is not covered",
   "Helpers requiring external services use case-owned local recorders or are unsupported",
-  "Native naming telemetry uses JSON output with unchanged model inputs",
   "Native summary retries, custom summaries, and extra unaccounted usage make a row incomplete",
-  "Naming provider is explicitly pinned to the candidate provider; no refresh token is supplied",
   "Top-level package versions are pinned; resolved dependency identities belong to the built image",
 ]
 

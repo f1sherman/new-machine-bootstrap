@@ -935,7 +935,7 @@ def execute(output, manifest, *, build=True):
             "--n-attempts", "1", "--n-concurrent", "1", "--max-retries", "0",
             "--jobs-dir", str(output / "jobs"), "--job-name", job,
             "--env", PINNED_ENVIRONMENT, "--extra-docker-compose", str(output / "restrictions.json")]
-        if manifest['schema_version'] == 4:
+        if manifest['schema_version'] == 4 and 'session-naming' in manifest['roles']:
             command += ['--agent-env', 'PI_MANAGED_CHILD_EVIDENCE_DIR=/logs/agent/auxiliary',
                         '--agent-env', 'PI_MANAGED_CHILD_MODEL=' + manifest['roles']['session-naming']['model']]
         pending = {**row, 'status': 'incomplete', 'job_name': job,
