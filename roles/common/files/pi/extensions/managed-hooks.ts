@@ -50,11 +50,12 @@ async function tmuxOption(pi, key) {
   return result.code === 0 ? result.stdout.trim() : "";
 }
 
-async function bindPaneSessionFile(pi, ctx) {
+async function bindPiPane(pi, ctx) {
   // Nested / non-interactive pi invocations (subagent children, `pi -p`)
   // inherit TMUX_PANE but run without a TTY; they must not clobber the
   // pane's session binding used by `pir`.
   if (!ownsTmuxPane()) return;
+  await exec(pi, "tmux-agent-state", ["set-kind", "pi"]);
   const sessionFile = ctx?.sessionManager?.getSessionFile?.() || "";
   if (!sessionFile) return;
   await exec(pi, "tmux", ["set-option", "-p", "-t", process.env.TMUX_PANE, "@persist_pi_session_file", sessionFile]);
@@ -1066,7 +1067,7 @@ export default function managedHooks(pi) {
   const isBbSession = Boolean(process.env.BB_THREAD_ID?.trim());
   if (!isBbSession) {
     pi.on("session_start", async (_event, ctx) => {
-      if (ctx.mode === "tui") await bindPaneSessionFile(pi, ctx);
+      if (ctx.mode === "tui") await bindPiPane(pi, ctx);
     });
 
     pi.registerTool({

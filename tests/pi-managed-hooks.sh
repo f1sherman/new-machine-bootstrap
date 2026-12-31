@@ -71,7 +71,7 @@ const pi = {
       if (args.at(-1) === "@agent_worktree_path") return ok(`${worktreeRoot}\n`);
       return fail();
     }
-    if (command === "tmux" && args[0] === "set-option") return ok();
+    if (command === "tmux-agent-state" || (command === "tmux" && args[0] === "set-option")) return ok();
     if (command === "git" && args.includes("rev-parse")) {
       if (args.includes("--git-path")) {
         const remoteName = String(args.at(-1)).replace(/^(?:remotes|branches)\//, "");
@@ -127,14 +127,16 @@ assert.deepEqual([...handlers.keys()].sort(), ["session_start", "tool_call", "to
 await handlers.get("session_start")({}, ctx);
 assert.deepEqual(calls, [], "non-TTY Pi must not bind a pane");
 await withStdoutTTY(() => handlers.get("session_start")({}, ctx));
-assert.deepEqual(calls, [{ command: "tmux", args: ["set-option", "-p", "-t", "%1",
-  "@persist_pi_session_file", "/sessions/current.jsonl"] }], "only pir needs a pane binding");
+assert.deepEqual(calls, [
+  { command: "tmux-agent-state", args: ["set-kind", "pi"] },
+  { command: "tmux", args: ["set-option", "-p", "-t", "%1", "@persist_pi_session_file", "/sessions/current.jsonl"] },
+], "bind only the agent kind for key passthrough and the session file for pir");
 await sessionNameTool.execute("rename", { name: "  Manual   name " });
 assert.equal(currentSessionName, "Manual name");
 for (const name of ["", "two\nlines", "x".repeat(81), "'quoted'", "Goal: example", "a\u0000b"]) {
   await assert.rejects(sessionNameTool.execute("rename", { name }), /Session name must/);
 }
-assert.equal(calls.length, 1, "manual rename does not run a child or change tmux");
+assert.equal(calls.length, 2, "manual rename does not run a child or change tmux");
 const bbHandlers = [];
 process.env.BB_THREAD_ID = "test";
 install({ on: event => bbHandlers.push(event) });
