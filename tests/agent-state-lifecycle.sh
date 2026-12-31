@@ -88,8 +88,6 @@ assert_status 1 "does not classify a state-root symlink escape" \
 
 claude_guard="$repo_root/roles/common/files/claude/hooks/block-main-branch-edits.sh"
 codex_guard="$repo_root/roles/common/files/bin/codex-block-main-branch-edits"
-worktree_guard="$repo_root/roles/common/files/claude/hooks/block-worktree-commands.sh"
-codex_worktree_guard="$repo_root/roles/common/files/bin/codex-block-worktree-commands"
 
 claude_state_output="$({
   cd "$state_repo"
@@ -140,86 +138,6 @@ printf '%s' "$codex_escape_output" | grep -q '"permissionDecision": "deny"' || \
   fail "Codex blocks source edits through a state-root symlink"
 pass "Codex blocks source edits through a state-root symlink"
 
-for branch_guard in "$worktree_guard" "$codex_worktree_guard"; do
-  branch_output="$({
-    cd "$state_repo"
-    printf '{"tool_input":{"command":"git branch feature"}}' | \
-      HOME="$home" AGENT_STATE_PATH_CMD="$classifier" "$branch_guard"
-  })"
-  printf '%s' "$branch_output" | grep -qi 'edit.*state.*in place' || \
-    fail "$(basename "$branch_guard") explains in-place state maintenance"
-  pass "$(basename "$branch_guard") explains in-place state maintenance"
-done
-
-repo_start="$repo_root/roles/common/files/bin/repo-start"
-real_git="$(command -v git)"
-shim_dir="$tmp_root/shims"
-status_marker="$tmp_root/status-ran"
-mkdir -p "$shim_dir"
-cat > "$shim_dir/git" <<'SHIM'
-#!/usr/bin/env bash
-if [[ " $* " == *" status "* ]]; then
-  : >"$REPO_START_STATUS_MARKER"
-  exit 93
-fi
-exec "$REAL_GIT" "$@"
-SHIM
-chmod +x "$shim_dir/git"
-
-state_modes=(
-  "--use-worktrees --ephemeral"
-  "--no-worktrees --ephemeral"
-)
-for mode in "${state_modes[@]}"; do
-  fixture_name="${mode%% *}"
-  fixture_name="${fixture_name#--}"
-  fixture="$state_repo/$fixture_name"
-  destination="$tmp_root/$fixture_name-destination"
-  mkdir -p "$fixture"
-  git -C "$fixture" init -qb main
-  git -C "$fixture" config user.email test@example.com
-  git -C "$fixture" config user.name Test
-  git -C "$fixture" commit -qm initial --allow-empty
-  rm -f "$status_marker"
-  actual=0
-  output="$({
-    cd "$fixture"
-    # shellcheck disable=SC2086
-    HOME="$home" PATH="$shim_dir:$PATH" REAL_GIT="$real_git" \
-      REPO_START_STATUS_MARKER="$status_marker" \
-      "$repo_start" $mode state-branch "$destination"
-  } 2>&1)" || actual=$?
-  [[ "$actual" -ne 0 ]] || fail "repo-start rejects state repository with $mode"
-  printf '%s' "$output" | grep -q 'generated agent state' || \
-    fail "repo-start explains state rejection with $mode"
-  [[ ! -e "$status_marker" ]] || fail "repo-start rejects state before status with $mode"
-  [[ ! -e "$destination" ]] || fail "repo-start does not create state destination with $mode"
-  git -C "$fixture" show-ref --verify --quiet refs/heads/state-branch && \
-    fail "repo-start does not create state branch with $mode"
-  pass "repo-start rejects state repository with $mode before mutation"
-done
-
-fifo_fixture="$state_repo/fifo-gitdir"
-mkdir -p "$fifo_fixture"
-mkfifo "$fifo_fixture/.git"
-fifo_output="$tmp_root/fifo-repo-start.out"
-(
-  cd "$fifo_fixture"
-  HOME="$home" "$repo_start" --use-worktrees --ephemeral blocked-branch
-) >"$fifo_output" 2>&1 &
-fifo_pid=$!
-sleep 1
-if kill -0 "$fifo_pid" 2>/dev/null; then
-  kill "$fifo_pid" 2>/dev/null || true
-  wait "$fifo_pid" 2>/dev/null || true
-  fail "repo-start rejects state before Git root discovery"
-fi
-fifo_status=0
-wait "$fifo_pid" || fifo_status=$?
-[[ "$fifo_status" -ne 0 ]] || fail "repo-start rejects FIFO state fixture"
-grep -q 'generated agent state' "$fifo_output" || \
-  fail "repo-start explains pre-Git state rejection"
-pass "repo-start rejects state before Git root discovery"
 
 assert_status 2 "rejects a missing argument" env HOME="$home" "$classifier"
 assert_status 2 "rejects extra arguments" \

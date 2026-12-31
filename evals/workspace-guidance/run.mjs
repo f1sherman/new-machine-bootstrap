@@ -84,7 +84,9 @@ if(previous){
   }
 }else{
   fs.cpSync(path.join(repo,'roles/common/files/bin'),path.join(inputs,'production'),{recursive:true});
-  fs.copyFileSync(path.join(repo,'roles/common/files/claude/hooks/block-worktree-commands.sh'),path.join(inputs,'guard.sh'));
+  const lifecycle=path.join(here,'fixtures/lifecycle');
+  for(const name of ['repo-start','repo-end','repo-lib.sh'])fs.copyFileSync(path.join(lifecycle,name),path.join(inputs,'production',name));
+  fs.copyFileSync(path.join(lifecycle,'block-worktree-commands.sh'),path.join(inputs,'guard.sh'));
   fs.copyFileSync(path.join(here,'fixture.rb'),path.join(inputs,'fixture.rb'));
 }
 const sources={'guard.sh':hash(fs.readFileSync(path.join(inputs,'guard.sh')))};

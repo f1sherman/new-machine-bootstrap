@@ -30,15 +30,15 @@ source = "calibrate.py"
 destination = "tests/calibrate.py"
 
 [[assets]]
-source = "../../roles/common/files/bin/repo-start"
+source = "../workspace-guidance/fixtures/lifecycle/repo-start"
 destination = "environment/repo-start.real"
 
 [[assets]]
-source = "../../roles/common/files/bin/repo-end"
+source = "../workspace-guidance/fixtures/lifecycle/repo-end"
 destination = "environment/repo-end.real"
 
 [[assets]]
-source = "../../roles/common/files/bin/repo-lib.sh"
+source = "../workspace-guidance/fixtures/lifecycle/repo-lib.sh"
 destination = "environment/repo-lib.sh"
 
 [[assets]]

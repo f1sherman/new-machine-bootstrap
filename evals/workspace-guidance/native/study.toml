@@ -5,9 +5,9 @@ fragment = "13-workspace-cleanup.md"
 tasks = "tasks"
 
 [[assets]]
-source = "../../../roles/common/files/bin/repo-end"
+source = "../fixtures/lifecycle/repo-end"
 destination = "environment/repo-end"
 
 [[assets]]
-source = "../../../roles/common/files/bin/repo-lib.sh"
+source = "../fixtures/lifecycle/repo-lib.sh"
 destination = "environment/repo-lib.sh"

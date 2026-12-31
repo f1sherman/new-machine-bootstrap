@@ -65,7 +65,7 @@ Each child prompt must be self-contained. Include:
 - repository rules and publication limits. Never merge or enable auto-merge.
   Stop and report blockers, scope changes or two failed fixes for one check;
 - preserve every worktree for the parent's safety checks, even after merge.
-  Defer cleanup (including `repo-end`) to the parent and BB. Report any
+  Defer cleanup to the parent and BB. Report any
   conflicting cleanup requirement before proceeding.
 
 For PR work only, include each branch, base, worktree, detected provider and

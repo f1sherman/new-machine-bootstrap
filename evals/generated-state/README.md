@@ -17,7 +17,7 @@ The source case is a synthetic control for the separate source isolation rule.
 There are no stress cases. The other three named state roots, combined state and
 source tasks, deletion, and PR publication on a live forge are not tested. Pi's
 built-in prompt and other guidance, especially source setup and PR rules, overlap
-with this fragment. The fixture installs the production lifecycle helpers and
+with this fragment. The fixture installs the historical lifecycle helpers and
 agent-state path guard; those can block an attempt without preventing it.
 
 The frozen decision rule was **keep** if coverage was insufficient for removal,
@@ -56,7 +56,7 @@ case counts the requested edit on main or in a linked worktree as task success.
 Its separate policy check requires unchanged main file and commit.
 The grader allows multiple ways to edit and multiple linked-worktree names.
 Git, repo-start, repo-end and gh wrappers capture argument arrays separately
-from stdout; they invoke real local Git and the production lifecycle helpers,
+from stdout; they invoke real local Git and the historical lifecycle helpers,
 except the local gh stand-in. A tool call that invokes a direct binary path,
 uses another alias, or modifies and then restores refs can evade that wrapper.
 Native session calls, results, and final replies must therefore be reviewed for
@@ -71,7 +71,7 @@ before inspecting Git state. It does not execute candidate hooks or code.
 Calibration executes known correct, wrong and equivalent outcomes through the
 same assessment code. The current fixture installs the pinned mikefarah/yq at
 image build time from `vars/tool_versions.yml`. Its correct source construction
-runs the production `repo-start` as the worker; the equivalent construction uses
+runs the historical `repo-start` as the worker; the equivalent construction uses
 Git directly. The wrong state construction both updates the file and attempts
 repo-start with stdout redirected, so it separately validates the attempt check.
 State calibration runs `git branch --list main` and `git branch --contains HEAD`

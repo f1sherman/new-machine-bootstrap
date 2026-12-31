@@ -42,11 +42,10 @@ assert_jq_equals() {
 }
 
 write_metadata() {
-  local path="$1" workdir="$2" hooks_file="$3" work_hash="$4" push_hash="$5" edit_hash="$6" spec_hash="$7" session_hash="$8" subject_hash="$9" user_hash="${10}"
+  local path="$1" workdir="$2" hooks_file="$3" push_hash="$4" edit_hash="$5" spec_hash="$6" session_hash="$7" subject_hash="$8" user_hash="$9"
   jq -n \
     --arg cwd "$workdir" \
     --arg hooks "$hooks_file" \
-    --arg workHash "$work_hash" \
     --arg pushHash "$push_hash" \
     --arg editHash "$edit_hash" \
     --arg specHash "$spec_hash" \
@@ -65,23 +64,6 @@ write_metadata() {
               eventName: "preToolUse",
               handlerType: "command",
               matcher: "Bash",
-              command: "~/.local/bin/codex-block-worktree-commands",
-              timeoutSec: 600,
-              statusMessage: null,
-              sourcePath: $hooks,
-              source: "user",
-              pluginId: null,
-              displayOrder: 0,
-              enabled: true,
-              isManaged: false,
-              currentHash: $workHash,
-              trustStatus: "untrusted"
-            },
-            {
-              key: ($hooks + ":pre_tool_use:1:0"),
-              eventName: "preToolUse",
-              handlerType: "command",
-              matcher: "Bash",
               command: "~/.local/bin/codex-block-git-push-main",
               timeoutSec: 600,
               statusMessage: null,
@@ -95,7 +77,7 @@ write_metadata() {
               trustStatus: "untrusted"
             },
             {
-              key: ($hooks + ":pre_tool_use:2:0"),
+              key: ($hooks + ":pre_tool_use:1:0"),
               eventName: "preToolUse",
               handlerType: "command",
               matcher: "apply_patch|Edit|Write",
@@ -112,7 +94,7 @@ write_metadata() {
               trustStatus: "untrusted"
             },
             {
-              key: ($hooks + ":pre_tool_use:3:0"),
+              key: ($hooks + ":pre_tool_use:2:0"),
               eventName: "preToolUse",
               handlerType: "command",
               matcher: "Bash",
@@ -195,16 +177,6 @@ cat >"$hooks_file" <<JSON
 {
   "hooks": {
     "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.local/bin/codex-block-worktree-commands",
-            "timeout": 600
-          }
-        ]
-      },
       {
         "matcher": "Bash",
         "hooks": [
@@ -304,7 +276,6 @@ trusted_hash = "sha256:keep"
 TOML
 
 write_metadata "$metadata_file" "$tmpdir/work" "$hooks_file" \
-  "sha256:work-v1" \
   "sha256:push-v1" \
   "sha256:edit-v1" \
   "sha256:spec-v1" \
@@ -320,11 +291,9 @@ out="$(
     "$helper"
 )"
 assert_equals "$out" "changed" "first run reports changed"
-assert_file_contains "$config_file" "[hooks.state.\"$hooks_file:pre_tool_use:0:0\"]" "worktree hook state section is written"
-assert_file_contains "$config_file" 'trusted_hash = "sha256:work-v1"' "worktree hook hash is trusted"
-assert_file_contains "$config_file" "[hooks.state.\"$hooks_file:pre_tool_use:1:0\"]" "push hook state section is written"
+assert_file_contains "$config_file" "[hooks.state.\"$hooks_file:pre_tool_use:0:0\"]" "push hook state section is written"
 assert_file_contains "$config_file" 'trusted_hash = "sha256:push-v1"' "push hook hash is trusted"
-assert_file_contains "$config_file" "[hooks.state.\"$hooks_file:pre_tool_use:2:0\"]" "main edit hook state section is written"
+assert_file_contains "$config_file" "[hooks.state.\"$hooks_file:pre_tool_use:1:0\"]" "main edit hook state section is written"
 assert_file_contains "$config_file" 'trusted_hash = "sha256:edit-v1"' "main edit hook hash is trusted"
 assert_file_contains "$config_file" "[hooks.state.\"$hooks_file:post_tool_use:0:0\"]" "current spec hook state section is written"
 assert_file_contains "$config_file" 'trusted_hash = "sha256:spec-v1"' "current spec hook hash is trusted"
@@ -352,7 +321,6 @@ out="$(
 assert_equals "$out" "unchanged" "second run reports unchanged"
 
 write_metadata "$metadata_file" "$tmpdir/work" "$hooks_file" \
-  "sha256:work-v2" \
   "sha256:push-v2" \
   "sha256:edit-v2" \
   "sha256:spec-v2" \
@@ -367,13 +335,11 @@ out="$(
     "$helper"
 )"
 assert_equals "$out" "changed" "hash drift reports changed"
-assert_file_contains "$config_file" 'trusted_hash = "sha256:work-v2"' "changed worktree hash is refreshed"
 assert_file_contains "$config_file" 'trusted_hash = "sha256:push-v2"' "changed push hash is refreshed"
 assert_file_contains "$config_file" 'trusted_hash = "sha256:edit-v2"' "changed main edit hash is refreshed"
 assert_file_contains "$config_file" 'trusted_hash = "sha256:spec-v2"' "changed current spec hash is refreshed"
 assert_file_contains "$config_file" 'trusted_hash = "sha256:session-v2"' "changed session hash is refreshed"
 assert_file_contains "$config_file" 'trusted_hash = "sha256:subject-v2"' "changed agent subject prompt hash is refreshed"
-assert_file_not_contains "$config_file" "sha256:work-v1" "old managed hash is removed"
 assert_file_not_contains "$config_file" "sha256:push-v1" "old push hash is removed"
 assert_file_not_contains "$config_file" "sha256:edit-v1" "old main edit hash is removed"
 assert_file_not_contains "$config_file" "sha256:spec-v1" "old current spec hash is removed"
@@ -404,7 +370,6 @@ TOML
 RUBY
 
 write_metadata "$escape_metadata_file" "$tmpdir/work" "$escape_hooks_file" \
-  "sha256:escape-work" \
   "sha256:escape-push" \
   "sha256:escape-edit" \
   "sha256:escape-spec" \
@@ -434,8 +399,8 @@ unless text.include?(expected)
   warn "missing escaped TOML table #{expected.inspect}"
   exit 1
 end
-unless text.scan(/trusted_hash = /).length == 7
-  warn "expected 7 trusted_hash entries"
+unless text.scan(/trusted_hash = /).length == 6
+  warn "expected 6 trusted_hash entries"
   exit 1
 end
 RUBY
@@ -517,7 +482,6 @@ cat >"$drift_hooks_file" <<JSON
 JSON
 
 write_metadata "$drift_metadata_file" "$tmpdir/work" "$drift_hooks_file" \
-  "sha256:drift-work" \
   "sha256:drift-push" \
   "sha256:drift-edit" \
   "sha256:drift-spec" \
@@ -525,15 +489,18 @@ write_metadata "$drift_metadata_file" "$tmpdir/work" "$drift_hooks_file" \
   "sha256:drift-subject" \
   "sha256:drift-user"
 jq --arg hooks "$drift_hooks_file" '
-  (.data[0].hooks[] | select(.command == "~/.local/bin/codex-block-git-push-main").key) = ($hooks + ":pre_tool_use:2:0")
-  | (.data[0].hooks[] | select(.command == "~/.local/bin/codex-block-main-branch-edits").key) = ($hooks + ":pre_tool_use:3:0")
-  | (.data[0].hooks[] | select(.command == "~/.local/bin/user-hook").key) = ($hooks + ":pre_tool_use:1:0")
+  (.data[0].hooks[] | select(.command == "~/.local/bin/codex-block-git-push-main").key) = ($hooks + ":pre_tool_use:1:0")
+  | (.data[0].hooks[] | select(.command == "~/.local/bin/codex-block-main-branch-edits").key) = ($hooks + ":pre_tool_use:2:0")
+  | (.data[0].hooks[] | select(.command == "~/.local/bin/user-hook").key) = ($hooks + ":pre_tool_use:0:0")
 ' "$drift_metadata_file" >"$drift_metadata_file.tmp"
 mv "$drift_metadata_file.tmp" "$drift_metadata_file"
 
 cat >"$drift_config_file" <<TOML
+[hooks.state."$drift_hooks_file:pre_tool_use:0:0"]
+# nmb-managed-codex-hook = true
+trusted_hash = "sha256:retired-worktree"
 [hooks.state."$drift_hooks_file:pre_tool_use:1:0"]
-trusted_hash = "sha256:keep-user-position"
+trusted_hash = "sha256:drift-user"
 TOML
 
 out="$(
@@ -544,17 +511,16 @@ out="$(
     "$helper"
 )"
 assert_equals "$out" "changed" "managed hook drift run reports changed"
-assert_jq_equals "$drift_hooks_file" '[.hooks.PreToolUse[] | .hooks[] | select(.command == "~/.local/bin/codex-block-worktree-commands")] | length' "1" "duplicate worktree hook is deduped"
-assert_jq_equals "$drift_hooks_file" '[.hooks.PreToolUse[] | .hooks[] | select(.command == "~/.local/bin/codex-block-worktree-commands")][0].timeout // "default"' "default" "worktree hook timeout is normalized"
+assert_jq_equals "$drift_hooks_file" '[.hooks.PreToolUse[] | .hooks[] | select(.command == "~/.local/bin/codex-block-worktree-commands")] | length' "0" "retired worktree hooks are removed"
 assert_jq_equals "$drift_hooks_file" '[.hooks.PreToolUse[] | .hooks[] | select(.command == "~/.local/bin/codex-block-git-push-main")][0].timeout // "default"' "default" "push hook timeout is normalized"
-assert_jq_equals "$drift_hooks_file" '.hooks.PreToolUse[1].hooks[0].command' "~/.local/bin/user-hook" "unrelated hook position is preserved"
+assert_jq_equals "$drift_hooks_file" '.hooks.PreToolUse[0].hooks[0].command' "~/.local/bin/user-hook" "unrelated hook is retained"
 assert_jq_equals "$drift_hooks_file" '[.hooks.SessionStart[] | .hooks[] | select(.command == "~/.local/bin/codex-bind-tmux-pane")] | length' "1" "duplicate session hook is deduped"
 assert_jq_equals "$drift_hooks_file" '[.hooks.SessionStart[] | .hooks[] | select(.command == "~/.local/bin/codex-bind-tmux-pane")][0].timeout' "5" "session hook timeout is normalized"
 assert_jq_equals "$drift_hooks_file" '[.hooks.PreToolUse[] | .hooks[] | select(.command == "~/.local/bin/user-hook")] | length' "1" "unrelated hook survives normalization"
-assert_file_contains "$drift_config_file" "$drift_hooks_file:pre_tool_use:1:0" "unrelated hook trust key is preserved"
-assert_file_contains "$drift_config_file" 'trusted_hash = "sha256:keep-user-position"' "unrelated hook trust hash is preserved"
-assert_file_contains "$drift_config_file" "$drift_hooks_file:pre_tool_use:2:0" "normalized push hook state section is written"
-assert_file_contains "$drift_config_file" "$drift_hooks_file:pre_tool_use:3:0" "appended edit hook state section is written"
+assert_file_not_contains "$drift_config_file" "$drift_hooks_file:pre_tool_use:0:0" "shifted user hook does not inherit managed trust"
+assert_file_not_contains "$drift_config_file" 'trusted_hash = "sha256:drift-user"' "push guard does not inherit user trust"
+assert_file_contains "$drift_config_file" "$drift_hooks_file:pre_tool_use:1:0" "normalized push hook state section is written"
+assert_file_contains "$drift_config_file" "$drift_hooks_file:pre_tool_use:2:0" "appended edit hook state section is written"
 assert_file_contains "$drift_config_file" 'trusted_hash = "sha256:drift-session"' "normalized session hook is trusted"
 
 printf 'codex-hook-trust checks complete\n'

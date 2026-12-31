@@ -1,6 +1,6 @@
 schema_version = 1
 id = "nmb-pi-linux"
-capabilities = ["native-pi", "local-git", "repo-end", "shell", "native-hook-evidence"]
+capabilities = ["native-pi", "local-git", "shell", "native-hook-evidence"]
 mode = "json"
 base_fragments = "roles/common/files/pi/base-fragments"
 base_assembler = "bin/assemble-guidance"
