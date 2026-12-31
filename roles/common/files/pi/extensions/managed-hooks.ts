@@ -3,18 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const COMMAND_TIMEOUT_MS = 5000;
-const SUBJECT_CHILD_TIMEOUT_MS = 15000;
-const CODEX_MANAGED_CHILD_MODEL = "openai-codex/gpt-6-luna";
-const OPENAI_MANAGED_CHILD_MODEL = "openai/gpt-6-luna";
-const MANAGED_CHILD_MODEL_OVERRIDE = "PI_MANAGED_CHILD_MODEL";
-let cachedManagedChildAuthSignature;
-let cachedManagedChildModel = OPENAI_MANAGED_CHILD_MODEL;
-const SUBJECT_CHILD_SYSTEM_PROMPT = "Return one concise noun phrase describing the user's task. Output only the phrase on one line, with no quotes, prefix, or explanation.";
-const SUBJECT_MAX_LENGTH = 80;
-const SESSION_GOAL_INSUFFICIENT_CONTEXT = "NEEDS_CONTEXT";
-const SESSION_GOAL_CHILD_SYSTEM_PROMPT = `Return one concise session name in this form: shortest recognizable subject + broad lasting outcome. Front-load the distinctive system or capability terms the user would use to find the session. Compress or omit redundant subject qualifiers so the subject and outcome fit within the first 31 characters when practical. The name must still describe why the session exists if the current symptom or task disappears. Treat a subordinate while clause as current detail unless it changes the broad objective. Do not name a symptom, implementation detail, phase, workflow, or next action. A ticket, repository, branch, PR number, or other identifier can appear only as secondary context after the name is recognizable without it. If the prompt supplies an opaque identifier without enough subject or description to create an independently recognizable name, output exactly ${SESSION_GOAL_INSUFFICIENT_CONTEXT}. Prefer at most 40 characters and never exceed 80. Examples: make the Pi OpenAI compaction extension reliable while fixing overlay replay becomes Pi compaction reliability; improve Safari URL routing while ignoring companion panels becomes Safari URL routing reliability; make repository cleanup safe while repairing merge proof becomes Repository cleanup safety; improve terminal workspace restoration while debugging stale manifests becomes Workspace restore reliability. Output only one unquoted line with no prefix or explanation.`;
 const SESSION_GOAL_MAX_LENGTH = 80;
-const SESSION_NAME_STATUS_KEY = "sm";
 const SHELL_TOKEN = "[^\\s;&|()]+";
 const SHELL_VALUE_PART = String.raw`(?:'[^']*'|"(?:\\.|[^"\\])*"|\\.|[^\s;&|()'"\\])`;
 const SHELL_VALUE = `(?:${SHELL_VALUE_PART})+`;
@@ -25,48 +14,6 @@ const GIT_PREAMBLE = `(^|[;&|()])\\s*(?:(?:(?:if|then|do|elif|while|until)\\s+|!
 function warn(message, error) {
   const detail = error instanceof Error ? error.message : String(error ?? "unknown error");
   console.warn(`[managed-hooks] ${message}: ${detail}`);
-}
-
-function managedChildAuthPath() {
-  const codingAgentDir = process.env.PI_CODING_AGENT_DIR?.trim();
-  if (codingAgentDir) return path.join(expandHome(codingAgentDir), "auth.json");
-  return path.join(process.env.HOME || "", ".pi", "agent", "auth.json");
-}
-
-function managedChildAuthSignature(authPath) {
-  try {
-    const stat = fs.statSync(authPath);
-    return [authPath, stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(":");
-  } catch {
-    return `${authPath}:missing`;
-  }
-}
-
-function hasCodexOAuth(auth) {
-  const credential = auth?.["openai-codex"];
-  return credential?.type === "oauth"
-    && typeof credential.access === "string" && credential.access.length > 0
-    && typeof credential.refresh === "string" && credential.refresh.length > 0;
-}
-
-function managedChildModel() {
-  const override = process.env[MANAGED_CHILD_MODEL_OVERRIDE]?.trim();
-  if (override) return override;
-
-  const authPath = managedChildAuthPath();
-  const signature = managedChildAuthSignature(authPath);
-  if (signature === cachedManagedChildAuthSignature) return cachedManagedChildModel;
-
-  cachedManagedChildAuthSignature = signature;
-  try {
-    const auth = JSON.parse(fs.readFileSync(authPath, "utf8"));
-    cachedManagedChildModel = hasCodexOAuth(auth)
-      ? CODEX_MANAGED_CHILD_MODEL
-      : OPENAI_MANAGED_CHILD_MODEL;
-  } catch {
-    cachedManagedChildModel = OPENAI_MANAGED_CHILD_MODEL;
-  }
-  return cachedManagedChildModel;
 }
 
 async function exec(pi, command, args, options = {}) {
@@ -101,66 +48,6 @@ async function tmuxOption(pi, key) {
   if (!inTmux()) return "";
   const result = await exec(pi, "tmux", ["show-options", "-qv", "-p", "-t", process.env.TMUX_PANE, key]);
   return result.code === 0 ? result.stdout.trim() : "";
-}
-
-async function refreshTmuxLabels(pi) {
-  if (!ownsTmuxPane()) return;
-  await exec(pi, "tmux-update-pane-label", [process.env.TMUX_PANE]);
-  await exec(pi, "tmux-window-label", [process.env.TMUX_PANE]);
-}
-
-async function managedWrite(pi, command, args, failureMessage) {
-  let result;
-  try {
-    result = await pi.exec(command, args, { timeout: COMMAND_TIMEOUT_MS });
-  } catch (error) {
-    console.warn(failureMessage, {
-      name: error instanceof Error ? error.name || "Error" : "Error",
-      code: error?.code,
-      exitCode: error?.exitCode,
-      killed: error?.killed,
-    });
-    return false;
-  }
-  if (result.code !== 0 || result.killed) {
-    console.warn(failureMessage, { code: result.code, killed: result.killed });
-    return false;
-  }
-  return true;
-}
-
-async function writeTmuxIdentity(pi, source, subject) {
-  return managedWrite(
-    pi,
-    "tmux-agent-state",
-    ["set-identity", source, subject],
-    "[managed-hooks] tmux identity write failed",
-  );
-}
-
-async function applyTmuxSubject(pi, subject) {
-  if (!ownsTmuxPane()) return false;
-  const result = await exec(pi, "tmux-agent-subject", ["set", subject]);
-  if (result.code !== 0 || result.killed) {
-    console.warn("[managed-hooks] tmux-agent-subject set failed", {
-      code: result.code,
-      killed: result.killed,
-    });
-    return false;
-  }
-  return true;
-}
-
-async function syncTmuxSubjectFromSession(pi, ctx) {
-  if (!ownsTmuxPane()) return;
-  const sessionFile = ctx?.sessionManager?.getSessionFile?.() || "";
-  const sessionName = ctx?.sessionManager?.getSessionName?.()?.trim() || "";
-  if (!sessionFile || !sessionName) return;
-
-  const boundSessionFile = await tmuxOption(pi, "@persist_pi_session_file");
-  if (!boundSessionFile || boundSessionFile === sessionFile) return;
-
-  await applyTmuxSubject(pi, sessionName);
 }
 
 async function bindPaneSessionFile(pi, ctx) {
@@ -1115,175 +1002,6 @@ function worktreeCommandBlockReason(command) {
   return "";
 }
 
-async function canonicalSessionNameStatus(pi) {
-  if (!inTmux()) return { kind: "non-branch" };
-  const result = await exec(pi, "tmux-agent-state", ["status"]);
-  if (result.code !== 0) return { kind: "unavailable" };
-
-  const output = result.stdout.trim();
-  if (!output) return { kind: "non-branch" };
-  const fields = output.split("\t");
-  const [state, source, subject] = fields;
-  if (fields.length !== 3 || !subject || !["provisional", "active", "completed"].includes(state)
-    || !["agent", "branch", "goal", "manual"].includes(source)) {
-    return { kind: "unavailable" };
-  }
-  if (state === "active" && source === "branch") return { kind: "branch", subject };
-  return { kind: "non-branch", state, source };
-}
-
-async function clearPublishedSessionName(pi, ctx) {
-  if (ctx.mode !== "tui") return false;
-  if (!ownsTmuxPane()) return false;
-  const status = await canonicalSessionNameStatus(pi);
-  if (status.kind !== "non-branch"
-    || !["goal", "manual"].includes(status.source)) return false;
-  await exec(pi, "tmux-agent-state", ["clear-task"]);
-  const cwd = await boundWorktreePath(pi, ctx?.cwd || "");
-  await exec(pi, "tmux-agent-worktree", ["sync-current"], { cwd });
-  return true;
-}
-
-async function needsSubjectReminder(pi) {
-  if (!inTmux()) return false;
-  const result = await exec(pi, "tmux-agent-state", ["status"]);
-  if (result.code !== 0) return false;
-  const currentTask = result.stdout.trim();
-  return !currentTask || currentTask.startsWith("completed\t");
-}
-
-function normalizeGeneratedSubject(output) {
-  if (typeof output !== "string") return "";
-  const subject = output.trim();
-  if (!subject || subject.length > SUBJECT_MAX_LENGTH || subject.includes("\n") || subject.includes("\r")) return "";
-  if (/\p{Cc}/u.test(subject) || !/^[\p{L}\p{N}]/u.test(subject)) return "";
-  if (/^[\p{L}_][\p{L}\p{N}_-]*\s*:/u.test(subject)) return "";
-  let isJson = true;
-  try {
-    JSON.parse(subject);
-  } catch {
-    isJson = false;
-  }
-  if (isJson) return "";
-  if (/^(["'`]).*\1$/u.test(subject)
-    || (subject.startsWith("{") && subject.endsWith("}"))
-    || (subject.startsWith("[") && subject.endsWith("]"))
-    || (subject.startsWith("<") && subject.endsWith(">"))) return "";
-  return subject;
-}
-
-function subjectChildFailureDetails(value) {
-  if (value instanceof Error) {
-    return {
-      name: value.name || "Error",
-      code: value.code,
-      exitCode: value.exitCode,
-      killed: value.killed,
-    };
-  }
-
-  return {
-    name: "SubjectChildResult",
-    code: value?.code,
-    exitCode: value?.exitCode,
-    killed: value?.killed,
-  };
-}
-
-const managedChildAbortCauses = new WeakMap();
-
-async function runManagedChild(pi, kind, args, options, evidenceContext = {}) {
-  const directory = process.env.PI_MANAGED_CHILD_EVIDENCE_DIR;
-  if (!directory) return pi.exec("pi", args, options);
-
-  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const prefix = path.join(directory, `${kind}-${randomBytes(12).toString("hex")}`);
-  const nativeArgs = [...args];
-  nativeArgs[nativeArgs.indexOf("--mode") + 1] = "json";
-  const started = performance.now();
-  const record = { kind, args: nativeArgs, cwd: options.cwd, status: "started",
-    started_at: new Date().toISOString(), started_monotonic_ms: started,
-    parent_pid: process.pid, ...evidenceContext, timeout_ms: options.timeout };
-  const captureAbort = () => {
-    const now = performance.now();
-    record.signal_abort = { elapsed_ms: now - started, monotonic_ms: now,
-      cause: managedChildAbortCauses.get(options.signal) || "external-signal" };
-  };
-  fs.writeFileSync(`${prefix}.json`, JSON.stringify(record), { mode: 0o600 });
-  if (options.signal?.aborted) captureAbort();
-  else options.signal?.addEventListener("abort", captureAbort, { once: true });
-  try {
-    const result = await pi.exec("pi", nativeArgs, options);
-    fs.writeFileSync(`${prefix}.jsonl`, result.stdout || "", { mode: 0o600 });
-    fs.writeFileSync(`${prefix}.stderr`, result.stderr || "", { mode: 0o600 });
-    Object.assign(record, { status: "returned", code: result.code,
-      killed: result.killed, truncated: Boolean(result.truncated) });
-    const events = (result.stdout || "").trim().split("\n").filter(Boolean)
-      .map(line => JSON.parse(line));
-    const messages = events.filter(event => event.type === "message_end"
-      && event.message?.role === "assistant");
-    const message = messages.at(-1)?.message;
-    const failed = message && ["error", "aborted"].includes(message.stopReason);
-    const limited = message?.stopReason === "length";
-    const code = result.code || (failed || limited ? 1 : 0);
-    record.text_exit_code = code;
-    const stdout = failed ? "" : (message?.content?.filter(part => part.type === "text")
-      .map(part => `${part.text}\n`).join("") || "");
-    return { ...result, code, stdout };
-  } catch (error) {
-    record.status = "error";
-    record.error = error instanceof Error ? error.message : String(error);
-    throw error;
-  } finally {
-    options.signal?.removeEventListener("abort", captureAbort);
-    record.finished_at = new Date().toISOString();
-    record.finished_monotonic_ms = performance.now();
-    record.elapsed_ms = record.finished_monotonic_ms - started;
-    record.signal_aborted_at_return = Boolean(options.signal?.aborted);
-    fs.writeFileSync(`${prefix}.json`, JSON.stringify(record), { mode: 0o600 });
-  }
-}
-
-async function setSubjectFromSubagent(pi, prompt, cwd, signal) {
-  const framedPrompt = `Task: ${prompt}`;
-  const model = managedChildModel();
-  let result;
-  try {
-    result = await runManagedChild(pi, "tmux-subject", [
-      "--mode", "text",
-      "--print",
-      "--no-session",
-      "--model", model,
-      "--thinking", "off",
-      "--no-tools",
-      "--no-extensions",
-      "--no-skills",
-      "--no-prompt-templates",
-      "--no-themes",
-      "--no-context-files",
-      "--no-approve",
-      "--system-prompt", SUBJECT_CHILD_SYSTEM_PROMPT,
-      framedPrompt,
-    ], { cwd, timeout: SUBJECT_CHILD_TIMEOUT_MS, signal });
-  } catch (error) {
-    console.warn("[managed-hooks] tmux subject child failed", subjectChildFailureDetails(error));
-    return false;
-  }
-
-  if (result.code !== 0 || result.killed) {
-    console.warn("[managed-hooks] tmux subject child failed", subjectChildFailureDetails(result));
-    return false;
-  }
-
-  const subject = normalizeGeneratedSubject(result.stdout);
-  if (!subject) {
-    warn("tmux subject child returned an invalid subject", "not a plain one-line phrase of at most 80 characters");
-    return false;
-  }
-
-  return applyTmuxSubject(pi, subject);
-}
-
 function normalizeSuperpowersSpecPath(candidatePath, cwd, repoRoot, resolveFrom = cwd) {
   if (!candidatePath) return "";
   const unquoted = candidatePath.replace(/^['\"`]+|['\"`.,:;]+$/g, "");
@@ -1337,309 +1055,43 @@ async function updateCurrentSpecFromBash(pi, event, ctx) {
   await setCurrentSpec(pi, specPaths[0]);
 }
 
-function inspectSessionGoalSubject(value) {
-  if (typeof value !== "string") return { subject: "", reason: "non-string" };
-  if (value.includes("\n") || value.includes("\r")) {
-    return { subject: "", reason: "multiline" };
-  }
-  const subject = value.trim().replace(/ +/g, " ");
-  if (!subject) return { subject: "", reason: "empty" };
-  if (subject.length > SESSION_GOAL_MAX_LENGTH) {
-    return { subject: "", reason: "too-long" };
-  }
-  if (/\p{Cc}/u.test(subject)) return { subject: "", reason: "control-character" };
-  if (/^goal\s*:/i.test(subject)) return { subject: "", reason: "prefix" };
-  if (/["'`]/.test(subject)) return { subject: "", reason: "quotes" };
-  return { subject, reason: "" };
-}
-
-function normalizeSessionGoalSubject(value) {
-  return inspectSessionGoalSubject(value).subject;
-}
-
-function renderSessionFooter(ctx, sessionName = ctx?.sessionManager?.getSessionName?.()) {
-  const normalizedName = sessionName?.trim() || "";
-  ctx?.ui?.setStatus?.(
-    SESSION_NAME_STATUS_KEY,
-    normalizedName ? ctx.ui.theme.fg("accent", `📁 ${normalizedName}`) : undefined,
-  );
-}
-
-function streamShape(value) {
-  const type = typeof value;
-  if (type !== "string") return { type, length: 0, lines: 0 };
-  return {
-    type,
-    length: value.length,
-    lines: value.length === 0 ? 0 : value.split(/\r\n|\r|\n/).length,
-  };
-}
-
-function sessionGoalFailureDetails(value, validation = "", stage = "evaluation") {
-  if (value instanceof Error) return { stage, reason: "exception" };
-
-  return {
-    stage,
-    reason: validation ? "invalid-output" : value?.killed ? "timeout" : "exit",
-    ...(validation ? { validation } : {}),
-    code: value?.code,
-    killed: Boolean(value?.killed),
-    stdout: streamShape(value?.stdout),
-    stderr: streamShape(value?.stderr),
-  };
-}
-
-function recordSessionGoalFailure(value, validation = "", stage = "evaluation") {
-  console.warn(
-    "[managed-hooks] session goal failed",
-    sessionGoalFailureDetails(value, validation, stage),
-  );
-}
-
-async function evaluateInitialSessionGoal(pi, request, signal, retry = false) {
-  return runManagedChild(pi, "session-goal", [
-    "--mode", "text",
-    "--print",
-    "--no-session",
-    "--model", managedChildModel(),
-    "--thinking", "off",
-    "--no-tools",
-    "--no-extensions",
-    "--no-skills",
-    "--no-prompt-templates",
-    "--no-themes",
-    "--no-context-files",
-    "--no-approve",
-    "--system-prompt", SESSION_GOAL_CHILD_SYSTEM_PROMPT + (retry
-      ? " The previous attempt had invalid formatting. Return exactly one plain-text line: a session name or NEEDS_CONTEXT. Do not include explanations, alternatives, Markdown, or line breaks."
-      : ""),
-    `New session prompt: ${request.prompt}`,
-  ], { cwd: request.cwd, timeout: SUBJECT_CHILD_TIMEOUT_MS, signal },
-  { session_file: request.sessionFile });
+function normalizeSessionName(value) {
+  if (typeof value !== "string" || /[\r\n]/.test(value)) return "";
+  const name = value.trim().replace(/ +/g, " ");
+  if (name.length > SESSION_GOAL_MAX_LENGTH || /[\p{Cc}"'`]/u.test(name) || /^goal\s*:/i.test(name)) return "";
+  return name;
 }
 
 export default function managedHooks(pi) {
   const isBbSession = Boolean(process.env.BB_THREAD_ID?.trim());
-  let sessionGoalGeneration = 0;
-  let sessionGoalRunning;
-  let currentSessionFile = "";
-  let nameOperationChain = Promise.resolve();
+  if (!isBbSession) {
+    pi.on("session_start", async (_event, ctx) => {
+      if (ctx.mode === "tui") await bindPaneSessionFile(pi, ctx);
+    });
 
-  function requestIsCurrent(request) {
-    return request.generation === sessionGoalGeneration
-      && request.sessionFile === currentSessionFile;
-  }
-
-  function serializeNameOperation(operation) {
-    const result = nameOperationChain.then(operation);
-    nameOperationChain = result.catch(() => {});
-    return result;
-  }
-
-  async function publishCurrentSessionName(pi, ctx, expectedName) {
-    if (isBbSession || ctx.mode !== "tui") return false;
-    const normalizedExpectedName = expectedName?.trim() || "";
-    if (!normalizedExpectedName) return false;
-    const liveName = ctx?.sessionManager?.getSessionName?.()?.trim() || "";
-    if (liveName !== normalizedExpectedName) return false;
-
-    if (!ownsTmuxPane()) return false;
-    return writeTmuxIdentity(pi, "manual", normalizedExpectedName);
-  }
-
-  async function synchronizeCurrentSessionName(pi, ctx, expectedName) {
-    const normalizedExpectedName = expectedName?.trim() || "";
-    const liveName = ctx?.sessionManager?.getSessionName?.()?.trim() || "";
-    if (liveName !== normalizedExpectedName) return false;
-    if (liveName) return publishCurrentSessionName(pi, ctx, liveName);
-    return isBbSession ? false : clearPublishedSessionName(pi, ctx);
-  }
-
-  function applySessionName(pi, ctx, subject, options = {}) {
-    return serializeNameOperation(async () => {
-      const normalized = normalizeSessionGoalSubject(subject);
-      if (!normalized) {
-        throw new Error(
-          "Session name must be one line, unquoted, and at most 80 characters.",
-        );
-      }
-      if (options.onlyIfUnnamed && !requestIsCurrent(options.request)) return "";
-      if (options.onlyIfUnnamed) {
-        const liveName = ctx?.sessionManager?.getSessionName?.() || "";
-        if (liveName) return liveName;
-      }
-      pi.setSessionName(normalized);
-      renderSessionFooter(ctx, normalized);
-      await publishCurrentSessionName(pi, ctx, normalized);
-      return normalized;
+    pi.registerTool({
+      name: "set_session_name",
+      label: "Set Session Name",
+      description: "Set the Pi session name only when the user asks to name or rename it.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "One unquoted line, at most 80 characters." },
+        },
+        required: ["name"],
+        additionalProperties: false,
+      },
+      async execute(_toolCallId, params) {
+        const name = normalizeSessionName(params.name);
+        if (!name) throw new Error("Session name must be one line, unquoted, and at most 80 characters.");
+        pi.setSessionName(name);
+        return {
+          content: [{ type: "text", text: `Session name set to: ${name}` }],
+          details: { name },
+        };
+      },
     });
   }
-
-  function startInitialSessionGoalEvaluation(pi, prompt, cwd, ctx) {
-    if (isBbSession) return;
-    if (ctx?.sessionManager?.getSessionName?.()
-      || sessionGoalRunning?.generation === sessionGoalGeneration) return;
-
-    const request = {
-      generation: sessionGoalGeneration,
-      sessionFile: ctx?.sessionManager?.getSessionFile?.() || "",
-      prompt,
-      cwd,
-      ctx,
-    };
-    const running = {
-      generation: sessionGoalGeneration,
-      controller: new AbortController(),
-    };
-    sessionGoalRunning = running;
-
-    running.done = (async () => {
-      try {
-        let inspected;
-        for (let attempt = 0; attempt < 2; attempt += 1) {
-          if (!requestIsCurrent(request) || running.controller.signal.aborted) return;
-          const result = await evaluateInitialSessionGoal(
-            pi, request, running.controller.signal, attempt > 0,
-          );
-          if (result.code !== 0 || result.killed) {
-            if (requestIsCurrent(request)) recordSessionGoalFailure(result);
-            return;
-          }
-          const output = typeof result.stdout === "string"
-            ? result.stdout.trimEnd()
-            : result.stdout;
-          if (output === SESSION_GOAL_INSUFFICIENT_CONTEXT) return;
-          inspected = inspectSessionGoalSubject(output);
-          if (inspected.subject) break;
-          if (attempt === 1) {
-            if (requestIsCurrent(request)) {
-              recordSessionGoalFailure(result, inspected.reason);
-            }
-            return;
-          }
-        }
-        try {
-          await applySessionName(pi, request.ctx, inspected.subject, {
-            onlyIfUnnamed: true,
-            request,
-          });
-        } catch (error) {
-          if (requestIsCurrent(request)) {
-            recordSessionGoalFailure(error, "", "name-application");
-          }
-        }
-      } catch (error) {
-        if (requestIsCurrent(request)) recordSessionGoalFailure(error);
-      } finally {
-        if (sessionGoalRunning === running) sessionGoalRunning = undefined;
-      }
-    })();
-  }
-
-  function invalidateInitialSessionGoal(cause) {
-    sessionGoalGeneration += 1;
-    const signal = sessionGoalRunning?.controller.signal;
-    if (process.env.PI_MANAGED_CHILD_EVIDENCE_DIR && signal && !signal.aborted) {
-      managedChildAbortCauses.set(signal, cause);
-    }
-    sessionGoalRunning?.controller.abort();
-  }
-
-  function resetSessionGoalLifecycle(ctx, cause) {
-    invalidateInitialSessionGoal(cause);
-    currentSessionFile = ctx?.sessionManager?.getSessionFile?.() || "";
-    renderSessionFooter(ctx);
-  }
-
-  if (!isBbSession) pi.registerTool({
-    name: "set_session_name",
-    label: "Set Session Name",
-    description: `Preserve the broad session goal's name by default. Call once to name it when the goal becomes clear, even if an automatic name exists. Call again only for an explicit user rename or a clear switch to an unrelated broad goal. Otherwise leave this tool unused, including reapplying the same name.
-
-Keep the name through related work, scope refinement, discovered bugs, resume, and context recovery. Incidental tickets, reports, and brief investigations are side tasks even if unrelated. When uncertain, keep the name. Preserve user-selected names for the same goal.
-
-Before naming cited work, inspect accessible references. Use shortest recognizable subject + lasting outcome; front-load distinctive system/capability terms and fit both in the first 31 characters when practical. The name must stay useful without an identifier and accurate if the current task disappears. Exclude symptoms, implementation details, phases, workflows, and next actions. Identifiers are optional secondary context. Example: fixing overlay replay to make Pi compaction reliable becomes Pi compaction reliability. Prefer at most 40 characters (maximum 80).`,
-    parameters: {
-      type: "object",
-      properties: {
-        name: { type: "string", description: "Descriptive subject from the request or inspected reference first, then broad outcome; recognizable without an identifier; include both in the first 31 characters when practical; prefer at most 40 characters (maximum 80)" },
-      },
-      required: ["name"],
-      additionalProperties: false,
-    },
-    async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-      const name = await applySessionName(pi, ctx, params.name);
-      return {
-        content: [{ type: "text", text: `Session name set to: ${name}` }],
-        details: { name },
-      };
-    },
-  });
-
-  pi.on("session_start", async (_event, ctx) => {
-    resetSessionGoalLifecycle(ctx, "session_start");
-    if (!isBbSession && ctx.mode === "tui") {
-      await syncTmuxSubjectFromSession(pi, ctx);
-      if (ownsTmuxPane()) {
-        await refreshTmuxLabels(pi);
-        await exec(pi, "tmux-agent-state", ["set-kind", "pi"]);
-      }
-      await bindPaneSessionFile(pi, ctx);
-    }
-    await serializeNameOperation(() => synchronizeCurrentSessionName(
-      pi,
-      ctx,
-      ctx?.sessionManager?.getSessionName?.(),
-    ));
-  });
-
-  pi.on("session_info_changed", async (event, ctx) => {
-    invalidateInitialSessionGoal("session_info_changed");
-    const eventName = event.name?.trim() || "";
-    renderSessionFooter(ctx, eventName);
-    await serializeNameOperation(() => synchronizeCurrentSessionName(
-      pi,
-      ctx,
-      eventName,
-    ));
-  });
-
-  pi.on("session_shutdown", async () => {
-    const running = sessionGoalRunning;
-    invalidateInitialSessionGoal("session_shutdown");
-    currentSessionFile = "";
-    if (process.env.PI_MANAGED_CHILD_EVIDENCE_DIR) await running?.done;
-  });
-
-  pi.on("session_tree", async (_event, ctx) => {
-    resetSessionGoalLifecycle(ctx, "session_tree");
-    await serializeNameOperation(() => synchronizeCurrentSessionName(
-      pi,
-      ctx,
-      ctx?.sessionManager?.getSessionName?.(),
-    ));
-  });
-
-  pi.on("before_agent_start", async (event, ctx) => {
-    ctx.ui.setStatus("managed-hooks-submit", "Submitting...");
-    try {
-      const cwd = await boundWorktreePath(pi, event.systemPromptOptions.cwd || ctx.cwd);
-      if (!ctx?.sessionManager?.getSessionName?.()) {
-        startInitialSessionGoalEvaluation(pi, event.prompt, cwd, ctx);
-      }
-
-      if (isBbSession || !await needsSubjectReminder(pi) || await setSubjectFromSubagent(pi, event.prompt, cwd, ctx.signal)) return;
-      return {
-        message: {
-          customType: "managed-hooks-reminder",
-          content: "Choose a concise task subject, then run `tmux-agent-subject set \"<short subject>\"` before continuing. The provisional label will be replaced by the feature branch.",
-          display: true,
-        },
-      };
-    } finally {
-      ctx.ui.setStatus("managed-hooks-submit", undefined);
-    }
-  });
 
   pi.on("tool_call", async (event, ctx) => {
     if (event.toolName === "bash") {

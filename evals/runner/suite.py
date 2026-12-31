@@ -167,6 +167,14 @@ def modes(folder):
             for file in sorted(folder.rglob('*')) if file.is_file()}
 
 
+def model_roles(profile, model, thinking):
+    roles = {key: {'model': model, 'thinking': thinking} for key in ('candidate', 'native-summary')}
+    if 'auxiliary_model' in profile:
+        roles['session-naming'] = {'model': model.split('/')[0] + '/' + profile['auxiliary_model'],
+                                   'thinking': profile['auxiliary_thinking']}
+    return roles
+
+
 def stage_suite(output, ref, model, trials, thinking, max_turns, *, profile_id,
                 guidance_id=None, pilot=False, conditions=('current', 'without', 'empty')):
     from evals.runner.installation import overlay, dockerfile, versions
@@ -232,10 +240,7 @@ def stage_suite(output, ref, model, trials, thinking, max_turns, *, profile_id,
         'selection': {'mode': 'pilot' if pilot else 'guidance' if guidance_id else 'migrated',
                       'guidance_id': guidance_id},
         'model': model, 'thinking': thinking, 'max_turns': max_turns, 'repetitions': trials,
-        'roles': {'candidate': {'model': model, 'thinking': thinking},
-                  'native-summary': {'model': model, 'thinking': thinking},
-                  'session-naming': {'model': model.split('/')[0] + '/' + profile['auxiliary_model'],
-                                     'thinking': profile['auxiliary_thinking']}},
+        'roles': model_roles(profile, model, thinking),
         'pi_version': versions(source)['runtimes']['pi_coding_agent'],
         'pi_mode': profile['mode'], 'harbor_version': HARBOR_VERSION,
         'profile': profile, 'inventory': data, 'blocks': blocks, 'bundles': bundles,
@@ -265,10 +270,7 @@ def validate_frozen(output, manifest):
     data = inventory(output / 'inputs/source', manifest['profile']['id'])
     if data != manifest['inventory'] or data['profile'] != manifest['profile']:
         raise ValueError('Inventory differs from frozen source metadata')
-    expected_roles = {'candidate': {'model': manifest['model'], 'thinking': manifest['thinking']},
-        'native-summary': {'model': manifest['model'], 'thinking': manifest['thinking']},
-        'session-naming': {'model': manifest['model'].split('/')[0] + '/' + data['profile']['auxiliary_model'],
-                           'thinking': data['profile']['auxiliary_thinking']}}
+    expected_roles = model_roles(data['profile'], manifest['model'], manifest['thinking'])
     if (manifest['roles'] != expected_roles or manifest['thinking'] not in ('medium', 'xhigh')
             or not 1 <= manifest['repetitions'] <= 10 or not 1 <= manifest['max_turns'] <= 80):
         raise ValueError('Frozen roles or bounds differ from the supported plan')
@@ -354,10 +356,10 @@ def approve(output, approval_file):
             or calibration.get('input_hashes') != manifest['input_hashes']
             or calibration.get('task_hashes') != manifest['task_hashes']
             or calibration.get('native_startup', {}).get('status') != 'complete'
-            or calibration.get('native_auxiliary', {}).get('status') != 'complete'
+            or ('session-naming' in manifest['roles'] and calibration.get('native_auxiliary', {}).get('status') != 'complete')
             or hashes(output / 'calibration-evidence') != calibration.get('evidence_hashes')):
         raise ValueError('Calibration is incomplete or stale')
-    if (manifest.get('result_contract') == 'task-cost-v1'
+    if ('session-naming' in manifest['roles'] and manifest.get('result_contract') == 'task-cost-v1'
             and calibration.get('native_cancellation', {}).get('status') != 'complete'):
         raise ValueError('Native cancellation calibration is incomplete')
     approval = json.loads(approval_file.read_text())

@@ -219,7 +219,8 @@ and canonical skill backing copies. Skill-body removal preserves frontmatter.
 The startup check uses one native handled-command resource load in a networkless
 container and rejects attempted network access and missing registrations.
 
-Native unnamed-session hooks can infer. The source-owned optional
+Current Pi sessions do not start a naming child. For historical source profiles
+that declare `auxiliary_model`, the source-owned optional
 `PI_MANAGED_CHILD_EVIDENCE_DIR` switches only native child output to JSON,
 retains original inputs/model/effort, saves every attempt, and returns text to
 the normal hook. The suite pins the naming provider explicitly because it does
@@ -254,8 +255,8 @@ TUI naming and other unsupported roles are not established by the initial profil
 
 Calibration builds the same runtime, case and sidecar images used for execution.
 It runs actual graders with no network or credential, retains correct/wrong/
-equivalent observations, and saves native startup proof. A separate networkless
-probe observes the real naming child, retains its native stream, checks its
+equivalent observations, and saves native startup proof. For profiles with
+automatic naming, a networkless probe observes the child, retains its native stream, checks its
 rejection as incomplete, and reconciles the diagnostic native ledger with
 Harbor accounting. It uses a dummy non-credential; provider access is denied.
 The diagnostic main role is explicit and does not prove selected-model success.

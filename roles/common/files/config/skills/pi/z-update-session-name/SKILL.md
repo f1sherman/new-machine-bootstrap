@@ -1,6 +1,6 @@
 ---
 name: z-update-session-name
-description: Update the durable broad name and automatic identity of the current Pi session. User-invoked when the session theme changes.
+description: Update the name of the current Pi session. User-invoked when the session theme changes.
 disable-model-invocation: true
 ---
 

@@ -149,6 +149,23 @@ class TaskCostTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Artifact paths or modes changed'):
             self.audit(output)
 
+    def test_current_profile_has_no_naming_child(self):
+        from evals.runner.suite import model_roles
+        output, manifest = self.fixture(unknown=False)
+        profile = toml.load(run.ROOT / 'evals/runner/profiles/nmb-pi-linux.toml')
+        manifest['roles'] = model_roles(profile, manifest['model'], manifest['thinking'])
+        self.assertNotIn('session-naming', manifest['roles'])
+        run.save(output / 'manifest.json', manifest)
+        row = manifest['matrix'][0]
+        job = output / 'jobs' / f"run-0-{manifest['owner'][:8]}"
+        args = job, row, manifest['image_pins'][row['case']], manifest['sidecar_image']
+        with self.assertRaisesRegex(ValueError, 'Unexpected naming evidence'):
+            run.collect(*args)
+        (job / 'trial/agent/auxiliary').rename(output / 'saved-auxiliary')
+        result = run.collect(*args)
+        self.assertEqual(result['auxiliary'], [])
+        self.assertEqual(result['cost']['usage'], result['usage'])
+
     def test_absent_naming_requires_explicit_bb_case_and_matching_native_tools(self):
         output, manifest = self.fixture(unknown=False)
         row = manifest['matrix'][0]

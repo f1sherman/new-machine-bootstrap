@@ -108,10 +108,11 @@ def calibrate_plan(plan, output):
         build_sidecar(run, manifest, env)
         from evals.runner.startup import check, check_auxiliary
         results['native_startup'] = check(run, manifest, output)
-        results['native_auxiliary'] = check_auxiliary(manifest, output)
-        if manifest.get('result_contract') == 'task-cost-v1':
-            from evals.runner.cancellation import check as check_cancellation
-            results['native_cancellation'] = check_cancellation(run, manifest, output)
+        if 'session-naming' in manifest['roles']:
+            results['native_auxiliary'] = check_auxiliary(manifest, output)
+            if manifest.get('result_contract') == 'task-cost-v1':
+                from evals.runner.cancellation import check as check_cancellation
+                results['native_cancellation'] = check_cancellation(run, manifest, output)
         for index, task in enumerate(tasks):
             context = output / task.name
             context.mkdir()

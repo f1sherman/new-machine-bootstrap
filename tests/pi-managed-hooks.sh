@@ -28,25 +28,11 @@ process.env.HOME = process.env.PI_HOOK_TEST_HOME;
 const worktreeRoot = process.env.PI_HOOK_TEST_WORKTREE;
 const handlers = new Map();
 const calls = [];
-const sessionNames = [];
-const registeredToolNames = [];
-const statusCalls = [];
 const warnings = [];
 console.warn = (...args) => warnings.push(args);
 let sessionNameTool;
-let sessionNameError;
 let currentSessionName = "";
-let activeSessionFile = "/sessions/current.jsonl";
 let branch = "main";
-let taskStatus = "";
-let subjectChildDeferred;
-let goalChildDeferred;
-let goalChildIgnoresAbort = false;
-let goalChildResultQueue = [];
-let publishedIdentity = { source: "", subject: "" };
-let fallbackRestores = 0;
-let sessionContextIsStale = false;
-let staleContextReads = 0;
 const chatgptSitesUrl = "https://git.chatgpt-team.site/team/site.git";
 const normalGitUrl = "https://example.com/team/site.git";
 const chatgptSitesAuthConfig = "http.extraHeader=Authorization: Bearer redacted";
@@ -63,18 +49,6 @@ const failedBranchCwds = new Set();
 const ok = (stdout = "") => ({ stdout, stderr: "", code: 0, killed: false });
 const fail = () => ({ stdout: "", stderr: "", code: 1, killed: false });
 
-function deferred() {
-  let resolve;
-  const promise = new Promise((done) => { resolve = done; });
-  return { promise, resolve };
-}
-
-async function flushAsyncWork() {
-  for (let index = 0; index < 8; index += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-}
-
 async function withStdoutTTY(callback) {
   const descriptor = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
   Object.defineProperty(process.stdout, "isTTY", { configurable: true, value: true });
@@ -85,79 +59,19 @@ async function withStdoutTTY(callback) {
     else delete process.stdout.isTTY;
   }
 }
-
-function isGoalChild(args) {
-  return args.at(-1).startsWith("New session prompt: ");
-}
-
-function isSubjectChild(args) {
-  const index = args.indexOf("--system-prompt");
-  return index !== -1 && args[index + 1].includes("user's task");
-}
-
-function abortable(promise, signal) {
-  if (signal?.aborted) return Promise.resolve({ ...fail(), killed: true });
-  return new Promise((resolve) => {
-    const abort = () => resolve({ ...fail(), killed: true });
-    signal?.addEventListener("abort", abort, { once: true });
-    promise.then((result) => {
-      signal?.removeEventListener("abort", abort);
-      resolve(result);
-    });
-  });
-}
-
 const pi = {
-  on(event, handler) {
-    handlers.set(event, handler);
-  },
+  on(event, handler) { handlers.set(event, handler); },
   registerTool(definition) {
-    registeredToolNames.push(definition.name);
     if (definition.name === "set_session_name") sessionNameTool = definition;
   },
-  setSessionName(name) {
-    if (sessionNameError) throw sessionNameError;
-    currentSessionName = name;
-    sessionNames.push(name);
-  },
-  async exec(command, args, options = {}) {
+  setSessionName(name) { currentSessionName = name; },
+  async exec(command, args) {
     calls.push({ command, args });
     if (command === "tmux" && args[0] === "show-options") {
       if (args.at(-1) === "@agent_worktree_path") return ok(`${worktreeRoot}\n`);
-      if (args.at(-1) === "@window-label") return ok("pi main-repo\n");
       return fail();
     }
     if (command === "tmux" && args[0] === "set-option") return ok();
-    if (command === "tmux-agent-state" && args[0] === "set-identity") {
-      publishedIdentity = { source: args[1], subject: args[2] };
-      taskStatus = `active\t${args[1]}\t${args[2]}`;
-      return ok();
-    }
-    if (command === "tmux-agent-state" && args[0] === "status") {
-      return taskStatus ? ok(`${taskStatus}\n`) : fail();
-    }
-    if (command === "tmux-agent-state" && args[0] === "clear-task") {
-      taskStatus = "";
-      publishedIdentity = { source: "", subject: "" };
-      return ok();
-    }
-    if (command === "tmux-agent-worktree" && args[0] === "sync-current") {
-      fallbackRestores += 1;
-      return ok();
-    }
-    if (command === "tmux-agent-state" || command.startsWith("tmux-")) return ok();
-    if (command === "pi" && isGoalChild(args)) {
-      const queued = goalChildResultQueue.shift();
-      if (queued instanceof Error) throw queued;
-      if (queued) return queued;
-      if (!goalChildDeferred) return ok("generated goal\n");
-      return goalChildIgnoresAbort
-        ? goalChildDeferred.promise
-        : abortable(goalChildDeferred.promise, options.signal);
-    }
-    if (command === "pi" && isSubjectChild(args)) {
-      return subjectChildDeferred?.promise || ok("nested process subject\n");
-    }
     if (command === "git" && args.includes("rev-parse")) {
       if (args.includes("--git-path")) {
         const remoteName = String(args.at(-1)).replace(/^(?:remotes|branches)\//, "");
@@ -197,138 +111,35 @@ const pi = {
   },
 };
 
+
 const ctx = {
   mode: "tui",
   cwd: "/repo",
-  signal: new AbortController().signal,
-  ui: {
-    theme: { fg(_color, value) { return value; } },
-    setStatus(key, value) { statusCalls.push({ key, value }); },
-  },
-  sessionManager: new Proxy({
-    getSessionName() { return currentSessionName; },
-    getSessionFile() { return activeSessionFile; },
-    getSessionId() { return "019fe7a6-a219-7548-a6ef-1f23885864f4"; },
-  }, {
-    get(target, property) {
-      if (sessionContextIsStale) {
-        staleContextReads += 1;
-        throw new Error("stale extension context");
-      }
-      return target[property];
-    },
-  }),
+  sessionManager: { getSessionFile: () => "/sessions/current.jsonl" },
 };
-
 process.env.TMUX = "1";
 process.env.TMUX_PANE = "%1";
 const { default: install } = await import(pathToFileURL(extensionPath));
 install(pi);
 
-const clearCalls = () => { calls.length = 0; };
 
-currentSessionName = "";
-taskStatus = "";
-publishedIdentity = { source: "", subject: "" };
-clearCalls();
-
-currentSessionName = "";
-publishedIdentity = { source: "", subject: "" };
-await handlers.get("session_start")({ reason: "resume" }, ctx);
-assert.deepEqual(publishedIdentity, { source: "", subject: "" },
-  "an unnamed resumed session does not replace the tmux fallback");
-assert.equal(calls.some((call) => call.command === "tmux-update-pane-label"
-  || call.command === "tmux-window-label"
-  || (call.command === "tmux-agent-state" && call.args[0] === "set-kind")), false,
-  "non-TTY session_start does not mutate tmux state");
-
-currentSessionName = "";
-taskStatus = "active\tmanual\tstale resume name";
-publishedIdentity = { source: "manual", subject: "stale resume name" };
-const resumeFallbacks = fallbackRestores;
-await withStdoutTTY(() => handlers.get("session_start")({ reason: "resume" }, ctx));
-assert.deepEqual(publishedIdentity, { source: "", subject: "" },
-  "an unnamed resume clears a stale manual Pi identity");
-assert.equal(fallbackRestores, resumeFallbacks + 1,
-  "an unnamed resume restores worktree fallback state");
-
-currentSessionName = "restored session name";
-await withStdoutTTY(() => handlers.get("session_start")({ reason: "resume" }, ctx));
-assert.deepEqual(publishedIdentity, {
-  source: "manual",
-  subject: "restored session name",
-}, "same-pane resume publishes the restored Pi session name");
-
-const renameResult = await withStdoutTTY(() => sessionNameTool.execute(
-  "rename-session",
-  { name: "new broad name" },
-  ctx.signal,
-  undefined,
-  ctx,
-));
-assert.equal(currentSessionName, "new broad name");
-assert.deepEqual(renameResult.details, { name: "new broad name" });
-assert.equal(registeredToolNames.includes("set_session_goal"), false,
-  "the extension does not register the old goal tool alias");
-assert.deepEqual(publishedIdentity, {
-  source: "manual",
-  subject: "new broad name",
-});
-assert.equal(calls.some((call) => call.command === "tmux"
-  && call.args.includes("@pi_managed_session_name")), false,
-  "single-name flow does not use the old tmux ownership marker");
-
-currentSessionName = "";
-const clearTaskCallsBeforeNameClear = calls.filter((call) =>
-  call.command === "tmux-agent-state" && call.args[0] === "clear-task").length;
-const fallbacksBeforeNameClear = fallbackRestores;
-await withStdoutTTY(() => handlers.get("session_info_changed")({ name: "" }, ctx));
-assert.equal(calls.filter((call) => call.command === "tmux-agent-state"
-  && call.args[0] === "clear-task").length, clearTaskCallsBeforeNameClear + 1,
-  "clearing a manual Pi name clears the published task once");
-assert.equal(fallbackRestores, fallbacksBeforeNameClear + 1,
-  "clearing a manual Pi name restores worktree fallback state once");
-assert.deepEqual(publishedIdentity, { source: "", subject: "" },
-  "clearing a manual Pi name removes the published identity");
-
-currentSessionName = "";
-taskStatus = "active\tmanual\tstale tree name";
-publishedIdentity = { source: "manual", subject: "stale tree name" };
-const treeFallbacks = fallbackRestores;
-await withStdoutTTY(() => handlers.get("session_tree")({}, ctx));
-assert.deepEqual(publishedIdentity, { source: "", subject: "" },
-  "unnamed tree navigation clears a stale manual Pi identity");
-assert.equal(fallbackRestores, treeFallbacks + 1,
-  "unnamed tree navigation restores worktree fallback state");
-
-currentSessionName = "named nested session";
-taskStatus = "completed\tmanual\tfinished task";
-const nestedBeforeAgentStart = calls.length;
-await handlers.get("before_agent_start")({
-  prompt: "continue nested work",
-  systemPromptOptions: { cwd: "/repo" },
-}, ctx);
-assert.equal(calls.slice(nestedBeforeAgentStart).some((call) =>
-  call.command === "tmux-agent-subject" && call.args[0] === "set"), false,
-  "non-TTY before_agent_start does not mutate the tmux subject");
-
-subjectChildDeferred = deferred();
-const pendingSubmit = withStdoutTTY(() => handlers.get("before_agent_start")({
-  prompt: "wait for subject generation",
-  systemPromptOptions: { cwd: "/repo" },
-}, ctx));
-await flushAsyncWork();
-assert.deepEqual(statusCalls.at(-1), {
-  key: "managed-hooks-submit",
-  value: "Submitting...",
-}, "prompt preflight shows immediate submit feedback");
-subjectChildDeferred.resolve(ok("deferred subject\n"));
-await pendingSubmit;
-subjectChildDeferred = undefined;
-assert.deepEqual(statusCalls.at(-1), {
-  key: "managed-hooks-submit",
-  value: undefined,
-}, "prompt preflight clears submit feedback after completion");
+assert.deepEqual([...handlers.keys()].sort(), ["session_start", "tool_call", "tool_result"]);
+await handlers.get("session_start")({}, ctx);
+assert.deepEqual(calls, [], "non-TTY Pi must not bind a pane");
+await withStdoutTTY(() => handlers.get("session_start")({}, ctx));
+assert.deepEqual(calls, [{ command: "tmux", args: ["set-option", "-p", "-t", "%1",
+  "@persist_pi_session_file", "/sessions/current.jsonl"] }], "only pir needs a pane binding");
+await sessionNameTool.execute("rename", { name: "  Manual   name " });
+assert.equal(currentSessionName, "Manual name");
+for (const name of ["", "two\nlines", "x".repeat(81), "'quoted'", "Goal: example", "a\u0000b"]) {
+  await assert.rejects(sessionNameTool.execute("rename", { name }), /Session name must/);
+}
+assert.equal(calls.length, 1, "manual rename does not run a child or change tmux");
+const bbHandlers = [];
+process.env.BB_THREAD_ID = "test";
+install({ on: event => bbHandlers.push(event) });
+delete process.env.BB_THREAD_ID;
+assert.deepEqual(bbHandlers.sort(), ["tool_call", "tool_result"]);
 
 const nestedSpecWrites = calls.filter((call) => call.command === "tmux"
   && call.args[0] === "set-option"
@@ -347,191 +158,6 @@ assert.equal(calls.filter((call) => call.command === "tmux"
   && call.args.includes("@agent_current_spec_path")).length, nestedSpecWrites,
   "non-TTY edit and bash events do not write the tmux spec path");
 
-currentSessionName = "";
-taskStatus = "";
-publishedIdentity = { source: "", subject: "" };
-goalChildDeferred = undefined;
-await withStdoutTTY(async () => {
-  await handlers.get("before_agent_start")({
-    prompt: "initial automatic naming prompt",
-    systemPromptOptions: { cwd: "/repo" },
-  }, ctx);
-  await flushAsyncWork();
-});
-assert.equal(currentSessionName, "generated goal",
-  "successful automatic naming sets the Pi session name");
-assert.deepEqual(publishedIdentity, {
-  source: "manual",
-  subject: "generated goal",
-}, "successful automatic naming publishes the generated session name");
-
-currentSessionName = "";
-const invalidGoalOutput = "private first line\nprivate second line\n";
-goalChildResultQueue.push(ok(invalidGoalOutput), ok(invalidGoalOutput));
-const invalidGoalWarningIndex = warnings.length;
-await handlers.get("before_agent_start")({
-  prompt: "prompt content must not be logged",
-  systemPromptOptions: { cwd: "/repo" },
-}, ctx);
-await flushAsyncWork();
-assert.equal(warnings.length, invalidGoalWarningIndex + 1,
-  "invalid goal output emits one diagnostic");
-assert.equal(warnings.at(-1)[0], "[managed-hooks] session goal failed");
-assert.deepEqual(warnings.at(-1)[1], {
-  stage: "evaluation",
-  reason: "invalid-output",
-  validation: "multiline",
-  code: 0,
-  killed: false,
-  stdout: { type: "string", length: invalidGoalOutput.length, lines: 3 },
-  stderr: { type: "string", length: 0, lines: 0 },
-}, "invalid goal output reports safe shape and validation details");
-assert.equal(JSON.stringify(warnings.at(-1)).includes("private first line"), false,
-  "invalid goal diagnostics do not include generated output");
-assert.equal(JSON.stringify(warnings.at(-1)).includes("prompt content"), false,
-  "invalid goal diagnostics do not include prompt content");
-
-currentSessionName = "";
-goalChildResultQueue.push({
-  stdout: "private failed output",
-  stderr: "provider details",
-  code: 7,
-  killed: false,
-});
-await handlers.get("before_agent_start")({
-  prompt: "another private prompt",
-  systemPromptOptions: { cwd: "/repo" },
-}, ctx);
-await flushAsyncWork();
-assert.deepEqual(warnings.at(-1)[1], {
-  stage: "evaluation",
-  reason: "exit",
-  code: 7,
-  killed: false,
-  stdout: { type: "string", length: 21, lines: 1 },
-  stderr: { type: "string", length: 16, lines: 1 },
-}, "failed goal child reports exit and stream shape without stream content");
-assert.equal(JSON.stringify(warnings.at(-1)).includes("provider details"), false,
-  "failed goal diagnostics do not include stderr content");
-
-currentSessionName = "";
-goalChildResultQueue.push({ stdout: "", stderr: "", code: 0, killed: true });
-await handlers.get("before_agent_start")({
-  prompt: "private timeout prompt",
-  systemPromptOptions: { cwd: "/repo" },
-}, ctx);
-await flushAsyncWork();
-assert.deepEqual(warnings.at(-1)[1], {
-  stage: "evaluation",
-  reason: "timeout",
-  code: 0,
-  killed: true,
-  stdout: { type: "string", length: 0, lines: 0 },
-  stderr: { type: "string", length: 0, lines: 0 },
-}, "timed-out goal child reports the production exec result shape");
-
-currentSessionName = "";
-const privateException = new Error("private exception message");
-privateException.name = "private exception name";
-goalChildResultQueue.push(privateException);
-await handlers.get("before_agent_start")({
-  prompt: "private exception prompt",
-  systemPromptOptions: { cwd: "/repo" },
-}, ctx);
-await flushAsyncWork();
-assert.deepEqual(warnings.at(-1)[1], {
-  stage: "evaluation",
-  reason: "exception",
-}, "child exception omits mutable exception metadata");
-assert.equal(JSON.stringify(warnings.at(-1)).includes("private exception"), false,
-  "exception diagnostics do not include exception or prompt content");
-
-currentSessionName = "";
-sessionNameError = new Error("private application failure");
-goalChildResultQueue.push(ok("valid generated goal\n"));
-await handlers.get("before_agent_start")({
-  prompt: "private application prompt",
-  systemPromptOptions: { cwd: "/repo" },
-}, ctx);
-await flushAsyncWork();
-sessionNameError = undefined;
-assert.deepEqual(warnings.at(-1)[1], {
-  stage: "name-application",
-  reason: "exception",
-}, "name application failure is distinct from child evaluation failure");
-assert.equal(JSON.stringify(warnings.at(-1)).includes("private application"), false,
-  "name application diagnostics omit exception and prompt content");
-
-currentSessionName = "";
-taskStatus = "";
-goalChildIgnoresAbort = true;
-goalChildDeferred = deferred();
-const staleInitialGoal = goalChildDeferred;
-await handlers.get("before_agent_start")({
-  prompt: "initial evaluator prompt",
-  systemPromptOptions: { cwd: "/repo" },
-}, ctx);
-await flushAsyncWork();
-currentSessionName = "manual name during generation";
-await withStdoutTTY(() => handlers.get("session_info_changed")({
-  name: currentSessionName,
-}, ctx));
-staleInitialGoal.resolve(ok("stale generated goal\n"));
-goalChildDeferred = undefined;
-goalChildIgnoresAbort = false;
-await flushAsyncWork();
-assert.equal(currentSessionName, "manual name during generation",
-  "manual name wins over stale automatic generation");
-assert.equal(sessionNames.includes("stale generated goal"), false,
-  "stale automatic generation does not rename the session");
-assert.deepEqual(publishedIdentity, {
-  source: "manual",
-  subject: "manual name during generation",
-});
-
-currentSessionName = "";
-taskStatus = "";
-goalChildIgnoresAbort = true;
-goalChildDeferred = deferred();
-const staleGoalAfterClear = goalChildDeferred;
-const sessionNameCountBeforeClear = sessionNames.length;
-await handlers.get("before_agent_start")({
-  prompt: "clear name during initial evaluation",
-  systemPromptOptions: { cwd: "/repo" },
-}, ctx);
-await flushAsyncWork();
-await withStdoutTTY(() => handlers.get("session_info_changed")({ name: "" }, ctx));
-staleGoalAfterClear.resolve(ok("stale goal after clear\n"));
-goalChildDeferred = undefined;
-goalChildIgnoresAbort = false;
-await flushAsyncWork();
-assert.equal(currentSessionName, "",
-  "clearing the name wins over stale automatic generation");
-assert.equal(sessionNames.length, sessionNameCountBeforeClear,
-  "stale automatic generation does not restore a cleared name");
-
-currentSessionName = "";
-goalChildIgnoresAbort = true;
-goalChildDeferred = deferred();
-const staleGoalAfterShutdown = goalChildDeferred;
-await handlers.get("before_agent_start")({
-  prompt: "shutdown during initial evaluation",
-  systemPromptOptions: { cwd: "/repo" },
-}, ctx);
-await flushAsyncWork();
-await handlers.get("session_shutdown")({}, ctx);
-sessionContextIsStale = true;
-staleGoalAfterShutdown.resolve(ok("stale goal after shutdown\n"));
-goalChildDeferred = undefined;
-goalChildIgnoresAbort = false;
-await flushAsyncWork();
-sessionContextIsStale = false;
-assert.equal(currentSessionName, "",
-  "automatic naming does not restore a name after shutdown");
-assert.equal(staleContextReads, 0,
-  "automatic naming does not read a stale context after shutdown");
-
-branch = "main";
 const guardPath = path.join(process.env.HOME, ".pi/agent/git-command-guard.json");
 const tagCall = { toolName: "bash", input: { command: "git tag example" } };
 assert.equal(await handlers.get("tool_call")(tagCall, ctx), undefined);
@@ -790,7 +416,7 @@ result = await handlers.get("tool_call")({
 }, ctx);
 assert.equal(result, undefined, "allows implicit push from a verified feature branch");
 
-console.log("pi managed hook race and Git parsing checks complete");
+console.log("pi manual naming, pane binding and Git parsing checks complete");
 NODE
 
 env -u BB_THREAD_ID PI_HOOK_TEST_HOME="$TMPROOT/home" \
