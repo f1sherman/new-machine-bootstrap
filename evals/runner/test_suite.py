@@ -13,6 +13,7 @@ import toml
 from evals.runner.run import ROOT, hashes
 from evals.runner.suite import inventory, select
 from evals.runner.installation import overlay
+from evals.runner.startup import HOOK_PROBE
 
 
 class SuiteTests(unittest.TestCase):
@@ -72,6 +73,21 @@ class SuiteTests(unittest.TestCase):
 
     def write_toml(self, path, value):
         return self.write(path, toml.dumps(value))
+
+    def test_startup_probe_requires_managed_tool_call(self):
+        hook = self.root / 'managed-hooks.ts'
+        probe = self.source / 'probe.ts'
+        probe.write_text(HOOK_PROBE + '\n')
+        script = "import install from './source/probe.ts'; install({on() {}})"
+        for source, expected in (
+            ((ROOT / 'roles/common/files/pi/extensions/managed-hooks.ts').read_text(),
+             'NMB_EVAL_MANAGED_TOOL_CALL'),
+            ("export default pi => pi.on('session_start', () => {})", ''),
+        ):
+            hook.write_text(source)
+            result = subprocess.check_output(['node', '--input-type=module', '-e', script],
+                                             cwd=self.root, text=True)
+            self.assertEqual(result.strip(), expected)
 
     def test_many_to_many_selection_is_independent_and_spans_packages(self):
         data = inventory(self.source, 'fixture')
