@@ -49,16 +49,6 @@ const failedBranchCwds = new Set();
 const ok = (stdout = "") => ({ stdout, stderr: "", code: 0, killed: false });
 const fail = () => ({ stdout: "", stderr: "", code: 1, killed: false });
 
-async function withStdoutTTY(callback) {
-  const descriptor = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
-  Object.defineProperty(process.stdout, "isTTY", { configurable: true, value: true });
-  try {
-    return await callback();
-  } finally {
-    if (descriptor) Object.defineProperty(process.stdout, "isTTY", descriptor);
-    else delete process.stdout.isTTY;
-  }
-}
 const pi = {
   on(event, handler) { handlers.set(event, handler); },
   registerTool(definition) {
@@ -67,11 +57,6 @@ const pi = {
   setSessionName(name) { currentSessionName = name; },
   async exec(command, args) {
     calls.push({ command, args });
-    if (command === "tmux" && args[0] === "show-options") {
-      if (args.at(-1) === "@agent_worktree_path") return ok(`${worktreeRoot}\n`);
-      return fail();
-    }
-    if (command === "tmux-agent-state" || (command === "tmux" && args[0] === "set-option")) return ok();
     if (command === "git" && args.includes("rev-parse")) {
       if (args.includes("--git-path")) {
         const remoteName = String(args.at(-1)).replace(/^(?:remotes|branches)\//, "");
@@ -111,54 +96,31 @@ const pi = {
   },
 };
 
-
-const ctx = {
-  mode: "tui",
-  cwd: "/repo",
-  sessionManager: { getSessionFile: () => "/sessions/current.jsonl" },
-};
+const ctx = { mode: "tui", cwd: "/repo" };
 process.env.TMUX = "1";
 process.env.TMUX_PANE = "%1";
 const { default: install } = await import(pathToFileURL(extensionPath));
 install(pi);
 
-
-assert.deepEqual([...handlers.keys()].sort(), ["session_start", "tool_call", "tool_result"]);
-await handlers.get("session_start")({}, ctx);
-assert.deepEqual(calls, [], "non-TTY Pi must not bind a pane");
-await withStdoutTTY(() => handlers.get("session_start")({}, ctx));
-assert.deepEqual(calls, [
-  { command: "tmux-agent-state", args: ["set-kind", "pi"] },
-  { command: "tmux", args: ["set-option", "-p", "-t", "%1", "@persist_pi_session_file", "/sessions/current.jsonl"] },
-], "bind only the agent kind for key passthrough and the session file for pir");
+assert.deepEqual([...handlers.keys()], ["tool_call"]);
 await sessionNameTool.execute("rename", { name: "  Manual   name " });
 assert.equal(currentSessionName, "Manual name");
 for (const name of ["", "two\nlines", "x".repeat(81), "'quoted'", "Goal: example", "a\u0000b"]) {
   await assert.rejects(sessionNameTool.execute("rename", { name }), /Session name must/);
 }
-assert.equal(calls.length, 2, "manual rename does not run a child or change tmux");
+assert.deepEqual(calls, [], "manual rename does not run a child or change tmux");
 const bbHandlers = [];
 process.env.BB_THREAD_ID = "test";
 install({ on: event => bbHandlers.push(event) });
 delete process.env.BB_THREAD_ID;
-assert.deepEqual(bbHandlers.sort(), ["tool_call", "tool_result"]);
+assert.deepEqual(bbHandlers, ["tool_call"]);
 
-const nestedSpecWrites = calls.filter((call) => call.command === "tmux"
-  && call.args[0] === "set-option"
-  && call.args.includes("@agent_current_spec_path")).length;
-await handlers.get("tool_call")({
-  toolName: "edit",
-  input: { path: `${worktreeRoot}/docs/superpowers/specs/design.md` },
-}, ctx);
-await handlers.get("tool_result")({
-  toolName: "bash",
-  input: { command: "cat docs/superpowers/specs/design.md" },
-  isError: false,
-}, ctx);
-assert.equal(calls.filter((call) => call.command === "tmux"
-  && call.args[0] === "set-option"
-  && call.args.includes("@agent_current_spec_path")).length, nestedSpecWrites,
-  "non-TTY edit and bash events do not write the tmux spec path");
+for (const toolName of ["edit", "write"]) {
+  await handlers.get("tool_call")({
+    toolName, input: { path: `${worktreeRoot}/docs/superpowers/specs/design.md` },
+  }, ctx);
+}
+assert.deepEqual(calls, [], "spec edits do not query Git or change tmux");
 
 const guardPath = path.join(process.env.HOME, ".pi/agent/git-command-guard.json");
 const tagCall = { toolName: "bash", input: { command: "git tag example" } };
@@ -418,7 +380,7 @@ result = await handlers.get("tool_call")({
 }, ctx);
 assert.equal(result, undefined, "allows implicit push from a verified feature branch");
 
-console.log("pi manual naming, pane binding and Git parsing checks complete");
+console.log("pi manual naming and Git guard checks complete");
 NODE
 
 env -u BB_THREAD_ID PI_HOOK_TEST_HOME="$TMPROOT/home" \

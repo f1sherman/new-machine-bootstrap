@@ -25,67 +25,10 @@ async function exec(pi, command, args, options = {}) {
   }
 }
 
-function inTmux() {
-  return Boolean(process.env.TMUX && process.env.TMUX_PANE);
-}
-
-function ownsTmuxPane() {
-  return inTmux() && Boolean(process.stdout.isTTY);
-}
-
-function stateFile(key) {
-  if (!process.env.TMUX_AGENT_STATE_DIR || !process.env.TMUX_PANE) return undefined;
-  return path.join(process.env.TMUX_AGENT_STATE_DIR, `${process.env.TMUX_PANE}.${key}`);
-}
-
-function readState(key) {
-  const file = stateFile(key);
-  if (!file || !fs.existsSync(file)) return "";
-  return fs.readFileSync(file, "utf8").trim();
-}
-
-async function tmuxOption(pi, key) {
-  if (!inTmux()) return "";
-  const result = await exec(pi, "tmux", ["show-options", "-qv", "-p", "-t", process.env.TMUX_PANE, key]);
-  return result.code === 0 ? result.stdout.trim() : "";
-}
-
-async function bindPiPane(pi, ctx) {
-  // Nested / non-interactive pi invocations (subagent children, `pi -p`)
-  // inherit TMUX_PANE but run without a TTY; they must not clobber the
-  // pane's session binding used by `pir`.
-  if (!ownsTmuxPane()) return;
-  await exec(pi, "tmux-agent-state", ["set-kind", "pi"]);
-  const sessionFile = ctx?.sessionManager?.getSessionFile?.() || "";
-  if (!sessionFile) return;
-  await exec(pi, "tmux", ["set-option", "-p", "-t", process.env.TMUX_PANE, "@persist_pi_session_file", sessionFile]);
-}
-
-async function boundWorktreePath(pi, fallbackCwd) {
-  const statePath = readState("@agent_worktree_path");
-  if (statePath) return statePath;
-  const tmuxPath = await tmuxOption(pi, "@agent_worktree_path");
-  return tmuxPath || fallbackCwd;
-}
-
 function expandHome(filePath) {
   if (filePath === "~") return process.env.HOME || filePath;
   if (filePath.startsWith("~/")) return path.join(process.env.HOME || "", filePath.slice(2));
   return filePath;
-}
-
-function probeDir(filePath, fallbackCwd) {
-  const expandedPath = expandHome(filePath);
-  let probe = path.isAbsolute(expandedPath) ? expandedPath : path.resolve(fallbackCwd, expandedPath);
-  if (!fs.existsSync(probe) || !fs.statSync(probe).isDirectory()) {
-    probe = path.dirname(probe);
-  }
-
-  while (!fs.existsSync(probe) && probe !== path.dirname(probe)) {
-    probe = path.dirname(probe);
-  }
-
-  return fs.existsSync(probe) ? probe : fallbackCwd;
 }
 
 async function gitRoot(pi, cwd) {
@@ -1003,59 +946,6 @@ function worktreeCommandBlockReason(command) {
   return "";
 }
 
-function normalizeSuperpowersSpecPath(candidatePath, cwd, repoRoot, resolveFrom = cwd) {
-  if (!candidatePath) return "";
-  const unquoted = candidatePath.replace(/^['\"`]+|['\"`.,:;]+$/g, "");
-  if (/[*?[\]]/.test(unquoted)) return "";
-  const expanded = expandHome(unquoted.startsWith("./") ? unquoted.slice(2) : unquoted);
-  const absolute = path.isAbsolute(expanded) ? expanded : path.resolve(resolveFrom, expanded);
-  const root = repoRoot || cwd;
-  const relative = path.relative(root, absolute).replaceAll(path.sep, "/");
-  if (/^docs\/superpowers\/specs\/[^/]+[.]md$/.test(relative)) return absolute;
-  return "";
-}
-
-function superpowersSpecPath(event, cwd, repoRoot) {
-  return normalizeSuperpowersSpecPath(event.input.path || event.input.file_path || "", cwd, repoRoot, cwd);
-}
-
-function superpowersSpecPathsInCommand(command, cwd, repoRoot) {
-  const paths = [];
-  const pathPattern = /(?:^|[\s'"`])((?:\.\/)?docs\/superpowers\/specs\/[^\s'"`;&|()<>]+[.]md|\/[^\s'"`;&|()<>]*\/docs\/superpowers\/specs\/[^\s'"`;&|()<>]+[.]md)(?=$|[\s'"`.,:;]|[;&|()<>])/g;
-  for (const match of command.matchAll(pathPattern)) {
-    const specPath = normalizeSuperpowersSpecPath(match[1], cwd, repoRoot, repoRoot || cwd);
-    if (specPath && fs.existsSync(specPath) && !paths.includes(specPath)) paths.push(specPath);
-  }
-  return paths;
-}
-
-async function setCurrentSpec(pi, specPath) {
-  if (!ownsTmuxPane()) return;
-  await exec(pi, "tmux", ["set-option", "-p", "-t", process.env.TMUX_PANE, "@agent_current_spec_path", specPath]);
-}
-
-async function updateCurrentSpec(pi, event, ctx) {
-  if (ctx.mode !== "tui" || !inTmux()) return;
-  if (event.toolName !== "edit" && event.toolName !== "write") return;
-  const targetPath = event.input.path || event.input.file_path || "";
-  const targetCwd = targetPath ? probeDir(targetPath, ctx.cwd) : ctx.cwd;
-  const root = await gitRoot(pi, targetCwd);
-  const specPath = superpowersSpecPath(event, ctx.cwd, root);
-  if (!specPath) return;
-  await setCurrentSpec(pi, specPath);
-}
-
-async function updateCurrentSpecFromBash(pi, event, ctx) {
-  if (ctx.mode !== "tui" || !inTmux() || event.isError) return;
-  const command = event.input?.command || "";
-  if (!command.includes("docs/superpowers/specs")) return;
-  const cwd = await boundWorktreePath(pi, ctx.cwd);
-  const root = await gitRoot(pi, cwd);
-  const specPaths = superpowersSpecPathsInCommand(command, cwd, root);
-  if (specPaths.length !== 1) return;
-  await setCurrentSpec(pi, specPaths[0]);
-}
-
 function normalizeSessionName(value) {
   if (typeof value !== "string" || /[\r\n]/.test(value)) return "";
   const name = value.trim().replace(/ +/g, " ");
@@ -1064,12 +954,7 @@ function normalizeSessionName(value) {
 }
 
 export default function managedHooks(pi) {
-  const isBbSession = Boolean(process.env.BB_THREAD_ID?.trim());
-  if (!isBbSession) {
-    pi.on("session_start", async (_event, ctx) => {
-      if (ctx.mode === "tui") await bindPiPane(pi, ctx);
-    });
-
+  if (!process.env.BB_THREAD_ID?.trim()) {
     pi.registerTool({
       name: "set_session_name",
       label: "Set Session Name",
@@ -1095,21 +980,8 @@ export default function managedHooks(pi) {
   }
 
   pi.on("tool_call", async (event, ctx) => {
-    if (event.toolName === "bash") {
-      const command = event.input.command || "";
-      const reason = await bashCommandBlockReason(pi, command, ctx.cwd);
-      if (reason) return { block: true, reason };
-      return;
-    }
-
-    if (!isBbSession && (event.toolName === "edit" || event.toolName === "write")) {
-      await updateCurrentSpec(pi, event, ctx);
-    }
-  });
-
-  pi.on("tool_result", async (event, ctx) => {
     if (event.toolName !== "bash") return;
-    if (event.isError || isBbSession) return;
-    await updateCurrentSpecFromBash(pi, event, ctx);
+    const reason = await bashCommandBlockReason(pi, event.input.command || "", ctx.cwd);
+    if (reason) return { block: true, reason };
   });
 }

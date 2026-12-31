@@ -260,13 +260,11 @@
     src: '{{ playbook_dir }}/roles/common/files/bin/cdxr'
     mode: 0755
 
-- name: Install pir script
+- name: Remove retired Pi tmux resume script
   tags: pir
-  copy:
-    backup: yes
-    dest: '{{ ansible_facts["user_dir"] }}/.local/bin/pir'
-    src: '{{ playbook_dir }}/roles/common/files/bin/pir'
-    mode: 0755
+  file:
+    path: '{{ ansible_facts["user_dir"] }}/.local/bin/pir'
+    state: absent
 
 - name: Retire NMB-managed hnp launcher
   include_tasks: retire_hnp_launcher.yml
@@ -1506,12 +1504,11 @@
     dest: "{{ ansible_facts['user_dir'] }}/.pi/agent/extensions/pi-attention-bell.ts"
     mode: '0644'
 
-- name: Install managed pi-coding-agent spec shortcut extension
+- name: Remove retired Pi tmux spec shortcut
   tags: pi-guidance
-  copy:
-    src: pi/extensions/spec-shortcut.ts
-    dest: "{{ ansible_facts['user_dir'] }}/.pi/agent/extensions/spec-shortcut.ts"
-    mode: '0644'
+  file:
+    path: "{{ ansible_facts['user_dir'] }}/.pi/agent/extensions/spec-shortcut.ts"
+    state: absent
 
 - name: Configure Pi subagent main worktree guard
   include_tasks: pi_main_worktree_guard_settings.yml
