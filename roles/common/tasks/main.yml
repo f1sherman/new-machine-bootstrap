@@ -1498,17 +1498,14 @@
     dest: "{{ ansible_facts['user_dir'] }}/.pi/agent/extensions/main-worktree-guard.ts"
     mode: '0644'
 
-- name: Install managed pi-coding-agent attention bell extension
-  copy:
-    src: pi/extensions/pi-attention-bell.ts
-    dest: "{{ ansible_facts['user_dir'] }}/.pi/agent/extensions/pi-attention-bell.ts"
-    mode: '0644'
-
-- name: Remove retired Pi tmux spec shortcut
+- name: Remove retired Pi extensions
   tags: pi-guidance
   file:
-    path: "{{ ansible_facts['user_dir'] }}/.pi/agent/extensions/spec-shortcut.ts"
+    path: "{{ ansible_facts['user_dir'] }}/.pi/agent/extensions/{{ item }}"
     state: absent
+  loop:
+    - pi-attention-bell.ts
+    - spec-shortcut.ts
 
 - name: Configure Pi subagent main worktree guard
   include_tasks: pi_main_worktree_guard_settings.yml
