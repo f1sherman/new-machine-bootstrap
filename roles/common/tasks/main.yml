@@ -2465,6 +2465,7 @@
     - z-resume-claude-session
     - z-resume-codex-session
     - z-stop-slop
+    - z-update-session-name
     - recover-agent-sessions
     - z-done
     - resume-claude-session

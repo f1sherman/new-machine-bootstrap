@@ -16,7 +16,7 @@ MANAGED_SKILLS = %w[
   z-catchup z-convert-skill-from-claude
   z-convert-skill-from-codex z-create-handoff z-create-ics z-deep-research
   z-done z-fan-out z-resume-handoff z-stop-skill
-  z-update-session-name z-work-left
+  z-work-left
 ].freeze
 
 class ReconcileError < StandardError; end
