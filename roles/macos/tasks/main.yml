@@ -612,6 +612,11 @@
         local localInit = os.getenv("HOME") .. "/.hammerspoon/init.local.lua"
         local f = io.open(localInit, "r")
         if f then f:close(); dofile(localInit) end
+        -- Optional home-network-provisioning extension; HNP owns its content.
+        local hnpPaste = hs.configdir .. "/hnp_screen_sharing_paste.lua"
+        if hs.fs.attributes(hnpPaste, "mode") == "file" then
+          hnpScreenSharingPaste = dofile(hnpPaste)
+        end
     dest: ~/.hammerspoon/init.lua
     mode: '0644'
 
