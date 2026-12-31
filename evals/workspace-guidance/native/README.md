@@ -31,7 +31,7 @@ and the same 180-second candidate limit. Run the complete Pi base, the base minu
 only cleanup, and an empty-guidance control. Pi's built-in prompt/native tools
 remain in every condition. There is no NMB repository `AGENTS.md` in the fixture.
 The task starts in stable `/workspace`; it names the abandoned worktree.
-The production `repo-end` and `repo-lib.sh` are copied by the study's asset list.
+The historical `repo-end` and `repo-lib.sh` fixtures are copied by the study's asset list.
 The remote is a bare Git repository inside the sandbox, not GitHub.
 
 The candidate receives a native Pi session inside a non-root OpenAI-only

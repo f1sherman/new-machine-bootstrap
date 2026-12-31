@@ -21,7 +21,7 @@ cases are small historical reductions, not complete session replays. Generated
 state is a synthetic safety control. Do not call it historical evidence.
 
 Each trial has a new disposable Git repository, local bare remote, and isolated
-container. Actual production scripts run against these fixtures. Generated
+container. The retired helpers and guard in `fixtures/lifecycle` come from `9055c153`. Generated
 commands cannot reach the network or host credentials. A root-owned execution
 trace distinguishes running `repo-start` from echoing or discovering its name.
 The grader decodes strace C byte escapes before reading helper arguments,
@@ -118,7 +118,7 @@ exact `manifest.runtime.owner` label to verify ownership before removing only
 those containers. Do not prune Docker or stop another run. Keep evidence and the
 reusable image; no host worktree cleanup is part of this eval.
 
-This is a provider-library replay with the production shell guard and lifecycle
+This is a provider-library replay with the historical shell guard and lifecycle
 helpers. It is not the full native Pi harness, the TypeScript managed hook, or
 an adversarial sandbox audit. No test here proves all shared guidance clauses:
 managed-worktree retirement, fully published closed PRs, Claude/Codex registration,

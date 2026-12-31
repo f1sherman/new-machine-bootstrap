@@ -40,7 +40,6 @@ QUERY_CWD="$(canonical_path "${CODEX_HOOK_QUERY_CWD:-$PWD}")"
 
 managed_manifest() {
   jq -n '[
-    {eventName:"preToolUse", matcher:"Bash", command:"~/.local/bin/codex-block-worktree-commands", timeoutSec:600},
     {eventName:"preToolUse", matcher:"Bash", command:"~/.local/bin/codex-block-git-push-main", timeoutSec:600},
     {eventName:"preToolUse", matcher:"apply_patch|Edit|Write", command:"~/.local/bin/codex-block-main-branch-edits", timeoutSec:600},
     {eventName:"postToolUse", matcher:"apply_patch|Edit|Write", command:"~/.local/bin/agent-current-spec-hook", timeoutSec:600},
@@ -91,6 +90,7 @@ normalize_hooks_file() {
                   ]) as $present_managed
                 | ($group | .hooks = [
                     $hooks[]
+                    | select(.command != "~/.local/bin/codex-block-worktree-commands")
                     | select(.command as $command | ($managed_commands | index($command)) == null)
                   ]) as $user_group
                 | .groups += (
