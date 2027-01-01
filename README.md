@@ -83,6 +83,31 @@ Vim plugin paths come from the pinned dotvim configuration. When a dotvim
 update adds or removes a plugin, update `vars/vim_plugins.yml` in the same PR.
 Provisioning installs those plugins directly instead of running `PlugUpdate`.
 
+## Provision a fresh Pi profile
+
+Use a disposable account with mise, the pinned Node.js version, Ruby and
+Neovim on `PATH`, rsync and Ansible with `ansible.posix`. Link `~/.local/bin/pi` to
+Pi's `dist/cli.js`: model discovery resolves that link to locate Pi's modules
+and cannot use a shell wrapper.
+
+From this checkout, clear both directory overrides so package installation
+and guidance assembly target the account's home:
+
+```zsh
+unset PI_AGENT_DIR PI_CODING_AGENT_DIR
+mise trust ./mise.toml
+ansible-playbook -i localhost, playbook.yml --tags pi-profile
+```
+
+The tag selects the normal package, guidance, extension, settings,
+model override and skill tasks without installing or replacing Pi. Package
+installation needs registry access. The external runtime marker described
+below also skips model overrides.
+
+Use a fresh home, not just `PI_AGENT_DIR`: tasks use the account's home and
+shared tasks also install helpers and link skills for Claude and Codex. This
+is not a migration or cleanup pass for an existing account.
+
 ## External Pi runtime ownership
 
 Provisioning normally installs its pinned Pi runtime through mise. If a separate installer owns Pi, complete and verify that installation first. Then create `~/.config/new-machine-bootstrap/external-pi-runtime` containing the absolute path to its `@earendil-works/pi-coding-agent` package root, followed by a newline.
