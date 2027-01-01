@@ -85,9 +85,12 @@ Provisioning installs those plugins directly instead of running `PlugUpdate`.
 
 ## Provision a fresh Pi profile
 
-In a disposable user account with mise, the pinned Node.js version, Pi at
-`~/.local/bin/pi`, Neovim on `PATH`, rsync and the `ansible.posix` collection,
-run `ansible-playbook -i localhost, playbook.yml --tags pi-profile` from this
+Use a disposable account with mise, the pinned Node.js version, Neovim on
+`PATH`, rsync and the `ansible.posix` collection. Link `~/.local/bin/pi` to
+Pi's `dist/cli.js`: model discovery resolves that link to locate Pi's modules
+and cannot use a shell wrapper.
+
+Run `ansible-playbook -i localhost, playbook.yml --tags pi-profile` from this
 checkout. The tag selects the normal package, guidance, extension, settings,
 model override and skill tasks without installing or replacing Pi. Package
 installation needs registry access. The external runtime marker described
