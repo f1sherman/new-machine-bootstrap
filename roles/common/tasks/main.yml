@@ -114,11 +114,13 @@
   changed_when: false
 
 - name: Create ~/.local/bin directory
+  tags: pi-profile
   file:
     path: '{{ ansible_facts["user_dir"] }}/.local/bin'
     state: directory
 
 - name: Install common agent helpers
+  tags: pi-profile
   copy:
     backup: yes
     dest: '{{ ansible_facts["user_dir"] }}/.local/bin/{{ item.name }}'
@@ -143,12 +145,14 @@
     - { name: tmux-restore-handler-pi_session_file, mode: '0755' }
 
 - name: Install Pi session staleness publisher
+  tags: pi-profile
   copy:
     src: bin/pi-session-staleness-publish
     dest: '{{ ansible_facts["user_dir"] }}/.local/bin/pi-session-staleness-publish'
     mode: '0755'
 
 - name: Install NMB Pi session staleness reconciler
+  tags: pi-profile
   copy:
     src: bin/pi-session-staleness-reconcile-new-machine-bootstrap
     dest: '{{ ansible_facts["user_dir"] }}/.local/bin/pi-session-staleness-reconcile-new-machine-bootstrap'
@@ -536,8 +540,8 @@
   include_tasks:
     file: '{{ playbook_dir }}/roles/common/tasks/resolve_mise_binary.yml'
     apply:
-      tags: [agent-session-recovery, pi-model-overrides]
-  tags: [agent-session-recovery, pi-model-overrides]
+      tags: [agent-session-recovery, pi-model-overrides, pi-profile]
+  tags: [agent-session-recovery, pi-model-overrides, pi-profile]
   when: mise_bin is not defined
 
 - name: Get current mise trusted_config_paths
@@ -1286,6 +1290,7 @@
 # npm can fail while restoring retired package paths during a dependency-tree
 # update, then succeed on retry. Bound recovery and keep persistent errors fatal.
 - name: Install pi-session-manager plugin for pi-coding-agent (macOS)
+  tags: pi-profile
   command: >-
     {{ mise_bin }} exec node@{{ tool_versions.runtimes.node }} --
     pi install npm:pi-session-manager@{{ tool_versions.pi_packages.session_manager }}
@@ -1298,6 +1303,7 @@
   when: ansible_facts["os_family"] == "Darwin"
 
 - name: Install pi-session-manager plugin for pi-coding-agent (Linux)
+  tags: pi-profile
   shell: >-
     {{ mise_bin }} exec node@{{ tool_versions.runtimes.node }} --
     pi install npm:pi-session-manager@{{ tool_versions.pi_packages.session_manager }}
@@ -1312,6 +1318,7 @@
   when: ansible_facts["os_family"] == "Debian"
 
 - name: Remove retired pi-goal plugin for pi-coding-agent
+  tags: pi-profile
   shell: |
     set -euo pipefail
     installed_packages="$({{ mise_bin }} exec node@{{ tool_versions.runtimes.node }} -- pi list)"
@@ -1328,6 +1335,7 @@
   when: ansible_facts["os_family"] in ["Darwin", "Debian"]
 
 - name: Install bounded pi-goal plugin for pi-coding-agent
+  tags: pi-profile
   command: >-
     {{ mise_bin }} exec node@{{ tool_versions.runtimes.node }} --
     pi install npm:@narumitw/pi-goal@{{ tool_versions.pi_packages.goal }}
@@ -1388,25 +1396,28 @@
   when: ansible_facts["os_family"] == "Debian"
 
 - name: Create pi-coding-agent global extensions directory
+  tags: pi-profile
   file:
     path: "{{ ansible_facts['user_dir'] }}/.pi/agent/extensions"
     state: directory
     mode: '0755'
 
 - name: Create Pi subagent configuration directory
+  tags: pi-profile
   file:
     path: "{{ ansible_facts['user_dir'] }}/.pi/agent/extensions/subagent"
     state: directory
     mode: '0755'
 
 - name: Install Pi subagent configuration
+  tags: pi-profile
   copy:
     src: pi/extensions/subagent/config.json
     dest: "{{ ansible_facts['user_dir'] }}/.pi/agent/extensions/subagent/config.json"
     mode: '0644'
 
 - name: Create pi-coding-agent global AGENTS fragment directory
-  tags: agent-guidance
+  tags: [agent-guidance, pi-profile]
   file:
     path: "{{ ansible_facts['user_dir'] }}/.pi/agent/AGENTS.md.d"
     state: directory
@@ -1414,6 +1425,7 @@
 
 - name: Check generated Pi base guidance
   tags:
+    - pi-profile
     - agent-guidance
     - pi-guidance
   command:
@@ -1430,6 +1442,7 @@
 
 - name: Install base pi-coding-agent global AGENTS fragment
   tags:
+    - pi-profile
     - agent-guidance
     - pi-guidance
   copy:
@@ -1439,6 +1452,7 @@
 
 - name: Assemble pi-coding-agent global AGENTS.md from fragments
   tags:
+    - pi-profile
     - agent-guidance
     - pi-guidance
   command: "{{ ansible_facts['user_dir'] }}/.local/bin/pi-agent-assemble-agents"
@@ -1447,6 +1461,7 @@
   changed_when: false
 
 - name: Install managed pi-coding-agent keybindings
+  tags: pi-profile
   copy:
     dest: "{{ ansible_facts['user_dir'] }}/.pi/agent/keybindings.json"
     mode: '0644'
@@ -1456,19 +1471,21 @@
       }
 
 - name: Install managed pi-coding-agent hooks
-  tags: [pi-managed-hooks, pi-guidance]
+  tags: [pi-managed-hooks, pi-guidance, pi-profile]
   copy:
     src: pi/extensions/managed-hooks.ts
     dest: "{{ ansible_facts['user_dir'] }}/.pi/agent/extensions/managed-hooks.ts"
     mode: '0644'
 
 - name: Install BB-aware native Pi session browser loader
+  tags: pi-profile
   copy:
     src: pi/extensions/native-session-browser.ts
     dest: "{{ ansible_facts['user_dir'] }}/.pi/agent/extensions/native-session-browser.ts"
     mode: '0644'
 
 - name: Install Pi main worktree mutation guard
+  tags: pi-profile
   copy:
     src: pi/extensions/main-worktree-guard.ts
     dest: "{{ ansible_facts['user_dir'] }}/.pi/agent/extensions/main-worktree-guard.ts"
@@ -1484,7 +1501,11 @@
     - spec-shortcut.ts
 
 - name: Configure Pi subagent main worktree guard
-  include_tasks: pi_main_worktree_guard_settings.yml
+  tags: pi-profile
+  include_tasks:
+    file: pi_main_worktree_guard_settings.yml
+    apply:
+      tags: pi-profile
   vars:
     pi_agent_dir: "{{ ansible_facts['user_dir'] }}/.pi/agent"
 
@@ -1597,8 +1618,8 @@
   include_tasks:
     file: pi_model_overrides.yml
     apply:
-      tags: pi-model-overrides
-  tags: pi-model-overrides
+      tags: [pi-model-overrides, pi-profile]
+  tags: [pi-model-overrides, pi-profile]
   vars:
     pi_agent_dir: "{{ ansible_facts['user_dir'] }}/.pi/agent"
     pi_catalog_launcher: "{{ ansible_facts['user_dir'] }}/.local/bin/pi"
@@ -2339,6 +2360,7 @@
     mode: '0755'
 
 - name: Create ~/.pi/agent/skills directory
+  tags: pi-profile
   file:
     path: '{{ ansible_facts["user_dir"] }}/.pi/agent/skills'
     state: directory
@@ -2435,7 +2457,7 @@
   when: friction_xdg_state_home is match('^/')
 
 - name: Define managed skill deployment paths
-  tags: [managed-skills, pi-guidance]
+  tags: [managed-skills, pi-guidance, pi-profile]
   set_fact:
     managed_skill_root: >-
       {{ ansible_facts["user_dir"] }}/.local/share/new-machine-bootstrap/skills
@@ -2443,14 +2465,14 @@
       {{ playbook_dir }}/roles/common/files/bin/link-managed-skill-tree
 
 - name: Create canonical managed skill tree directory
-  tags: [managed-skills, pi-guidance]
+  tags: [managed-skills, pi-guidance, pi-profile]
   file:
     path: '{{ managed_skill_root }}'
     state: directory
     mode: '0755'
 
 - name: Synchronize pinned pstack reference outside skill discovery
-  tags: managed-skills
+  tags: [managed-skills, pi-profile]
   ansible.posix.synchronize:
     src: '{{ playbook_dir }}/roles/common/files/vendor/pstack/'
     dest: '{{ ansible_facts["user_dir"] }}/.local/share/new-machine-bootstrap/pstack/'
@@ -2463,7 +2485,7 @@
       - '--exclude=._*'
 
 - name: Synchronize managed skill trees once
-  tags: managed-skills
+  tags: [managed-skills, pi-profile]
   ansible.posix.synchronize:
     src: '{{ item.src }}/'
     dest: '{{ managed_skill_root }}/{{ item.name }}/'
@@ -2491,7 +2513,7 @@
     label: '{{ item.name }}'
 
 - name: Synchronize Pi managed skills
-  tags: [managed-skills, pi-guidance]
+  tags: [managed-skills, pi-guidance, pi-profile]
   ansible.posix.synchronize:
     src: '{{ playbook_dir }}/roles/common/files/config/skills/pi/'
     dest: '{{ managed_skill_root }}/pi/'
@@ -2540,7 +2562,7 @@
     state: absent
 
 - name: Exclude eval-design from Pi discovery
-  tags: [managed-skills, pi-guidance]
+  tags: [managed-skills, pi-guidance, pi-profile]
   blockinfile:
     path: '{{ ansible_facts["user_dir"] }}/.pi/agent/skills/.ignore'
     create: true
@@ -2548,7 +2570,7 @@
     block: /eval-design/
 
 - name: Link Pi-specific managed skills
-  tags: [managed-skills, pi-guidance]
+  tags: [managed-skills, pi-guidance, pi-profile]
   command:
     argv:
       - '{{ managed_skill_linker }}'
@@ -2558,14 +2580,14 @@
   changed_when: pi_managed_skill_links.stdout == 'changed'
 
 - name: Link shared eval-design skill to Pi
-  tags: managed-skills
+  tags: [managed-skills, pi-profile]
   file:
     src: '{{ managed_skill_root }}/common/eval-design'
     dest: '{{ ansible_facts["user_dir"] }}/.pi/agent/skills/eval-design'
     state: link
 
 - name: Link AI Hero skills to all harnesses
-  tags: managed-skills
+  tags: [managed-skills, pi-profile]
   command:
     argv:
       - '{{ managed_skill_linker }}'
@@ -2577,7 +2599,7 @@
   changed_when: ai_hero_skill_links.stdout == 'changed'
 
 - name: Link explicit pstack entries to all harnesses
-  tags: managed-skills
+  tags: [managed-skills, pi-profile]
   command:
     argv:
       - '{{ managed_skill_linker }}'
@@ -2589,7 +2611,7 @@
   changed_when: pstack_skill_links.stdout == 'changed'
 
 - name: Link selected pstack dependencies to all harnesses
-  tags: managed-skills
+  tags: [managed-skills, pi-profile]
   command:
     argv:
       - '{{ managed_skill_linker }}'
