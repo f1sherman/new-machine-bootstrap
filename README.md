@@ -90,10 +90,11 @@ Use a disposable account with mise, the pinned Node.js version, Neovim on
 Pi's `dist/cli.js`: model discovery resolves that link to locate Pi's modules
 and cannot use a shell wrapper.
 
-From this checkout, use a clean environment with `PI_AGENT_DIR` unset so
-package installation and guidance assembly target the account's home:
+From this checkout, clear both directory overrides so package installation
+and guidance assembly target the account's home:
 
 ```zsh
+unset PI_AGENT_DIR PI_CODING_AGENT_DIR
 mise trust ./mise.toml
 ansible-playbook -i localhost, playbook.yml --tags pi-profile
 ```
