@@ -212,6 +212,7 @@
     mode: 0755
 
 - name: Install spec-metadata script
+  tags: pi-profile
   copy:
     backup: yes
     dest: '{{ ansible_facts["user_dir"] }}/.local/bin/spec-metadata'
