@@ -1298,6 +1298,8 @@
   until: pi_session_manager_plugin_macos.rc == 0
   retries: 2
   delay: 5
+  environment:
+    PATH: "{{ ansible_facts['user_dir'] }}/.local/bin:{{ ansible_facts['env']['PATH'] }}"
   changed_when: "'already installed' not in pi_session_manager_plugin_macos.stdout"
   failed_when: pi_session_manager_plugin_macos.rc != 0
   when: ansible_facts["os_family"] == "Darwin"
