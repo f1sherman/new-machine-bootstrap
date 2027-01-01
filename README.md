@@ -90,8 +90,15 @@ Use a disposable account with mise, the pinned Node.js version, Neovim on
 Pi's `dist/cli.js`: model discovery resolves that link to locate Pi's modules
 and cannot use a shell wrapper.
 
-Run `ansible-playbook -i localhost, playbook.yml --tags pi-profile` from this
-checkout. The tag selects the normal package, guidance, extension, settings,
+From this checkout, use a clean environment with `PI_AGENT_DIR` unset so
+package installation and guidance assembly target the account's home:
+
+```zsh
+mise trust ./mise.toml
+ansible-playbook -i localhost, playbook.yml --tags pi-profile
+```
+
+The tag selects the normal package, guidance, extension, settings,
 model override and skill tasks without installing or replacing Pi. Package
 installation needs registry access. The external runtime marker described
 below also skips model overrides.
