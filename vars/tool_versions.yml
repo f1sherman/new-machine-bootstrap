@@ -66,7 +66,7 @@ tool_versions:
     # renovate: datasource=pypi depName=llm-anthropic
     llm_anthropic: '0.32'
     # renovate: datasource=npm depName=@earendil-works/pi-coding-agent
-    pi_coding_agent: 1.11.0
+    pi_coding_agent: 1.12.0
     # The background runner still requires chord after Pi dropped it in 1.2.
     # Keep the verified version independent of Pi's release version.
     # renovate: datasource=npm depName=@earendil-works/chord
