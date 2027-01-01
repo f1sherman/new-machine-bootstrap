@@ -85,8 +85,8 @@ Provisioning installs those plugins directly instead of running `PlugUpdate`.
 
 ## Provision a fresh Pi profile
 
-Use a disposable account with mise, the pinned Node.js version, Neovim on
-`PATH`, rsync and the `ansible.posix` collection. Link `~/.local/bin/pi` to
+Use a disposable account with mise, the pinned Node.js version, Ruby and
+Neovim on `PATH`, rsync and Ansible with `ansible.posix`. Link `~/.local/bin/pi` to
 Pi's `dist/cli.js`: model discovery resolves that link to locate Pi's modules
 and cannot use a shell wrapper.
 
