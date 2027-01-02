@@ -32,7 +32,7 @@ tool_versions:
     # renovate: git-ref=tmux-plugins/tmux-continuum branch=master
     tmux_continuum: 0698e8f4b17d6454c71bf5212895ec055c578da0
     # renovate: git-ref=anthropics/claude-plugins-official branch=main
-    claude_plugins: c976f697a0dd0ea98e9836908c6954f490674239
+    claude_plugins: c9308d8f85c0dd11919e9c9620743e5246980241
 
   git_tags:
     # renovate: datasource=github-tags depName=mattpocock/skills
